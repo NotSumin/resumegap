@@ -2,10 +2,10 @@ from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException, status
 
+from app import database
 from app.schemas import ResumeCreate, ResumeResponse
 
 router = APIRouter(prefix="/resumes", tags=["resumes"])
-_resumes: dict[str, ResumeResponse] = {}
 
 
 @router.post(
@@ -17,21 +17,21 @@ _resumes: dict[str, ResumeResponse] = {}
 )
 def create_resume(payload: ResumeCreate) -> ResumeResponse:
     resume = ResumeResponse(id=str(uuid4()), **payload.model_dump())
-    _resumes[resume.id] = resume
+    database.insert_resume(resume.model_dump())
     return resume
 
 
 @router.get("", response_model=list[ResumeResponse], summary="이력서 목록 조회")
 def list_resumes() -> list[ResumeResponse]:
-    return list(_resumes.values())
+    return [ResumeResponse.model_validate(record) for record in database.list_resumes()]
 
 
 @router.get("/{resume_id}", response_model=ResumeResponse, summary="이력서 단건 조회")
 def get_resume(resume_id: str) -> ResumeResponse:
-    resume = _resumes.get(resume_id)
-    if resume is None:
+    record = database.get_resume(resume_id)
+    if record is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="이력서를 찾을 수 없습니다.",
         )
-    return resume
+    return ResumeResponse.model_validate(record)

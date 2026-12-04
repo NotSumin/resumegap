@@ -1,12 +1,23 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.database import initialize_database
 from app.routers import analyses, jobs, resumes
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    initialize_database()
+    yield
+
 
 app = FastAPI(
     title="ResumeGap API",
     description="이력서와 채용 공고를 관리하고 역량 매칭을 분석하는 API입니다.",
     version="0.1.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(

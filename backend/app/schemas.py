@@ -59,8 +59,8 @@ class JobResponse(JobCreate):
 
 
 class AnalysisRequest(RequestModel):
-    resume: ResumeCreate
-    job: JobCreate
+    resume_id: str = Field(min_length=1, description="분석할 이력서 ID")
+    job_id: str = Field(min_length=1, description="분석할 채용 공고 ID")
 
 
 class AnalysisResponse(BaseModel):

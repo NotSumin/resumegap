@@ -2,10 +2,10 @@ from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException, status
 
+from app import database
 from app.schemas import JobCreate, JobResponse
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
-_jobs: dict[str, JobResponse] = {}
 
 
 @router.post(
@@ -17,21 +17,21 @@ _jobs: dict[str, JobResponse] = {}
 )
 def create_job(payload: JobCreate) -> JobResponse:
     job = JobResponse(id=str(uuid4()), **payload.model_dump())
-    _jobs[job.id] = job
+    database.insert_job(job.model_dump())
     return job
 
 
 @router.get("", response_model=list[JobResponse], summary="채용 공고 목록 조회")
 def list_jobs() -> list[JobResponse]:
-    return list(_jobs.values())
+    return [JobResponse.model_validate(record) for record in database.list_jobs()]
 
 
 @router.get("/{job_id}", response_model=JobResponse, summary="채용 공고 단건 조회")
 def get_job(job_id: str) -> JobResponse:
-    job = _jobs.get(job_id)
-    if job is None:
+    record = database.get_job(job_id)
+    if record is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="채용 공고를 찾을 수 없습니다.",
         )
-    return job
+    return JobResponse.model_validate(record)
