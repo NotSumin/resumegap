@@ -19,7 +19,10 @@ export default function CoachingPage() {
       <section className="bg-white p-6 rounded-xl border border-slate-200 space-y-4">
         <div className="flex justify-between items-center">
           <h2 className="text-lg font-semibold">1. 이력서 핵심 문장 리라이팅 추천</h2>
-          <button onClick={handleCopy} className="text-xs bg-slate-800 text-white px-3 py-1.5 rounded-lg">
+          <button
+            onClick={handleCopy}
+            className="text-xs bg-slate-800 text-white px-3 py-1.5 rounded-lg"
+          >
             {copied ? "복사 완료!" : "추천 문장 복사"}
           </button>
         </div>
