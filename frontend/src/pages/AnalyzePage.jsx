@@ -1,105 +1,308 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+// 1. Add ChevronDown, ChevronUp to lucide-react imports:
 import {
   UploadCloud, CheckCircle2, Loader2, Sparkles, X, HeartHandshake,
-  ArrowRight, ThumbsUp, AlertCircle, Link2, Target, Compass, ExternalLink, Building2
+  ArrowRight, ThumbsUp, AlertCircle, Link2, Target, Compass,
+  FileText, Globe, AlertTriangle, CheckSquare, ChevronDown, ChevronUp
 } from 'lucide-react';
+
+const API_BASE = 'http://localhost:8000/api';
 
 const STEPS = [
   { step: 1, text: '이력서의 강점과 보완할 점을 꼼꼼히 분석하고 있어요' },
-  { step: 2, text: '채용 공고의 기업 요구사항과 합격 전략을 도출하고 있어요' },
-  { step: 3, text: '최종 역량 갭(Gap) 매칭 리포트를 생성하고 있어요' },
+  { step: 2, text: '채용 공고의 요구 조건별 충족 여부를 점검하고 있어요' },
+  { step: 3, text: '조건 일치도 참고치와 역량 보완 가이드를 생성하고 있어요' },
 ];
 
-const SARAMIN_JOBS = [
-  {
-    id: 'sr-1',
-    company: '(주)넥스트에이아이',
-    title: '생성형 AI 서비스 백엔드 엔지니어 (신입/주니어)',
-    career: '신입·경력',
-    location: '서울 강남구',
-    deadline: 'D-7',
-    skills: ['Python', 'FastAPI', 'LLM', 'Docker'],
-    url: 'https://saramin.co.kr',
-    strategy: 'RAG 파이프라인 구축 경험과 API 응답 속도 개선 수치를 강조하면 서류 합격률이 매우 높습니다.',
-  },
-  {
-    id: 'sr-2',
-    company: '데이터브릿지랩(주)',
-    title: 'Python 기반 AI 플랫폼 API 서버 개발자',
-    career: '신입 가능',
-    location: '경기 성남시 판교',
-    deadline: 'D-12',
-    skills: ['Python', 'MySQL', 'OpenAI API', 'AWS'],
-    url: 'https://saramin.co.kr',
-    strategy: 'RDBMS 데이터 설계 역량과 비동기 API 처리 경험을 포트폴리오 상단에 배치하는 것이 유리합니다.',
-  },
-  {
-    id: 'sr-3',
-    company: '(주)클라우드마인드',
-    title: 'LLM 챗봇 및 검색 시스템 백엔드 개발',
-    career: '무관',
-    location: '서울 서초구',
-    deadline: '상시채용',
-    skills: ['FastAPI', 'LangChain', 'Vector DB', 'Git'],
-    url: 'https://saramin.co.kr',
-    strategy: 'LangChain 활용 경험이 정확히 부합하므로, 청크 최적화 및 검색 정확도 개선 사례를 구체화하세요.',
-  },
-];
+const STATUS_BADGE = {
+  matched: { label: '충족', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  partial: { label: '일부 충족', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
+  missing: { label: '보완 필요', cls: 'bg-rose-50 text-rose-700 border-rose-200' },
+  review: { label: '확인 필요', cls: 'bg-stone-100 text-stone-700 border-stone-200' },
+};
+
+async function apiRequest(path, options = {}) {
+  const res = await fetch(`${API_BASE}${path}`, {
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(options.headers || {}),
+    },
+    ...options,
+  });
+
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || `요청 처리 중 오류가 발생했습니다. (${res.status})`);
+  }
+  return res.json();
+}
 
 export default function AnalyzePage() {
+  const [openSections, setOpenSections] = useState({
+    official: false,
+    external: false,
+    strategy: false,
+  });
+
+  const toggleSection = (key) => {
+    setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
   const navigate = useNavigate();
   const workspaceRef = useRef(null);
-  const [inputTab, setInputTab] = useState('file');
-  const [fileName, setFileName] = useState('김민수_AI백엔드개발자_테스트이력서.pdf');
-  const [skills, setSkills] = useState(['Python', 'FastAPI', 'OpenAI API', 'LangChain', 'MySQL', 'Docker']);
-  const [summary, setSummary] = useState(
-    'FastAPI로 REST API 서버를 구축하고 OpenAI API와 LangChain을 연동해 PDF 문서를 검색하는 RAG 챗봇을 개발함. 응답 속도를 개선하기 위해 청크 사이즈를 조정함.'
-  );
+
+  // [좌측 패널] 이력서 상태
+  const [inputTab, setInputTab] = useState('text');
+  const [fileName, setFileName] = useState('');
+  const [resumeText, setResumeText] = useState('');
+  const [skills, setSkills] = useState([]);
+  const [summary, setSummary] = useState('');
+  const [resumeStrengths, setResumeStrengths] = useState([]);
+  const [resumeWeaknesses, setResumeWeaknesses] = useState([]);
+  const [isExtractingResume, setIsExtractingResume] = useState(false);
   const [newSkill, setNewSkill] = useState('');
 
-  // 채용 공고 URL 및 분석 결과 상태
-  const [jobUrl, setJobUrl] = useState('https://saramin.co.kr');
-  const [targetCompany, setTargetCompany] = useState('(주)테크비전 · 생성형 AI 플랫폼 백엔드 엔지니어');
-  const [jobSummary, setJobSummary] = useState('LLM 기반 서비스 API 설계, 프롬프트·파인튜닝 파이프라인 구축 및 응답 성능 최적화');
-  const [jobStrategy, setJobStrategy] = useState(
-    '이 기업은 대규모 문서 검색의 응답 속도와 안정성을 가장 중시합니다. 단순 기능 구현 나열보다 트러블슈팅 과정과 성능 개선 수치를 강조하면 서류 통과 확률이 높아집니다.'
-  );
+  // [우측 패널] 1. 실제 채용 공고 원문 기준 상태
+  const [jobUrl, setJobUrl] = useState('');
+  const [savedJobId, setSavedJobId] = useState(null);
+  const [sourceCheckedAt, setSourceCheckedAt] = useState('');
+  const [companyName, setCompanyName] = useState('');
+  const [jobTitle, setJobTitle] = useState('');
+  const [requiredExperience, setRequiredExperience] = useState('');
+  const [jobField, setJobField] = useState('');
+  const [jobLocation, setJobLocation] = useState('');
+  const [requiredCertifications, setRequiredCertifications] = useState([]);
+  const [jobSummary, setJobSummary] = useState('');
+  const [officialBenefits, setOfficialBenefits] = useState('');
+  const [requiredSkills, setRequiredSkills] = useState([]);
+  const [requiredQualifications, setRequiredQualifications] = useState([]);
+  const [preferredQualifications, setPreferredQualifications] = useState([]);
+
+  // [우측 패널] 2. 외부 사이트 기반 기업 정보 상태
+  const [companyInfoCheckedAt, setCompanyInfoCheckedAt] = useState('');
+  const [companyInfoSources, setCompanyInfoSources] = useState([]);
+  const [companyInfoStatus, setCompanyInfoStatus] = useState('unknown');
+  const [dataDiscrepancyNote, setDataDiscrepancyNote] = useState('');
+  const [companyDetails, setCompanyDetails] = useState(null);
+
+  // [우측 패널] 3. 요구 조건별 충족도 & 보완 전략 상태
+  const [jobStrategy, setJobStrategy] = useState('');
+  const [previewMatch, setPreviewMatch] = useState(null);
+
   const [isFetchingJob, setIsFetchingJob] = useState(false);
   const [loadingStep, setLoadingStep] = useState(0);
+  const [errorMsg, setErrorMsg] = useState('');
 
   const addSkill = (e) => {
     if (e.key === 'Enter' && newSkill.trim()) {
-      setSkills([...skills, newSkill.trim()]);
+      e.preventDefault();
+      if (!skills.includes(newSkill.trim())) {
+        setSkills([...skills, newSkill.trim()]);
+      }
       setNewSkill('');
     }
   };
-  const handleAnalyzeJobUrl = () => {
+
+  // PDF 파일 또는 텍스트에서 기술 스택·강점·보완점 자동 추출
+  const extractResumeFromSource = async ({ file = null, text = '' }) => {
+    setIsExtractingResume(true);
+    setErrorMsg('');
+
+    try {
+      const formData = new FormData();
+      if (file) {
+        formData.append('file', file);
+      } else {
+        formData.append('text', text);
+      }
+
+      const res = await fetch(`${API_BASE}/resumes/extract`, {
+        method: 'POST',
+        credentials: 'include',
+        body: formData,
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || '이력서 분석 중 오류가 발생했습니다.');
+      }
+
+      const data = await res.json();
+      if (file && data.extracted_text) {
+        setResumeText(data.extracted_text);
+      }
+      setSummary(data.summary || '');
+      setSkills(data.skills || []);
+      setResumeStrengths(data.strengths || []);
+      setResumeWeaknesses(data.weaknesses || []);
+    } catch (err) {
+      setErrorMsg(err.message);
+    } finally {
+      setIsExtractingResume(false);
+    }
+  };
+
+  const handlePdfUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setFileName(file.name);
+    extractResumeFromSource({ file });
+  };
+
+  // 직접 입력 탭에서 입력 후 1.2초 멈추면 자동으로 기술 스택 추출
+  useEffect(() => {
+    if (inputTab !== 'text' || resumeText.trim().length < 20) return;
+    const timer = setTimeout(() => {
+      extractResumeFromSource({ text: resumeText.trim() });
+    }, 1200);
+    return () => clearTimeout(timer);
+  }, [resumeText, inputTab]);
+
+  // [연동 1] 공고 URL AI 분석 + 요구 조건별 즉시 매칭 미리보기
+  const handleAnalyzeJobUrl = async () => {
+    if (!jobUrl.trim()) {
+      setErrorMsg('분석할 채용 공고 URL을 입력해 주세요.');
+      return;
+    }
     setIsFetchingJob(true);
-    setTimeout(() => {
+    setErrorMsg('');
+
+    try {
+      const effectiveContent = resumeText.trim() || summary.trim();
+      const data = await apiRequest('/jobs/parse-url', {
+        method: 'POST',
+        body: JSON.stringify({
+          url: jobUrl.trim(),
+          resume_skills: skills,
+          resume_summary: effectiveContent,
+        }),
+      });
+
+      const { job, analysis, source_checked_at, company_info_checked_at } = data;
+      setSavedJobId(job.id);
+      setSourceCheckedAt(source_checked_at || '');
+      setCompanyInfoCheckedAt(company_info_checked_at || '');
+
+      // 1. 실제 공고 원문 기준
+      setCompanyName(analysis.company || '');
+      setJobTitle(analysis.title || '');
+      setRequiredExperience(analysis.required_experience || '공고 미기재');
+      setJobField(analysis.job_field || '공고 미기재');
+      setJobLocation(analysis.location || '공고 미기재');
+      setRequiredCertifications(analysis.required_certifications || []);
+      setJobSummary(analysis.description || '');
+      setOfficialBenefits(analysis.official_benefits || '공고 원문 미기재');
+      setRequiredSkills(analysis.required_skills || []);
+      setRequiredQualifications(analysis.required_qualifications || []);
+      setPreferredQualifications(analysis.preferred_qualifications || []);
+
+      // 2. 외부 기업 정보 & 출처/차이 안내
+      setCompanyInfoSources(analysis.company_info_sources || []);
+      setCompanyInfoStatus(analysis.company_info_status || 'unknown');
+      setDataDiscrepancyNote(analysis.data_discrepancy_note || '');
+      setCompanyDetails({
+        salary_and_bonus: analysis.salary_and_bonus || '자료 없음',
+        external_benefits: analysis.external_benefits || '자료 없음',
+        financials: analysis.financials || '자료 없음',
+        employee_growth_and_tenure: analysis.employee_growth_and_tenure || '자료 없음',
+        work_life_balance: analysis.work_life_balance || '자료 없음',
+        hiring_frequency: analysis.hiring_frequency || '자료 없음',
+        recent_news: analysis.recent_news || [],
+      });
+      setJobStrategy(analysis.ai_strategy || '');
+
+      // 3. 이력서 기술/내용이 입력된 경우에만 조건별 충족 현황 즉시 계산
+      if (skills.length > 0 || effectiveContent) {
+        const tempResume = await apiRequest('/resumes', {
+          method: 'POST',
+          body: JSON.stringify({
+            name: fileName ? fileName.replace(/\.pdf$/i, '') : '지원자',
+            summary: summary.trim(),
+            content: effectiveContent,
+            skills,
+          }),
+        });
+        const matchResult = await apiRequest('/analyses', {
+          method: 'POST',
+          body: JSON.stringify({ resume_id: tempResume.id, job_id: job.id }),
+        });
+        setPreviewMatch(matchResult);
+      } else {
+        setPreviewMatch(null);
+      }
+    } catch (err) {
+      setErrorMsg(err.message);
+    } finally {
       setIsFetchingJob(false);
-    }, 600);
+    }
   };
 
-  const applySaraminJob = (job) => {
-    setJobUrl(job.url);
-    setTargetCompany(`${job.company} · ${job.title}`);
-    setJobSummary(`${job.skills.join(', ')} 기반의 AI 백엔드 아키텍처 설계 및 서비스 운영`);
-    setJobStrategy(job.strategy);
-    workspaceRef.current?.scrollIntoView({ behavior: 'smooth' });
-  };
+  // [연동 2] 최종 리포트 페이지로 이동
+  const startAnalysis = async () => {
+    const effectiveContent = resumeText.trim() || summary.trim();
+    if (!effectiveContent && skills.length === 0) {
+      setErrorMsg('먼저 이력서 내용이나 보유 기술 스택을 입력해 주세요.');
+      return;
+    }
+    if (!savedJobId && !companyName.trim()) {
+      setErrorMsg('먼저 채용 공고 URL을 입력하고 [공고 분석]을 실행해 주세요.');
+      return;
+    }
 
-  const startAnalysis = () => {
     setLoadingStep(1);
-    setTimeout(() => setLoadingStep(2), 800);
-    setTimeout(() => setLoadingStep(3), 1600);
-    setTimeout(() => {
+    setErrorMsg('');
+
+    try {
+      const resume = await apiRequest('/resumes', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: fileName ? fileName.replace(/\.pdf$/i, '') : '지원자',
+          summary: summary.trim(),
+          content: effectiveContent,
+          skills,
+        }),
+      });
+
+      setLoadingStep(2);
+      let activeJobId = savedJobId;
+      if (!activeJobId) {
+        const createdJob = await apiRequest('/jobs', {
+          method: 'POST',
+          body: JSON.stringify({
+            company: companyName,
+            title: jobTitle,
+            description: jobSummary,
+            content: jobSummary,
+            required_skills: requiredSkills,
+            required_qualifications: requiredQualifications,
+            preferred_qualifications: preferredQualifications,
+            source_url: jobUrl.startsWith('http') ? jobUrl : null,
+          }),
+        });
+        activeJobId = createdJob.id;
+        setSavedJobId(activeJobId);
+      }
+
+      setLoadingStep(3);
+      const analysis = await apiRequest('/analyses', {
+        method: 'POST',
+        body: JSON.stringify({
+          resume_id: resume.id,
+          job_id: activeJobId,
+        }),
+      });
+
       setLoadingStep(0);
-      navigate('/report/1');
-    }, 2400);
+      navigate(`/report/${analysis.id}`, { state: { analysis, resume } });
+    } catch (err) {
+      setLoadingStep(0);
+      setErrorMsg(err.message);
+    }
   };
 
-  return (
+    return (
     <div className="space-y-10 pb-16">
       {/* 1. 웰컴 히어로 배너 */}
       <section className="rounded-3xl bg-gradient-to-br from-amber-50 via-orange-50/70 to-stone-100 border border-amber-200/70 p-8 md:p-10 shadow-xs">
@@ -113,14 +316,24 @@ export default function AnalyzePage() {
             기업 맞춤형 합격 전략을 세워보세요
           </h1>
           <p className="text-stone-600 text-sm md:text-base leading-relaxed">
-            이력서 분석부터 채용 공고 링크 진단, 그리고 사람인에서 찾은 같은 직무의 다른 기업 공고 비교까지 한 번에 도와드릴게요.
+            이력서 내용과 채용 공고 링크를 입력하면 공고 요구 조건별 충족 현황과 역량 보완 방법을 정리해 드립니다.
           </p>
         </div>
       </section>
 
+      {/* 에러 알림 배너 */}
+      {errorMsg && (
+        <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center justify-between">
+          <span>⚠️ {errorMsg}</span>
+          <button type="button" onClick={() => setErrorMsg('')} className="text-rose-500 hover:text-rose-700">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* 2. 2단 분할 핵심 분석 워크스페이스 */}
       <div ref={workspaceRef} className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* [좌측 패널] 내 이력서 등록 + 강점 & 보완점 진단 */}
+        {/* [좌측 패널] 내 이력서 등록 + 기술 스택 자동 추출 */}
         <section className="bg-white rounded-2xl border border-stone-200/90 shadow-xs overflow-hidden flex flex-col">
           <div className="p-5 border-b border-stone-100 flex justify-between items-center bg-stone-50/60">
             <div className="flex items-center gap-2.5">
@@ -132,53 +345,85 @@ export default function AnalyzePage() {
             <div className="flex bg-stone-200/70 p-0.5 rounded-lg text-xs font-semibold">
               <button
                 type="button"
-                onClick={() => setInputTab('file')}
-                className={`px-3 py-1 rounded-md transition cursor-pointer ${inputTab === 'file' ? 'bg-white text-amber-700 shadow-2xs' : 'text-stone-600'}`}
-              >
-                PDF 업로드
-              </button>
-              <button
-                type="button"
                 onClick={() => setInputTab('text')}
                 className={`px-3 py-1 rounded-md transition cursor-pointer ${inputTab === 'text' ? 'bg-white text-amber-700 shadow-2xs' : 'text-stone-600'}`}
               >
                 직접 입력
+              </button>
+              <button
+                type="button"
+                onClick={() => setInputTab('file')}
+                className={`px-3 py-1 rounded-md transition cursor-pointer ${inputTab === 'file' ? 'bg-white text-amber-700 shadow-2xs' : 'text-stone-600'}`}
+              >
+                PDF 업로드
               </button>
             </div>
           </div>
 
           <div className="p-6 space-y-5 flex-1">
             {inputTab === 'file' ? (
-              <label className="border-2 border-dashed border-amber-200 hover:border-amber-400 bg-amber-50/30 rounded-2xl p-4 flex items-center gap-4 cursor-pointer transition">
-                <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center shrink-0">
-                  <UploadCloud className="w-5 h-5" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-bold text-stone-800 truncate">{fileName}</p>
-                  <p className="text-xs text-stone-500 mt-0.5">클릭하여 다른 PDF 이력서로 변경</p>
-                </div>
-                <input
-                  type="file"
-                  accept=".pdf"
-                  className="hidden"
-                  onChange={(e) => e.target.files[0] && setFileName(e.target.files[0].name)}
-                />
-              </label>
+              <div className="space-y-2.5">
+                <label className="border-2 border-dashed border-amber-200 hover:border-amber-400 bg-amber-50/30 rounded-2xl p-4 flex items-center gap-4 cursor-pointer transition">
+                  <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center shrink-0">
+                    {isExtractingResume ? <Loader2 className="w-5 h-5 animate-spin" /> : <UploadCloud className="w-5 h-5" />}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-bold text-stone-800 truncate">
+                      {fileName || 'PDF 이력서 파일을 선택하세요'}
+                    </p>
+                    <p className="text-xs text-stone-500 mt-0.5">
+                      {isExtractingResume ? 'PDF에서 기술 스택과 핵심 강점을 추출하고 있어요...' : '업로드 시 보유 기술 스택과 강점·보완점이 자동 추출됩니다'}
+                    </p>
+                  </div>
+                  <input
+                    type="file"
+                    accept=".pdf"
+                    className="hidden"
+                    onChange={handlePdfUpload}
+                  />
+                </label>
+                {summary && (
+                  <div className="p-3 bg-stone-50 border border-stone-200/80 rounded-xl text-xs text-stone-600 leading-relaxed">
+                    <span className="font-bold text-stone-700 block mb-1">추출된 핵심 경력 요약</span>
+                    {summary}
+                  </div>
+                )}
+              </div>
             ) : (
-              <textarea
-                rows={3}
-                className="w-full p-3 border border-stone-200 rounded-xl text-xs outline-none focus:border-amber-500"
-                placeholder="이력서 본문을 붙여넣어 주세요..."
-              />
+              <div className="space-y-2">
+                <textarea
+                  rows={5}
+                  value={resumeText}
+                  onChange={(e) => setResumeText(e.target.value)}
+                  className="w-full p-3 border border-stone-200 rounded-xl text-xs outline-none focus:border-amber-500"
+                  placeholder="이력서 본문(경력, 프로젝트, 사용 기술 등)을 입력하면 보유 기술 스택이 자동으로 채워집니다..."
+                />
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    disabled={isExtractingResume || !resumeText.trim()}
+                    onClick={() => extractResumeFromSource({ text: resumeText.trim() })}
+                    className="px-3 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 disabled:opacity-50 text-[11px] font-bold text-stone-700 transition cursor-pointer"
+                  >
+                    {isExtractingResume ? '기술 스택 추출 중...' : '지금 바로 기술 스택 추출'}
+                  </button>
+                </div>
+              </div>
             )}
 
-            {/* 보유 기술 및 경험 수정 */}
+            {/* 보유 기술 스택 (자동 채움 + Enter로 추가/삭제) */}
             <div className="p-4 bg-[#FAF8F5] rounded-xl border border-stone-200/80 space-y-2.5">
               <div className="flex justify-between items-center">
-                <label className="text-xs font-bold text-stone-700">추출된 기술 스택 (수정 가능)</label>
-                <span className="text-[11px] text-emerald-600 font-semibold flex items-center gap-1">
-                  <CheckCircle2 className="w-3 h-3" /> 파싱 완료
-                </span>
+                <label className="text-xs font-bold text-stone-700">보유 기술 스택 (Enter로 추가)</label>
+                {isExtractingResume ? (
+                  <span className="text-[11px] text-amber-600 font-semibold flex items-center gap-1">
+                    <Loader2 className="w-3 h-3 animate-spin" /> 추출 중...
+                  </span>
+                ) : skills.length > 0 ? (
+                  <span className="text-[11px] text-emerald-600 font-semibold flex items-center gap-1">
+                    <CheckCircle2 className="w-3 h-3" /> {skills.length}개 추출 완료
+                  </span>
+                ) : null}
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {skills.map((skill, idx) => (
@@ -195,45 +440,49 @@ export default function AnalyzePage() {
                   onChange={(e) => setNewSkill(e.target.value)}
                   onKeyDown={addSkill}
                   placeholder="+ 추가"
-                  className="px-2 py-1 text-xs bg-transparent border-b border-stone-300 focus:border-amber-500 outline-none w-20"
+                  className="px-2 py-1 text-xs bg-transparent border-b border-stone-300 focus:border-amber-500 outline-none w-24"
                 />
               </div>
             </div>
-            {/* AI 이력서 자체 진단: 강점(Strengths) & 보완점(Weaknesses) */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-              <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200/80 space-y-2">
-                <div className="flex items-center gap-1.5 text-emerald-800 font-bold text-xs">
-                  <ThumbsUp className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>이력서 핵심 강점</span>
-                </div>
-                <ul className="text-xs text-emerald-950/80 space-y-1.5 leading-relaxed">
-                  <li>• FastAPI와 OpenAI API를 결합한 <strong>실전 RAG 서비스 구현 경험</strong> 보유</li>
-                  <li>• Docker 기반 컨테이너 환경 구성 및 RDBMS 설계 역량 갖춤</li>
-                </ul>
-              </div>
 
-              <div className="p-4 rounded-xl bg-amber-50/80 border border-amber-200/80 space-y-2">
-                <div className="flex items-center gap-1.5 text-amber-800 font-bold text-xs">
-                  <AlertCircle className="w-3.5 h-3.5 text-amber-600" />
-                  <span>보완하면 좋을 점</span>
+            {/* AI 이력서 자체 진단: 강점 & 보완점 */}
+            {(resumeStrengths.length > 0 || resumeWeaknesses.length > 0) && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200/80 space-y-2">
+                  <div className="flex items-center gap-1.5 text-emerald-800 font-bold text-xs">
+                    <ThumbsUp className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>이력서 핵심 강점</span>
+                  </div>
+                  <ul className="text-xs text-emerald-950/80 space-y-1.5 leading-relaxed">
+                    {resumeStrengths.map((s, idx) => (
+                      <li key={idx}>• {s}</li>
+                    ))}
+                  </ul>
                 </div>
-                <ul className="text-xs text-amber-950/80 space-y-1.5 leading-relaxed">
-                  <li>• 성능 개선(청크 조정)의 <strong>정량적 수치(%, 초)</strong>가 빠져 있음</li>
-                  <li>• 사용한 Vector DB(Chroma 등) 기술명이 명시되지 않음</li>
-                </ul>
+                <div className="p-4 rounded-xl bg-amber-50/80 border border-amber-200/80 space-y-2">
+                  <div className="flex items-center gap-1.5 text-amber-800 font-bold text-xs">
+                    <AlertCircle className="w-3.5 h-3.5 text-amber-600" />
+                    <span>보완하면 좋을 점</span>
+                  </div>
+                  <ul className="text-xs text-amber-950/80 space-y-1.5 leading-relaxed">
+                    {resumeWeaknesses.map((w, idx) => (
+                      <li key={idx}>• {w}</li>
+                    ))}
+                  </ul>
+                </div>
               </div>
-            </div>
+            )}
           </div>
         </section>
 
-        {/* [우측 패널] 채용 공고 링크 분석 + 기업 요구 조건 & 합격 전략 */}
+        {/* [우측 패널] 채용 공고 링크 분석 + 요구 조건 충족도 & 기업 분석 */}
         <section className="bg-white rounded-2xl border border-stone-200/90 shadow-xs overflow-hidden flex flex-col">
           <div className="p-5 border-b border-stone-100 flex justify-between items-center bg-stone-50/60">
             <div className="flex items-center gap-2.5">
               <span className="w-6 h-6 rounded-full bg-amber-500 text-white text-xs font-bold flex items-center justify-center">
                 2
               </span>
-              <h2 className="font-bold text-stone-800">채용 공고 분석 & 합격 전략</h2>
+              <h2 className="font-bold text-stone-800">채용 공고 분석 & 조건 일치 진단</h2>
             </div>
           </div>
 
@@ -246,137 +495,278 @@ export default function AnalyzePage() {
                   type="text"
                   value={jobUrl}
                   onChange={(e) => setJobUrl(e.target.value)}
-                  placeholder="채용 공고 링크(URL)를 붙여넣으세요"
+                  placeholder="채용 공고 링크(URL)를 붙여넣으세요 (예: https://saramin.co.kr...)"
                   className="w-full pl-9 pr-3 py-2.5 bg-[#FAF8F5] border border-stone-200 rounded-xl text-xs text-stone-700 outline-none focus:bg-white focus:border-amber-500"
                 />
               </div>
               <button
                 type="button"
+                disabled={isFetchingJob}
                 onClick={handleAnalyzeJobUrl}
-                className="px-4 py-2.5 bg-stone-800 hover:bg-stone-900 text-white text-xs font-bold rounded-xl transition shrink-0 cursor-pointer"
+                className="px-4 py-2.5 bg-stone-800 hover:bg-stone-900 disabled:bg-stone-400 text-white text-xs font-bold rounded-xl transition shrink-0 cursor-pointer flex items-center gap-1.5"
               >
-                {isFetchingJob ? '분석 중...' : '공고 분석'}
+                {isFetchingJob && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>{isFetchingJob ? 'AI 분석 중...' : '공고 분석'}</span>
               </button>
             </div>
 
-            {/* 기업 · 직무 요약 박스 */}
-            <div className="p-4 bg-[#FAF8F5] rounded-xl border border-stone-200/80 space-y-2">
-              <div className="flex items-center gap-1.5 text-xs font-extrabold text-stone-900">
-                <Target className="w-3.5 h-3.5 text-amber-600" />
-                <span>{targetCompany}</span>
+            {!companyName && !companyDetails ? (
+              <div className="flex-1 flex flex-col items-center justify-center text-center p-8 rounded-2xl bg-[#FAF8F5] border border-dashed border-stone-200 text-xs text-stone-500 space-y-2">
+                <Target className="w-6 h-6 text-stone-400" />
+                <p className="font-bold text-stone-700">분석된 채용 공고가 아직 없습니다</p>
+                <p className="leading-relaxed">
+                  상단에 채용 공고 URL을 입력하고 <strong>[공고 분석]</strong>을 누르면<br />
+                  실제 공고 요구사항, 외부 기업 정보(출처·확인일 포함), 요구 조건별 충족 현황이 표시됩니다.
+                </p>
               </div>
-              <p className="text-xs text-stone-600 leading-relaxed">{jobSummary}</p>
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                <span className="px-2 py-0.5 rounded bg-rose-50 text-rose-600 border border-rose-200/70 text-[11px] font-semibold">
-                  필수 · Python / FastAPI
-                </span>
-                <span className="px-2 py-0.5 rounded bg-rose-50 text-rose-600 border border-rose-200/70 text-[11px] font-semibold">
-                  필수 · LLM API 활용
-                </span>
-                <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200/70 text-[11px] font-semibold">
-                  우대 · AWS / Vector DB
-                </span>
-              </div>
-            </div>
+            ) : (
+              <>
+                {/* [구분 1] 실제 채용 공고 원문 기준 요약 */}
+                <div className="bg-[#FAF8F5] rounded-xl border border-stone-200/80 overflow-hidden">
+                  <div className="p-4 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-stone-800 text-white text-[10px] font-bold">
+                        <FileText className="w-3 h-3" /> 실제 채용 공고 원문 기준
+                      </span>
+                      {sourceCheckedAt && (
+                        <span className="text-[11px] text-stone-500">공고 확인일: {sourceCheckedAt}</span>
+                      )}
+                    </div>
 
-            {/* AI 채용 합격 전략 카드 */}
-            <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-200/80 space-y-2 flex-1">
-              <div className="flex items-center gap-1.5 text-xs font-extrabold text-amber-900">
-                <Compass className="w-4 h-4 text-amber-600" />
-                <span>이 기업에 채용되기 위한 AI 합격 전략</span>
-              </div>
-              <p className="text-xs text-stone-700 leading-relaxed">{jobStrategy}</p>
-            </div>
+                    <div className="flex items-center gap-1.5 text-xs font-extrabold text-stone-900">
+                      <Target className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                      <span>{companyName} · {jobTitle}</span>
+                    </div>
+
+                    {/* 접힌 상태에서도 항상 보이는 4가지 핵심 요약 박스 */}
+                    <div className="grid grid-cols-2 gap-2 text-[11px]">
+                      <div className="bg-white px-2.5 py-1.5 rounded-lg border border-stone-200/70">
+                        <span className="font-bold text-stone-500 block text-[10px]">모집 분야</span>
+                        <span className="font-semibold text-stone-800">{jobField || '공고 미기재'}</span>
+                      </div>
+                      <div className="bg-white px-2.5 py-1.5 rounded-lg border border-stone-200/70">
+                        <span className="font-bold text-stone-500 block text-[10px]">지역</span>
+                        <span className="font-semibold text-stone-800">{jobLocation || '공고 미기재'}</span>
+                      </div>
+                      <div className="bg-white px-2.5 py-1.5 rounded-lg border border-stone-200/70">
+                        <span className="font-bold text-stone-500 block text-[10px]">필요 경력</span>
+                        <span className="font-semibold text-stone-800">{requiredExperience || '공고 미기재'}</span>
+                      </div>
+                      <div className="bg-white px-2.5 py-1.5 rounded-lg border border-stone-200/70">
+                        <span className="font-bold text-stone-500 block text-[10px]">필요 자격증</span>
+                        <span className="font-semibold text-stone-800">
+                          {requiredCertifications.length > 0 ? requiredCertifications.join(', ') : '필수 자격증 없음'}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* 펼쳤을 때 보이는 나머지 세부 정보 */}
+                    {openSections.official && (
+                      <div className="pt-2.5 border-t border-stone-200/70 space-y-2.5">
+                        {requiredSkills.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {requiredSkills.map((skill, idx) => (
+                              <span key={`req-${idx}`} className="px-2 py-0.5 rounded bg-rose-50 text-rose-600 border border-rose-200/70 text-[11px] font-semibold">
+                                필수 · {skill}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+
+                        <p className="text-xs text-stone-600 leading-relaxed">{jobSummary}</p>
+
+                        {preferredQualifications.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {preferredQualifications.map((pref, idx) => (
+                              <span key={`pref-${idx}`} className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200/70 text-[11px] font-semibold">
+                                우대 · {pref}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+
+                        {requiredQualifications.length > 0 && (
+                          <div className="text-[11px] text-stone-600">
+                            <span className="font-bold text-stone-700">기타 자격요건: </span>
+                            {requiredQualifications.join(' · ')}
+                          </div>
+                        )}
+                        {officialBenefits && (
+                          <div className="text-[11px] text-stone-600">
+                            <span className="font-bold text-stone-700">공고 내 명시 복지: </span>
+                            {officialBenefits}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => toggleSection('official')}
+                    className="w-full py-2 px-4 border-t border-stone-200 !bg-stone-200/80 hover:!bg-stone-300/90 text-[11px] font-bold text-stone-700 flex items-center justify-center gap-1 transition cursor-pointer"
+                  >
+                    <span>{openSections.official ? '접기' : '펼치기'}</span>
+                    {openSections.official ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
+
+                {/* [구분 2] 외부 사이트 기업 정보 (접힘 상태: 연봉·성과급 & 워라밸·평점 상단 노출) */}
+                {companyDetails && (
+                  <div className="bg-blue-50/40 rounded-xl border border-blue-200/70 overflow-hidden">
+                    <div className="p-4 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-600 text-white text-[10px] font-bold">
+                          <Globe className="w-3 h-3" /> 외부 사이트 기업 정보 (참고용)
+                        </span>
+                        <div className="text-[11px] text-stone-500">
+                          {companyInfoSources.length > 0 && <span>출처: {companyInfoSources.join(', ')}</span>}
+                          {companyInfoCheckedAt && <span> · 확인일: {companyInfoCheckedAt}</span>}
+                        </div>
+                      </div>
+
+                      {/* 접힘 상태에서도 항상 상단에 보이는 핵심 2개 항목 */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                        <div className="bg-white p-2 rounded-lg border border-stone-100">
+                          <span className="font-bold text-stone-700 block">💰 연봉 · 성과급</span>
+                          <span className="text-stone-600">{companyDetails.salary_and_bonus}</span>
+                        </div>
+                        <div className="bg-white p-2 rounded-lg border border-stone-100">
+                          <span className="font-bold text-stone-700 block">⚖️ 워라밸 · 평점</span>
+                          <span className="text-stone-600">{companyDetails.work_life_balance}</span>
+                        </div>
+                      </div>
+
+                      {/* 펼쳤을 때 보이는 나머지 기업 정보 */}
+                      {openSections.external && (
+                        <div className="pt-2 border-t border-blue-200/60 space-y-2.5">
+                          {(companyInfoStatus === 'unknown' || companyInfoStatus === 'mismatch' || dataDiscrepancyNote) && (
+                            <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900 flex items-start gap-1.5">
+                              <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                              <span>
+                                {dataDiscrepancyNote ||
+                                  (companyInfoStatus === 'mismatch'
+                                    ? '공고 원문과 외부 사이트 간 일부 기업 정보 수치가 서로 다릅니다.'
+                                    : '일부 기업 정보는 외부 공개 자료가 부족하여 미확인 항목이 포함되어 있습니다.')}
+                              </span>
+                            </div>
+                          )}
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                            <div className="bg-white p-2 rounded-lg border border-stone-100">
+                              <span className="font-bold text-stone-700 block">🎁 복지 (외부 기준)</span>
+                              <span className="text-stone-600">{companyDetails.external_benefits}</span>
+                            </div>
+                            <div className="bg-white p-2 rounded-lg border border-stone-100">
+                              <span className="font-bold text-stone-700 block">📈 매출액 · 영업이익</span>
+                              <span className="text-stone-600">{companyDetails.financials}</span>
+                            </div>
+                            <div className="bg-white p-2 rounded-lg border border-stone-100">
+                              <span className="font-bold text-stone-700 block">👥 인원 증감 · 근속연수</span>
+                              <span className="text-stone-600">{companyDetails.employee_growth_and_tenure}</span>
+                            </div>
+                            <div className="bg-white p-2 rounded-lg border border-stone-100">
+                              <span className="font-bold text-stone-700 block">🔄 채용 공고 빈도</span>
+                              <span className="text-stone-600">{companyDetails.hiring_frequency}</span>
+                            </div>
+                          </div>
+
+                          {companyDetails.recent_news?.length > 0 && (
+                            <div className="bg-white p-2.5 rounded-lg border border-stone-100 text-[11px] space-y-1">
+                              <span className="font-bold text-stone-700 block">📰 관련 최신 뉴스</span>
+                              <ul className="text-stone-600 space-y-0.5">
+                                {companyDetails.recent_news.map((news, idx) => (
+                                  <li key={idx}>• {news}</li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => toggleSection('external')}
+                      className="w-full py-2 px-4 border-t border-blue-200/60 bg-blue-100/40 hover:bg-blue-100/70 text-[11px] font-bold text-blue-800 flex items-center justify-center gap-1 transition cursor-pointer"
+                    >
+                      <span>{openSections.external ? '접기' : '펼치기'}</span>
+                      {openSections.external ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
+                )}
+
+                {/* [구분 3] 요구 조건별 매칭 & 보완 전략 (접힘 상태: 본문 숨김) */}
+                <div className="rounded-xl bg-amber-50/70 border border-amber-200/80 overflow-hidden flex flex-col">
+                  <div className="p-4 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-xs font-extrabold text-amber-900">
+                      <Compass className="w-4 h-4 text-amber-600" />
+                      <span>요구 조건별 매칭 & 보완 전략</span>
+                    </div>
+                    {previewMatch && (
+                      <span className="px-2.5 py-0.5 rounded-full bg-white border border-amber-300 text-[11px] font-bold text-amber-800">
+                        조건 일치도 (참고치): {previewMatch.match_score}%
+                      </span>
+                    )}
+                  </div>
+
+                  {openSections.strategy && (
+                    <div className="px-4 pb-4 pt-2 border-t border-amber-200/70 space-y-3">
+                      {previewMatch?.requirement_matches?.length > 0 && (
+                        <div className="space-y-1.5 bg-white/80 p-3 rounded-lg border border-amber-200/60">
+                          <div className="flex items-center gap-1 text-[11px] font-bold text-stone-700 mb-1">
+                            <CheckSquare className="w-3.5 h-3.5 text-amber-600" />
+                            <span>요구 조건별 충족 현황</span>
+                          </div>
+                          {previewMatch.requirement_matches.map((item, idx) => {
+                            const badge = STATUS_BADGE[item.status] || STATUS_BADGE.review;
+                            return (
+                              <div key={idx} className="flex items-center justify-between gap-2 text-[11px] py-1 border-b border-stone-100 last:border-b-0">
+                                <span className="text-stone-700 font-medium truncate">{item.criterion}</span>
+                                <span className={`px-2 py-0.5 rounded border text-[10px] font-bold shrink-0 ${badge.cls}`}>
+                                  {badge.label}
+                                </span>
+                              </div>
+                            );
+                          })}
+                          <p className="text-[10px] text-stone-500 pt-1">
+                            * 위 일치도는 이력서와 공고 조건 대조 결과로, 실제 서류 합격 확률을 보장하지 않는 참고 지표입니다.
+                          </p>
+                        </div>
+                      )}
+
+                      {jobStrategy && (
+                        <p className="text-xs text-stone-700 leading-relaxed">{jobStrategy}</p>
+                      )}
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => toggleSection('strategy')}
+                    onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#fde68a')}
+                    onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#fef3c7')}
+                    style={{ backgroundColor: '#fef3c7', borderColor: '#fde68a' }}
+                    className="w-full py-2 px-4 border-t text-[11px] font-bold text-amber-950 flex items-center justify-center gap-1 transition cursor-pointer mt-auto"
+                  >
+                    <span>{openSections.strategy ? '접기' : '펼치기'}</span>
+                    {openSections.strategy ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </section>
       </div>
-      {/* 3. 사람인(Saramin) 동일 직무 다른 업체 추천 공고 섹션 */}
-      <section className="bg-white rounded-3xl border border-stone-200/90 p-6 md:p-8 shadow-xs space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-stone-100 pb-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="px-2.5 py-0.5 rounded-md bg-blue-50 text-blue-600 border border-blue-200/70 text-xs font-extrabold">
-                사람인(Saramin) 실시간 연동
-              </span>
-              <h2 className="text-lg font-extrabold text-stone-900">
-                같은 직무의 다른 기업 채용 공고도 함께 확인해 보세요
-              </h2>
-            </div>
-            <p className="text-xs text-stone-500 mt-1">
-              내 이력서의 핵심 직무(<strong>AI · 백엔드 개발</strong>)와 일치하는 다른 기업의 채용 공고입니다. 클릭하면 바로 분석할 수 있어요.
-            </p>
-          </div>
-          <a
-            href="https://saramin.co.kr"
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover:text-blue-700 shrink-0"
-          >
-            <span>사람인에서 더보기</span>
-            <ExternalLink className="w-3.5 h-3.5" />
-          </a>
-        </div>
 
-        {/* 3열 추천 공고 카드 그리드 */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          {SARAMIN_JOBS.map((job) => (
-            <div
-              key={job.id}
-              className="p-5 rounded-2xl bg-[#FAF8F5] border border-stone-200/80 hover:border-amber-300 hover:shadow-sm transition-all flex flex-col justify-between space-y-4"
-            >
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-stone-600 flex items-center gap-1">
-                    <Building2 className="w-3.5 h-3.5 text-stone-400" />
-                    {job.company}
-                  </span>
-                  <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold text-[11px]">
-                    {job.deadline}
-                  </span>
-                </div>
-                <h3 className="font-extrabold text-sm text-stone-900 leading-snug">{job.title}</h3>
-                <p className="text-xs text-stone-500">
-                  {job.career} · {job.location}
-                </p>
-                <div className="flex flex-wrap gap-1 pt-1">
-                  {job.skills.map((s, idx) => (
-                    <span key={idx} className="px-2 py-0.5 bg-white border border-stone-200 rounded text-[11px] font-medium text-stone-600">
-                      {s}
-                    </span>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex gap-2 pt-2 border-t border-stone-200/60">
-                <a
-                  href={job.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex-1 py-2 text-center rounded-xl bg-white hover:bg-stone-100 border border-stone-200 text-xs font-bold text-stone-700 transition"
-                >
-                  사람인 원문
-                </a>
-                <button
-                  type="button"
-                  onClick={() => applySaraminJob(job)}
-                  className="flex-1 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition cursor-pointer"
-                >
-                  이 공고로 진단
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* 4. 최종 매칭 리포트 생성 바 */}
+      {/* 3. 최종 매칭 리포트 생성 바 */}
       <div className="bg-white border border-stone-200/90 rounded-2xl p-5 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
         <div className="flex items-center gap-3 text-sm text-stone-600">
           <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
             <Sparkles className="w-5 h-5" />
           </div>
           <p>
-            이력서 강점과 기업 합격 전략이 정리되었어요. <strong className="text-stone-900">1:1 정밀 매칭 리포트</strong>를 확인해 볼까요?
+            이력서와 공고 조건 분석이 완료되면 <strong className="text-stone-900">1:1 상세 매칭 리포트</strong>를 확인할 수 있어요.
           </p>
         </div>
         <button
@@ -399,7 +789,7 @@ export default function AnalyzePage() {
               </div>
               <div>
                 <h3 className="font-extrabold text-lg text-stone-900">정밀 매칭 리포트를 만들고 있어요</h3>
-                <p className="text-xs text-stone-500">잠시만 기다려 주세요 (약 2초 소요)</p>
+                <p className="text-xs text-stone-500">잠시만 기다려 주세요</p>
               </div>
             </div>
             <div className="space-y-3 text-sm bg-[#FAF8F5] p-4 rounded-2xl border border-stone-100">
