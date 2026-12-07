@@ -12,10 +12,14 @@
   "dependencies": {
     "@tailwindcss/vite": "^4.3.5",
     "axios": "^1.22.0",
+    "docx-preview": "^0.4.1",
     "lucide-react": "^1.87.0",
+    "mammoth": "^1.13.1",
+    "pizzip": "^3.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-router-dom": "^7.18.7"
+    "react-router-dom": "^7.18.7",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@types/react": "^19.3.0",
