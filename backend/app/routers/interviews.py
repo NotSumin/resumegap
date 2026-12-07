@@ -1,0 +1,178 @@
+from datetime import datetime, timezone
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+
+from app import database, guest_store
+from app.auth import get_optional_user
+from app.schemas import InterviewCreate, InterviewResponse, InterviewUpdate
+from app.services.interview import generate_questions
+
+router = APIRouter(prefix="/interviews", tags=["interviews"])
+
+
+def _get_owned_job(job_id: str, user_id: str | None, guest_id: str) -> dict | None:
+    return (
+        database.get_job(job_id, user_id)
+        if user_id
+        else guest_store.get("jobs", guest_id, job_id)
+    )
+
+
+def _get_owned_resume(
+    resume_id: str, user_id: str | None, guest_id: str
+) -> dict | None:
+    return (
+        database.get_resume(resume_id, user_id)
+        if user_id
+        else guest_store.get("resumes", guest_id, resume_id)
+    )
+
+
+def _get_owned_application(
+    application_id: str, user_id: str | None, guest_id: str
+) -> dict | None:
+    return (
+        database.get_application(application_id, user_id)
+        if user_id
+        else guest_store.get("applications", guest_id, application_id)
+    )
+
+
+@router.post(
+    "",
+    response_model=InterviewResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="면접 연습 세션 생성",
+)
+def create_interview(
+    payload: InterviewCreate,
+    request: Request,
+    user: dict[str, str] | None = Depends(get_optional_user),
+) -> InterviewResponse:
+    guest_id = request.state.guest_id
+    user_id = user["id"] if user else None
+    job_id = payload.job_id
+    if payload.application_id:
+        application = _get_owned_application(payload.application_id, user_id, guest_id)
+        if application is None:
+            raise HTTPException(status_code=404, detail="지원 현황을 찾을 수 없습니다.")
+        application_job_id = application.get("job_id")
+        if job_id and application_job_id and job_id != application_job_id:
+            raise HTTPException(status_code=422, detail="지원 현황과 공고 ID가 일치하지 않습니다.")
+        job_id = job_id or application_job_id
+
+    job = _get_owned_job(job_id, user_id, guest_id) if job_id else None
+    if job_id and job is None:
+        raise HTTPException(status_code=404, detail="채용 공고를 찾을 수 없습니다.")
+
+    resume = None
+    if payload.resume_id:
+        resume = _get_owned_resume(payload.resume_id, user_id, guest_id)
+        if resume is None:
+            raise HTTPException(status_code=404, detail="이력서를 찾을 수 없습니다.")
+
+    now = datetime.now(timezone.utc).isoformat()
+    record = {
+        "id": str(uuid4()),
+        "user_id": user_id or f"guest:{guest_id}",
+        "job_id": job_id,
+        "resume_id": payload.resume_id,
+        "application_id": payload.application_id,
+        "mode": payload.mode,
+        "questions": generate_questions(payload.mode, job, resume),
+        "answers": [],
+        "created_at": now,
+        "updated_at": now,
+    }
+    if user:
+        database.insert_interview(record)
+    else:
+        guest_store.insert("interviews", guest_id, record)
+    return InterviewResponse.model_validate(record)
+
+
+@router.get("", response_model=list[InterviewResponse], summary="면접 연습 목록")
+def list_interviews(
+    request: Request,
+    application_id: str | None = Query(default=None, min_length=1),
+    user: dict[str, str] | None = Depends(get_optional_user),
+) -> list[InterviewResponse]:
+    records = (
+        database.list_interviews(user["id"])
+        if user
+        else guest_store.list_records("interviews", request.state.guest_id)
+    )
+    if application_id:
+        records = [
+            record
+            for record in records
+            if record.get("application_id") == application_id
+        ]
+    return [InterviewResponse.model_validate(record) for record in records]
+
+
+@router.get("/{interview_id}", response_model=InterviewResponse, summary="면접 연습 조회")
+def get_interview(
+    interview_id: str,
+    request: Request,
+    user: dict[str, str] | None = Depends(get_optional_user),
+) -> InterviewResponse:
+    record = (
+        database.get_interview(interview_id, user["id"])
+        if user
+        else guest_store.get("interviews", request.state.guest_id, interview_id)
+    )
+    if record is None:
+        raise HTTPException(status_code=404, detail="면접 연습 기록을 찾을 수 없습니다.")
+    return InterviewResponse.model_validate(record)
+
+
+@router.patch(
+    "/{interview_id}",
+    response_model=InterviewResponse,
+    summary="면접 답변 저장",
+)
+def update_interview(
+    interview_id: str,
+    payload: InterviewUpdate,
+    request: Request,
+    user: dict[str, str] | None = Depends(get_optional_user),
+) -> InterviewResponse:
+    guest_id = request.state.guest_id
+    record = (
+        database.get_interview(interview_id, user["id"])
+        if user
+        else guest_store.get("interviews", guest_id, interview_id)
+    )
+    if record is None:
+        raise HTTPException(status_code=404, detail="면접 연습 기록을 찾을 수 없습니다.")
+    known_ids = {question["id"] for question in record["questions"]}
+    if any(answer.question_id not in known_ids for answer in payload.answers):
+        raise HTTPException(status_code=422, detail="세션에 없는 질문 ID가 포함되어 있습니다.")
+    changes = {
+        "answers": [answer.model_dump() for answer in payload.answers],
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }
+    updated = (
+        database.update_interview(interview_id, user["id"], changes)
+        if user
+        else guest_store.update("interviews", guest_id, interview_id, changes)
+    )
+    return InterviewResponse.model_validate(updated)
+
+
+@router.delete("/{interview_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_interview(
+    interview_id: str,
+    request: Request,
+    user: dict[str, str] | None = Depends(get_optional_user),
+) -> Response:
+    deleted = (
+        database.delete_interview(interview_id, user["id"])
+        if user
+        else guest_store.delete("interviews", request.state.guest_id, interview_id)
+    )
+    if not deleted:
+        raise HTTPException(status_code=404, detail="면접 연습 기록을 찾을 수 없습니다.")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
