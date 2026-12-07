@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 from fastapi import APIRouter, HTTPException
 
 from app.schemas import (
@@ -8,7 +7,6 @@ from app.schemas import (
     MatchingAnalyzeRequest,
 )
 from app.services.matching import MatchingService, analyze_match
-=======
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -18,13 +16,11 @@ from app.auth import get_optional_user
 from app import guest_store
 from app.schemas import AnalysisRequest, AnalysisResponse
 from app.services.matching import analyze_match, analyze_requirements, build_evidence
->>>>>>> main
 
 router = APIRouter(prefix="/analyses", tags=["analyses"])
 matching_service = MatchingService()
 
 
-<<<<<<< HEAD
 @router.post("/match", response_model=AnalysisResponse)
 def analyze_resume_match(payload: AnalysisRequest) -> AnalysisResponse:
     result = analyze_match(payload.resume.skills, payload.job.required_skills)
@@ -39,7 +35,6 @@ async def analyze_matching(payload: MatchingAnalyzeRequest) -> MatchingAnalysisR
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Matching analysis failed: {exc}") from exc
-=======
 def _create_analysis(
     payload: AnalysisRequest,
     owner_id: str | None,
@@ -142,4 +137,3 @@ def get_analysis(
             detail="분석 결과를 찾을 수 없습니다.",
         )
     return AnalysisResponse.model_validate(record)
->>>>>>> main

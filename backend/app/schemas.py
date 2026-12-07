@@ -1,9 +1,7 @@
-<<<<<<< HEAD
 from enum import Enum
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-=======
 from datetime import date, datetime
 from typing import Literal
 
@@ -15,7 +13,6 @@ from pydantic import (
     field_validator,
     model_validator,
 )
->>>>>>> main
 
 
 class RequestModel(BaseModel):
@@ -182,7 +179,6 @@ class AnalysisResponse(BaseModel):
     recommendations: list[str]
 
 
-<<<<<<< HEAD
 class GapSeverity(str, Enum):
     MISSING = "missing"
     PARTIAL = "partial"
@@ -260,7 +256,6 @@ class MatchingAnalysisResult(BaseModel):
                     f"Unknown target_gap_id '{suggestion.target_gap_id}' in improvement_suggestions"
                 )
         return self
-=======
 class AnalysisEvidence(BaseModel):
     skill: str
     source_section: str
@@ -493,4 +488,3 @@ class JobComparison(BaseModel):
 class ComparisonResponse(BaseModel):
     resume_id: str
     comparisons: list[JobComparison]
->>>>>>> main

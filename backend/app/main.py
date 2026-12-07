@@ -1,18 +1,18 @@
-<<<<<<< HEAD
-from pathlib import Path
-
-from dotenv import load_dotenv
-from fastapi import FastAPI
-=======
 from contextlib import asynccontextmanager
+from pathlib import Path
 from uuid import UUID, uuid4
 
+from dotenv import load_dotenv
 from fastapi import FastAPI, Request
->>>>>>> main
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.database import initialize_database
+ROOT_DIR = Path(__file__).resolve().parents[2]
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+load_dotenv(ROOT_DIR / ".env", override=False)
+load_dotenv(BACKEND_DIR / ".env", override=False)
+
 from app import guest_store
+from app.database import initialize_database
 from app.routers import (
     analyses,
     applications,
@@ -31,11 +31,6 @@ async def lifespan(_: FastAPI):
     initialize_database()
     yield
 
-
-ROOT_DIR = Path(__file__).resolve().parents[2]
-BACKEND_DIR = Path(__file__).resolve().parents[1]
-load_dotenv(ROOT_DIR / ".env", override=False)
-load_dotenv(BACKEND_DIR / ".env", override=False)
 
 app = FastAPI(
     title="ResumeGap API",
@@ -76,6 +71,7 @@ async def guest_session(request: Request, call_next):
         )
     return response
 
+
 app.include_router(resumes.router, prefix="/api")
 app.include_router(jobs.router, prefix="/api")
 app.include_router(analyses.router, prefix="/api")
@@ -85,6 +81,16 @@ app.include_router(documents.router, prefix="/api")
 app.include_router(interviews.router, prefix="/api")
 app.include_router(dashboard.router, prefix="/api")
 app.include_router(comparisons.router, prefix="/api")
+
+
+@app.get("/", tags=["root"])
+def read_root() -> dict[str, str]:
+    return {
+        "name": "ResumeGap API",
+        "status": "ok",
+        "docs": "/docs",
+        "health": "/health",
+    }
 
 
 @app.get("/health", tags=["health"])

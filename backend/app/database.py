@@ -187,7 +187,7 @@ def initialize_database() -> None:
             connection, "resumes", "content", "TEXT NOT NULL DEFAULT ''"
         )
         _ensure_column(
-            connection, "resumes", "sections", "TEXT NOT NULL DEFAULT '{}'
+            connection, "resumes", "sections", "TEXT NOT NULL DEFAULT '{}'"
         )
         _ensure_column(connection, "jobs", "source_url", "TEXT")
         _ensure_column(connection, "jobs", "content", "TEXT NOT NULL DEFAULT ''")

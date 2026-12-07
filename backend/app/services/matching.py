@@ -1,5 +1,4 @@
 from collections.abc import Iterable
-<<<<<<< HEAD
 import os
 import re
 from bs4 import BeautifulSoup
@@ -18,9 +17,7 @@ MATCHING_SYSTEM_PROMPT = """
 4. improvement_suggestions에는 단순 키워드 암기 대신 이력서 보완·프로젝트 구성·성과 서술 방향을 구체적으로 적으세요.
 5. interview_seeds는 면접 질문 생성기가 바로 쓸 수 있도록 강점 검증과 갭 확인 관점을 제시하세요.
 """.strip()
-=======
 import re
->>>>>>> main
 
 
 def _normalize(skill: str) -> str:
@@ -66,7 +63,6 @@ def analyze_match(
     }
 
 
-<<<<<<< HEAD
 def clean_text(raw: str) -> str:
     text = re.sub(r"\r\n", "\n", raw)
     text = re.sub(r"[ \t]+", " ", text)
@@ -129,7 +125,6 @@ class MatchingService:
             raise RuntimeError("OpenAI returned an empty or unparseable structured response")
 
         return parsed
-=======
 def build_evidence(
     resume: dict,
     job: dict,
@@ -350,4 +345,3 @@ def analyze_requirements(resume: dict, job: dict) -> tuple[list[dict], list[str]
                 )
 
     return matches, recommendations
->>>>>>> main
