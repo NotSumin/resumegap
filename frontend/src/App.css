@@ -1,184 +1,115 @@
-.counter {
-  font-size: 16px;
-  padding: 5px 10px;
-  border-radius: 5px;
-  color: var(--accent);
-  background: var(--accent-bg);
-  border: 2px solid transparent;
-  transition: border-color 0.3s;
-  margin-bottom: 24px;
-
-  &:hover {
-    border-color: var(--accent-border);
-  }
-  &:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
+/* =========================================
+   good vibe - 보태니컬 세이지 & 포레스트 테마
+   ========================================= */
+:root {
+  --bg-page: #eef2ee;         /* 전체 배경: 차분한 세이지 그레이 */
+  --bg-card: #fbfdfb;         /* 카드 및 이력서 용지: 소프트 화이트 */
+  --bg-input: #f2f6f2;        /* 입력란 배경: 은은한 세이지 틴트 */
+  --border-base: #d7e2d8;     /* 기본 외곽선 */
+  --border-input: #bccdc0;    /* 입력란 외곽선 */
+  --primary: #2f6f44;         /* 메인 포인트: 포레스트 그린 */
+  --primary-hover: #245735;   /* 메인 호버 */
+  --accent-light: #e3f0e5;    /* 연한 녹색 배지 배경 */
+  --accent-border: #b5d9be;   /* 강조 외곽선 */
+  --text-main: #162419;       /* 기본 진녹색 텍스트 */
+  --text-sub: #546657;        /* 보조 텍스트 */
 }
 
-.hero {
-  position: relative;
-
-  .base,
-  .framework,
-  .vite {
-    inset-inline: 0;
-    margin: 0 auto;
-  }
-
-  .base {
-    width: 170px;
-    position: relative;
-    z-index: 0;
-  }
-
-  .framework,
-  .vite {
-    position: absolute;
-  }
-
-  .framework {
-    z-index: 1;
-    top: 34px;
-    height: 28px;
-    transform: perspective(2000px) rotateZ(300deg) rotateX(44deg) rotateY(39deg)
-      scale(1.4);
-  }
-
-  .vite {
-    z-index: 0;
-    top: 107px;
-    height: 26px;
-    width: auto;
-    transform: perspective(2000px) rotateZ(300deg) rotateX(40deg) rotateY(39deg)
-      scale(0.8);
-  }
-}
-
-#center {
-  display: flex;
-  flex-direction: column;
-  gap: 25px;
-  place-content: center;
-  place-items: center;
-  flex-grow: 1;
-
-  @media (max-width: 1024px) {
-    padding: 32px 20px 24px;
-    gap: 18px;
-  }
-}
-
-#next-steps {
-  display: flex;
-  border-top: 1px solid var(--border);
-  text-align: left;
-
-  & > div {
-    flex: 1 1 0;
-    padding: 32px;
-    @media (max-width: 1024px) {
-      padding: 24px 20px;
-    }
-  }
-
-  .icon {
-    margin-bottom: 16px;
-    width: 22px;
-    height: 22px;
-  }
-
-  @media (max-width: 1024px) {
-    flex-direction: column;
-    text-align: center;
-  }
-}
-
-#docs {
-  border-right: 1px solid var(--border);
-
-  @media (max-width: 1024px) {
-    border-right: none;
-    border-bottom: 1px solid var(--border);
-  }
-}
-
-#next-steps ul {
-  list-style: none;
+/* 기본 레이아웃 및 배경 */
+html, body, #root {
+  background-color: var(--bg-page) !important;
+  color: var(--text-main);
+  font-family: 'Pretendard', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+  min-height: 100vh;
+  margin: 0;
   padding: 0;
-  display: flex;
-  gap: 8px;
-  margin: 32px 0 0;
-
-  .logo {
-    height: 18px;
-  }
-
-  a {
-    color: var(--text-h);
-    font-size: 16px;
-    border-radius: 6px;
-    background: var(--social-bg);
-    display: flex;
-    padding: 6px 12px;
-    align-items: center;
-    gap: 8px;
-    text-decoration: none;
-    transition: box-shadow 0.3s;
-
-    &:hover {
-      box-shadow: var(--shadow);
-    }
-    .button-icon {
-      height: 18px;
-      width: 18px;
-    }
-  }
-
-  @media (max-width: 1024px) {
-    margin-top: 20px;
-    flex-wrap: wrap;
-    justify-content: center;
-
-    li {
-      flex: 1 1 calc(50% - 8px);
-    }
-
-    a {
-      width: 100%;
-      justify-content: center;
-      box-sizing: border-box;
-    }
-  }
 }
 
-#spacer {
-  height: 88px;
-  border-top: 1px solid var(--border);
-  @media (max-width: 1024px) {
-    height: 48px;
-  }
+/* 상단 네비게이션 및 카드 영역 */
+header {
+  background-color: var(--bg-card) !important;
+  border-bottom: 1px solid var(--border-base) !important;
 }
 
-.ticks {
-  position: relative;
-  width: 100%;
+/* 입력창 (Input, Textarea, Select) 명확한 색상 구분 */
+input:not([type="checkbox"]):not([type="radio"]),
+textarea,
+select {
+  background-color: var(--bg-input) !important;
+  border: 1px solid var(--border-input) !important;
+  color: var(--text-main) !important;
+  border-radius: 10px;
+  transition: all 0.2s ease;
+}
 
-  &::before,
-  &::after {
-    content: '';
-    position: absolute;
-    top: -4.5px;
-    border: 5px solid transparent;
-  }
+input::placeholder,
+textarea::placeholder {
+  color: #829485 !important;
+}
 
-  &::before {
-    left: 0;
-    border-left-color: var(--border);
-  }
-  &::after {
-    right: 0;
-    border-right-color: var(--border);
-  }
+input:hover:not(:focus),
+textarea:hover:not(:focus),
+select:hover:not(:focus) {
+  background-color: #e8efe9 !important;
+  border-color: #8da893 !important;
+}
+
+input:focus,
+textarea:focus,
+select:focus {
+  background-color: #ffffff !important;
+  border-color: var(--primary) !important;
+  box-shadow: 0 0 0 3px rgba(47, 111, 68, 0.16) !important;
+  outline: none !important;
+}
+
+/* =========================================
+   기존 노란색/주황색(Amber/Yellow) 강제 녹색 변환
+   ========================================= */
+
+/* 1. 메인 버튼 및 강조 배경 (이력서 PDF 출력, 로고 아이콘 등) */
+.bg-amber-500, .bg-amber-600, .bg-yellow-500, .bg-orange-500 {
+  background-color: var(--primary) !important;
+  color: #ffffff !important;
+}
+
+.hover\:bg-amber-600:hover, .hover\:bg-amber-700:hover, .hover\:bg-yellow-600:hover {
+  background-color: var(--primary-hover) !important;
+}
+
+/* 2. 연한 강조 배경 (업로드 박스, AI 개조식 문체 변환 버튼 등) */
+.bg-amber-50, .bg-amber-100, .bg-yellow-50, .bg-yellow-100, .bg-orange-50 {
+  background-color: var(--accent-light) !important;
+}
+
+.hover\:bg-amber-100:hover, .hover\:bg-amber-200:hover {
+  background-color: #d1e6d5 !important;
+}
+
+/* 3. 강조 텍스트 (지원 분야, + 추가 버튼, 아이콘 색상 등) */
+.text-amber-500, .text-amber-600, .text-amber-700, .text-amber-800,
+.text-yellow-600, .text-yellow-700, .text-orange-500, .text-orange-600 {
+  color: var(--primary) !important;
+}
+
+/* 4. 강조 테두리 (파일 업로드 점선 박스, 활성 탭 테두리 등) */
+.border-amber-200, .border-amber-300, .border-amber-400, .border-amber-500,
+.border-yellow-200, .border-yellow-300, .border-orange-200 {
+  border-color: var(--accent-border) !important;
+}
+
+/* 스크롤바 커스텀 */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: var(--bg-page);
+}
+::-webkit-scrollbar-thumb {
+  background: #bccdc0;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #8da893;
 }
