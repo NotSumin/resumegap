@@ -1,12 +1,35 @@
-from fastapi import FastAPI
+from contextlib import asynccontextmanager
+from uuid import UUID, uuid4
+
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.routers import analyses, jobs, resumes
+from app.database import initialize_database
+from app import guest_store
+from app.routers import (
+    analyses,
+    applications,
+    auth,
+    comparisons,
+    dashboard,
+    documents,
+    interviews,
+    jobs,
+    resumes,
+)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    initialize_database()
+    yield
+
 
 app = FastAPI(
     title="ResumeGap API",
-    description="이력서와 채용 공고를 관리하고 역량 매칭을 분석하는 API입니다.",
+    description="이력서와 공고 분석, 회원 데이터, 지원 현황, 자소서 및 면접 연습을 관리하는 API입니다.",
     version="0.1.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -17,9 +40,39 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+@app.middleware("http")
+async def guest_session(request: Request, call_next):
+    cookie_value = request.cookies.get("resumegap_guest")
+    try:
+        session_id = str(UUID(cookie_value)) if cookie_value else str(uuid4())
+        should_set_cookie = cookie_value != session_id
+    except ValueError:
+        session_id = str(uuid4())
+        should_set_cookie = True
+    request.state.guest_id = session_id
+    guest_store.touch(session_id)
+    response = await call_next(request)
+    if should_set_cookie:
+        response.set_cookie(
+            "resumegap_guest",
+            session_id,
+            max_age=24 * 60 * 60,
+            httponly=True,
+            samesite="lax",
+            secure=False,
+        )
+    return response
+
 app.include_router(resumes.router, prefix="/api")
 app.include_router(jobs.router, prefix="/api")
 app.include_router(analyses.router, prefix="/api")
+app.include_router(auth.router, prefix="/api")
+app.include_router(applications.router, prefix="/api")
+app.include_router(documents.router, prefix="/api")
+app.include_router(interviews.router, prefix="/api")
+app.include_router(dashboard.router, prefix="/api")
+app.include_router(comparisons.router, prefix="/api")
 
 
 @app.get("/health", tags=["health"])
