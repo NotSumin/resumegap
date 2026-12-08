@@ -25,7 +25,6 @@ router = APIRouter(prefix="/analyses", tags=["analyses"])
 matching_service = MatchingService()
 
 
-<<<<<<< HEAD
 @router.post("/match", response_model=AnalysisResponse)
 def analyze_resume_match(payload: AnalysisRequest) -> AnalysisResponse:
     result = analyze_match(payload.resume.skills, payload.job.required_skills)
@@ -40,13 +39,11 @@ async def analyze_matching(payload: MatchingAnalyzeRequest) -> MatchingAnalysisR
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Matching analysis failed: {exc}") from exc
-=======
 def _analysis_response(record: dict) -> AnalysisResponse:
     fields = AnalysisResponse.model_fields
     return AnalysisResponse.model_validate({key: record[key] for key in fields if key in record})
 
 
->>>>>>> main
 def _create_analysis(
     payload: AnalysisRequest,
     owner_id: str | None,
