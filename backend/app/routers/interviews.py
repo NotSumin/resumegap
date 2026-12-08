@@ -2,13 +2,31 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from pydantic import BaseModel, Field
 
 from app import database, guest_store
 from app.auth import get_optional_user
 from app.schemas import InterviewCreate, InterviewResponse, InterviewUpdate
 from app.services.interview import generate_questions
+from app.services.interview_feedback import evaluate_answer_with_source
 
 router = APIRouter(prefix="/interviews", tags=["interviews"])
+
+
+class InterviewFeedbackRequest(BaseModel):
+    question_id: str = Field(min_length=1, max_length=100)
+    answer: str = Field(default="", max_length=5_000)
+    follow_up_answer: str = Field(default="", max_length=5_000)
+
+
+class InterviewFeedbackResponse(BaseModel):
+    star_coverage: dict[str, bool]
+    role_contribution_present: bool
+    measurable_result_present: bool
+    job_relevance: str
+    clarity: str
+    suggestions: list[str]
+    notice: str
 
 
 def _get_owned_job(job_id: str, user_id: str | None, guest_id: str) -> dict | None:
@@ -126,6 +144,32 @@ def get_interview(
     if record is None:
         raise HTTPException(status_code=404, detail="면접 연습 기록을 찾을 수 없습니다.")
     return InterviewResponse.model_validate(record)
+
+
+@router.post("/{interview_id}/feedback", response_model=InterviewFeedbackResponse, summary="면접 답변 피드백")
+def interview_feedback(
+    interview_id: str,
+    payload: InterviewFeedbackRequest,
+    request: Request,
+    user: dict[str, str] | None = Depends(get_optional_user),
+) -> InterviewFeedbackResponse:
+    record = (
+        database.get_interview(interview_id, user["id"])
+        if user
+        else guest_store.get("interviews", request.state.guest_id, interview_id)
+    )
+    if record is None:
+        raise HTTPException(status_code=404, detail="면접 연습 기록을 찾을 수 없습니다.")
+    question = next((item for item in record["questions"] if item["id"] == payload.question_id), None)
+    if question is None:
+        raise HTTPException(status_code=404, detail="면접 질문을 찾을 수 없습니다.")
+    result, used_ai = evaluate_answer_with_source(payload.answer, payload.follow_up_answer, question)
+    notice = (
+        "AI 코칭 제안입니다. 연습 참고용이며 채용 결과를 예측하지 않습니다."
+        if used_ai
+        else "기본 답변 구성 기준에 따른 피드백입니다. OPENAI_API_KEY가 설정되면 AI 코칭을 사용합니다. 채용 결과를 예측하지 않습니다."
+    )
+    return InterviewFeedbackResponse(**result, notice=notice)
 
 
 @router.patch(

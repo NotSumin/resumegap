@@ -1,6 +1,20 @@
 from uuid import uuid4
 
+from openai import OpenAI
+from pydantic import BaseModel, Field
+
+from app.config import get_openai_api_key
 from app.schemas import InterviewMode
+
+
+class GeneratedQuestion(BaseModel):
+    prompt: str = Field(min_length=8, max_length=500)
+    focus_skill: str | None = Field(default=None, max_length=100)
+    follow_up_prompt: str = Field(min_length=8, max_length=500)
+
+
+class GeneratedQuestionSet(BaseModel):
+    questions: list[GeneratedQuestion] = Field(min_length=1, max_length=6)
 
 
 def generate_questions(
@@ -8,6 +22,28 @@ def generate_questions(
     job: dict | None,
     resume: dict | None,
 ) -> list[dict[str, str | None]]:
+    api_key = get_openai_api_key()
+    if api_key:
+        try:
+            response = OpenAI(api_key=api_key).responses.parse(
+                model="gpt-6-luna",
+                reasoning={"effort": "low"},
+                input=[
+                    {"role": "system", "content": "한국 취업 면접 질문을 생성하세요. 이력서와 공고의 사실만 활용하고, 합격 여부를 예측하지 마세요. 질문은 구체적인 경험을 묻고 후속 질문은 지원자의 직접 역할과 확인 가능한 결과를 점검해야 합니다. 질문은 최대 5개로 생성합니다."},
+                    {"role": "user", "content": f"모드: {mode}\n공고: {job or '없음'}\n이력서: {resume or '없음'}"},
+                ],
+                text_format=GeneratedQuestionSet,
+            )
+            generated: GeneratedQuestionSet = response.output_parsed
+            if generated and generated.questions:
+                return [
+                    {"id": str(uuid4()), **question.model_dump()}
+                    for question in generated.questions[:5]
+                ]
+        except Exception:
+            # Keep interview practice usable if the model provider is temporarily unavailable.
+            pass
+
     questions: list[dict[str, str | None]] = []
 
     def add(prompt: str, focus_skill: str | None = None) -> None:

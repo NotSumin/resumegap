@@ -14,6 +14,11 @@
 - `POST /auth/login`: 이메일과 비밀번호로 로그인하고 Bearer 토큰을 반환합니다.
 - `GET /auth/me`: 현재 계정을 조회합니다.
 - `POST /auth/logout`: 현재 토큰을 폐기합니다.
+- `POST /auth/recovery/username`: 가입 이메일로 아이디를 안내합니다.
+- `POST /auth/password-reset/request`: 아이디 또는 이메일로 30분 유효 재설정 링크를 발송합니다.
+- `POST /auth/password-reset/confirm`: 링크 토큰으로 비밀번호를 변경하고 기존 세션을 모두 폐기합니다.
+
+아이디 안내와 비밀번호 재설정 메일은 `backend/.env`의 `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, `APP_PUBLIC_URL` 설정이 필요합니다. 재설정 토큰은 해시로만 저장하고 한 번 사용하거나 30분이 지나면 사용할 수 없습니다. 복구 응답은 계정 존재 여부를 화면에서 구분하지 않습니다.
 
 인증이 필요한 요청에는 다음 헤더를 추가합니다.
 
@@ -202,7 +207,15 @@ Authorization: Bearer <access_token>
 
 `GET /resumes/{resume_id}`는 등록된 이력서를 조회합니다. 해당 ID가 없으면 `404 Not Found`를 반환합니다.
 
+## 이력서 제목 추천과 일반 진단
+
+- `POST /resumes/suggest-title`: 작성 중인 직무·요약·기술·경력 정보를 바탕으로 이력서 제목 후보 3개를 반환합니다.
+- `POST /resumes/diagnose`: 이력서의 입력 항목과 성과 근거를 확인해 구성 점수, 강점, 보완 제안을 반환합니다.
+- `POST /resumes/extract`: PDF 또는 텍스트를 추출합니다. `OPENAI_API_KEY`가 설정되면 상세 추출을 요청하고, 키가 없으면 PDF 원문과 알려진 기술 키워드만 반환합니다. 스캔 이미지뿐인 PDF는 텍스트 추출되지 않습니다.
+
 ## 자소서 초안
+
+- `POST /documents/coach`: 자소서 문항과 본문을 보내면 기본 맞춤법 규칙으로 확인한 교정 항목을 반환합니다. 문서 저장은 아래 CRUD API를 사용합니다.
 
 - `POST /documents`: 초안을 저장합니다. `title`, `content`를 받고, 선택적으로 `original_content`, `revision_reason`을 받습니다. 원본을 생략하면 최초 `content`를 원본으로 보관합니다.
 - `GET /documents`, `GET /documents/{document_id}`: 초안 목록 또는 한 건을 조회합니다.
@@ -212,7 +225,9 @@ Authorization: Bearer <access_token>
 
 ## 면접 연습
 
-- `POST /interviews`: 선택한 `job_id`, `resume_id`, `application_id`와 연습 모드(`star`, `competency`, `follow_up`)를 받아 질문 세션을 만듭니다. 직무와 보유 역량을 기준으로 질문 및 후속 질문 초안을 생성합니다.
+- `POST /interviews/{id}/feedback`: 질문 ID와 답변을 받아 STAR 구성·역할·수치 근거에 대한 연습 피드백을 반환합니다. `OPENAI_API_KEY`가 있으면 AI 코칭을 사용하며, 키가 없으면 기본 기준 피드백을 반환합니다. 답변 저장은 `PATCH /interviews/{id}`로 합니다.
+
+- `POST /interviews`: 선택한 `job_id`, `resume_id`, `application_id`와 연습 모드(`star`, `competency`, `follow_up`)를 받아 질문 세션을 만듭니다. `OPENAI_API_KEY`가 있으면 AI 질문 생성, 없으면 기본 질문 생성을 사용합니다.
 - `GET /interviews`, `GET /interviews/{interview_id}`: 세션 목록 또는 한 건을 조회합니다. `?application_id=...`를 지정하면 같은 지원 건의 연습 기록을 모아 비교할 수 있습니다.
 - `PATCH /interviews/{interview_id}`: 질문 ID에 연결된 답변과 후속 답변을 저장합니다.
 - `DELETE /interviews/{interview_id}`: 연습 기록을 삭제합니다.
@@ -234,6 +249,10 @@ Authorization: Bearer <access_token>
 ## 마이페이지 요약
 
 `GET /dashboard?within_days=7`은 지원 건수와 단계별 건수, 마감 임박 공고, 예정된 다음 할 일을 반환합니다. 기간은 1~30일로 지정할 수 있고, 이미 지난 마감일과 할 일도 알림 목록에 포함됩니다. 로그인 후 마이페이지를 열 때 이 API를 호출해 임박한 일정을 표시할 수 있습니다.
+
+## 홈 사용 기록 집계
+
+`GET /stats`는 이력서·공고·분석·자소서·면접의 저장 건수와 등록 기업 수만 반환합니다. 문서나 계정 정보는 노출하지 않습니다. 회원 데이터와 현재 브라우저의 게스트 세션 기록을 합산합니다.
 
 ## 채용 공고 비교
 

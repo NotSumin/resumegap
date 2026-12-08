@@ -1,19 +1,40 @@
 import hashlib
 import hmac
+import logging
+import os
 import secrets
+import smtplib
+import ssl
 import sqlite3
 from datetime import datetime, timedelta, timezone
+from email.message import EmailMessage
 from uuid import uuid4
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
+from dotenv import load_dotenv
 
 from app import database
 from app.auth import require_user, token_hash
-from app.schemas import LoginRequest, TokenResponse, UserCreate, UserResponse
+from app.schemas import (
+    LoginRequest,
+    PasswordResetConfirm,
+    PasswordResetRequest,
+    RecoveryByEmailRequest,
+    RecoveryResponse,
+    TokenResponse,
+    UserCreate,
+    UserProfileUpdate,
+    UserResponse,
+)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+load_dotenv()
 _PASSWORD_ITERATIONS = 310_000
 _SESSION_DAYS = 30
+_RECOVERY_TOKEN_MINUTES = 30
+_RECOVERY_LIMIT_PER_HOUR = 3
+_logger = logging.getLogger(__name__)
 
 
 def _hash_password(password: str) -> str:
@@ -44,7 +65,55 @@ def _issue_session(user: dict[str, str]) -> TokenResponse:
     return TokenResponse(
         access_token=token,
         expires_at=expires_at,
-        user=UserResponse(id=user["id"], email=user["email"], name=user["name"]),
+        user=UserResponse(
+            id=user["id"], email=user["email"], name=user["name"],
+            username=user.get("username"),
+        ),
+    )
+
+
+def _smtp_ready() -> bool:
+    return bool(os.getenv("SMTP_HOST") and os.getenv("SMTP_FROM"))
+
+
+def _send_email(recipient: str, subject: str, body: str) -> None:
+    message = EmailMessage()
+    message["Subject"] = subject
+    message["From"] = os.environ["SMTP_FROM"]
+    message["To"] = recipient
+    message.set_content(body)
+    host = os.environ["SMTP_HOST"]
+    port = int(os.getenv("SMTP_PORT", "587"))
+    username = os.getenv("SMTP_USERNAME")
+    password = os.getenv("SMTP_PASSWORD")
+    timeout = 15
+    if os.getenv("SMTP_USE_SSL", "false").casefold() == "true":
+        with smtplib.SMTP_SSL(host, port, timeout=timeout, context=ssl.create_default_context()) as server:
+            if username and password:
+                server.login(username, password)
+            server.send_message(message)
+        return
+    with smtplib.SMTP(host, port, timeout=timeout) as server:
+        server.ehlo()
+        if os.getenv("SMTP_USE_TLS", "true").casefold() == "true":
+            server.starttls(context=ssl.create_default_context())
+            server.ehlo()
+        if username and password:
+            server.login(username, password)
+        server.send_message(message)
+
+
+def _may_send_recovery(user_id: str, purpose: str, now: datetime) -> bool:
+    since = (now - timedelta(hours=1)).isoformat()
+    if database.count_recent_recovery_attempts(user_id, purpose, since) >= _RECOVERY_LIMIT_PER_HOUR:
+        return False
+    database.record_recovery_attempt(user_id, purpose, now.isoformat())
+    return True
+
+
+def _generic_recovery_response() -> RecoveryResponse:
+    return RecoveryResponse(
+        message="요청을 처리했습니다. 계정 정보가 일치하면 등록된 이메일로 안내를 보냈습니다."
     )
 
 
@@ -59,6 +128,11 @@ def register(payload: UserCreate) -> TokenResponse:
         "id": str(uuid4()),
         "email": payload.email.casefold(),
         "name": payload.name,
+        "username": payload.username or f"user-{secrets.token_hex(4)}",
+        "phone": None,
+        "location": None,
+        "birth_date": None,
+        "photo_url": None,
         "password_hash": _hash_password(payload.password),
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
@@ -67,26 +141,118 @@ def register(payload: UserCreate) -> TokenResponse:
     except sqlite3.IntegrityError as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="이미 가입된 이메일입니다.",
+            detail="이메일 또는 아이디가 이미 사용 중입니다.",
         ) from exc
     return _issue_session(user)
 
 
 @router.post("/login", response_model=TokenResponse, summary="로그인")
 def login(payload: LoginRequest) -> TokenResponse:
-    user = database.get_user_by_email(payload.email)
+    user = database.get_user_by_identifier(payload.login_identifier)
     if user is None or not _verify_password(payload.password, user["password_hash"]):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="이메일 또는 비밀번호가 올바르지 않습니다.",
+            detail="아이디 또는 비밀번호가 올바르지 않습니다.",
             headers={"WWW-Authenticate": "Bearer"},
         )
     return _issue_session(user)
 
 
+@router.post("/recovery/username", response_model=RecoveryResponse, summary="아이디 찾기 이메일 발송")
+def recover_username(payload: RecoveryByEmailRequest) -> RecoveryResponse:
+    if not _smtp_ready():
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="계정 복구 메일 설정이 필요합니다. 관리자에게 문의해 주세요.",
+        )
+    user = database.get_user_by_email(payload.email)
+    if user is None:
+        return _generic_recovery_response()
+    now = datetime.now(timezone.utc)
+    if not _may_send_recovery(user["id"], "username", now):
+        return _generic_recovery_response()
+    account_id = user.get("username") or user["email"]
+    try:
+        _send_email(
+            user["email"],
+            "goodvibe 아이디 안내",
+            f"안녕하세요, {user['name']}님.\n\n회원님의 goodvibe 아이디는 다음과 같습니다.\n\n{account_id}\n\n본인이 요청하지 않았다면 이 메일을 무시해 주세요.",
+        )
+    except (OSError, smtplib.SMTPException, ValueError):
+        _logger.exception("Unable to send username recovery email")
+    return _generic_recovery_response()
+
+
+@router.post("/password-reset/request", response_model=RecoveryResponse, summary="비밀번호 재설정 이메일 발송")
+def request_password_reset(payload: PasswordResetRequest) -> RecoveryResponse:
+    if not _smtp_ready():
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="계정 복구 메일 설정이 필요합니다. 관리자에게 문의해 주세요.",
+        )
+    user = database.get_user_by_identifier(payload.identifier)
+    if user is None:
+        return _generic_recovery_response()
+    now = datetime.now(timezone.utc)
+    if not _may_send_recovery(user["id"], "password_reset", now):
+        return _generic_recovery_response()
+    raw_token = secrets.token_urlsafe(32)
+    hashed_token = token_hash(raw_token)
+    database.create_recovery_token({
+        "token_hash": hashed_token,
+        "user_id": user["id"],
+        "purpose": "password_reset",
+        "expires_at": (now + timedelta(minutes=_RECOVERY_TOKEN_MINUTES)).isoformat(),
+        "created_at": now.isoformat(),
+        "used_at": None,
+    })
+    public_url = os.getenv("APP_PUBLIC_URL", "http://localhost:5173").rstrip("/")
+    reset_url = f"{public_url}/reset-password?token={quote(raw_token)}"
+    try:
+        _send_email(
+            user["email"],
+            "goodvibe 비밀번호 재설정",
+            f"안녕하세요, {user['name']}님.\n\n아래 링크에서 30분 안에 비밀번호를 재설정해 주세요.\n\n{reset_url}\n\n본인이 요청하지 않았다면 링크를 사용하지 말고 이 메일을 무시해 주세요.",
+        )
+    except (OSError, smtplib.SMTPException, ValueError):
+        database.delete_recovery_token(hashed_token)
+        _logger.exception("Unable to send password reset email")
+    return _generic_recovery_response()
+
+
+@router.post("/password-reset/confirm", response_model=RecoveryResponse, summary="비밀번호 재설정 완료")
+def confirm_password_reset(payload: PasswordResetConfirm) -> RecoveryResponse:
+    user_id = database.consume_password_reset_token(
+        token_hash(payload.token),
+        datetime.now(timezone.utc).isoformat(),
+        _hash_password(payload.new_password),
+    )
+    if user_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="재설정 링크가 만료되었거나 이미 사용되었습니다.",
+        )
+    return RecoveryResponse(message="비밀번호를 변경했습니다. 새 비밀번호로 로그인해 주세요.")
+
+
 @router.get("/me", response_model=UserResponse, summary="내 계정 조회")
 def get_me(user: dict[str, str] = Depends(require_user)) -> UserResponse:
-    return UserResponse(**user)
+    record = database.get_user(user["id"])
+    if record is None:
+        raise HTTPException(status_code=404, detail="회원 정보를 찾을 수 없습니다.")
+    return UserResponse.model_validate(record)
+
+
+@router.patch("/profile", response_model=UserResponse, summary="내 프로필 수정")
+def update_profile(
+    payload: UserProfileUpdate,
+    user: dict[str, str] = Depends(require_user),
+) -> UserResponse:
+    changes = payload.model_dump(mode="json", exclude_unset=True)
+    updated = database.update_user_profile(user["id"], changes)
+    if updated is None:
+        raise HTTPException(status_code=404, detail="회원 정보를 찾을 수 없습니다.")
+    return UserResponse.model_validate(updated)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT, summary="로그아웃")

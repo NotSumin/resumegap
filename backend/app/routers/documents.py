@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from pydantic import BaseModel, Field
 
 from app import database, guest_store
 from app.auth import get_optional_user
@@ -13,6 +14,42 @@ from app.schemas import (
 )
 
 router = APIRouter(prefix="/documents", tags=["documents"])
+
+
+class CoachingRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=200)
+    content: str = Field(min_length=1, max_length=20_000)
+
+
+class CoachingEdit(BaseModel):
+    id: str
+    type: str
+    category: str
+    before: str
+    after: str
+    reason: str
+    applied: bool = False
+
+
+class CoachingResponse(BaseModel):
+    edits: list[CoachingEdit]
+    notice: str
+
+
+@router.post("/coach", response_model=CoachingResponse, summary="자소서 맞춤법·문장 코칭")
+def coach_document(payload: CoachingRequest) -> CoachingResponse:
+    text = payload.content
+    rules = [
+        ("역활", "역할", "맞춤법 교정", "‘역할’이 표준 표기입니다."),
+        ("할수있습니다", "할 수 있습니다", "띄어쓰기 교정", "의존 명사 ‘수’는 띄어 씁니다."),
+        ("할수있도록", "할 수 있도록", "띄어쓰기 교정", "의존 명사 ‘수’는 띄어 씁니다."),
+        ("되어졌", "되었습니다", "문장 다듬기", "불필요한 피동 표현을 간결하게 다듬을 수 있습니다."),
+    ]
+    edits: list[CoachingEdit] = []
+    for before, after, category, reason in rules:
+        if before in text:
+            edits.append(CoachingEdit(id=f"rule-{len(edits) + 1}", type="replace", category=category, before=before, after=after, reason=reason))
+    return CoachingResponse(edits=edits, notice="기본 표기 규칙으로 확인한 제안입니다. 문맥과 실제 경험을 확인한 뒤 적용해 주세요.")
 
 
 @router.post(

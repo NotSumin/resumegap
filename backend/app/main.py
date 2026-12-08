@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+import os
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI, Request
@@ -10,12 +11,14 @@ from app.routers import (
     analyses,
     applications,
     auth,
+    chat,
     comparisons,
     dashboard,
     documents,
     interviews,
     jobs,
     resumes,
+    stats,
 )
 
 
@@ -32,9 +35,18 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+cors_origins = [
+    origin.strip()
+    for origin in os.getenv(
+        "CORS_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173",
+    ).split(",")
+    if origin.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_origins=cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -73,6 +85,8 @@ app.include_router(documents.router, prefix="/api")
 app.include_router(interviews.router, prefix="/api")
 app.include_router(dashboard.router, prefix="/api")
 app.include_router(comparisons.router, prefix="/api")
+app.include_router(stats.router, prefix="/api")
+app.include_router(chat.router, prefix="/api")
 
 
 @app.get("/health", tags=["health"])

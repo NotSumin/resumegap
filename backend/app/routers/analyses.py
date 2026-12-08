@@ -1,5 +1,4 @@
 from uuid import uuid4
-import os
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from openai import OpenAI
@@ -7,12 +6,18 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from app import database
+from app.config import get_openai_api_key
 from app.auth import get_optional_user
 from app import guest_store
 from app.schemas import AnalysisRequest, AnalysisResponse
 from app.services.matching import analyze_match, analyze_requirements, build_evidence
 
 router = APIRouter(prefix="/analyses", tags=["analyses"])
+
+
+def _analysis_response(record: dict) -> AnalysisResponse:
+    fields = AnalysisResponse.model_fields
+    return AnalysisResponse.model_validate({key: record[key] for key in fields if key in record})
 
 
 def _create_analysis(
@@ -116,7 +121,7 @@ def get_analysis(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="분석 결과를 찾을 수 없습니다.",
         )
-    return AnalysisResponse.model_validate(record)
+    return _analysis_response(record)
 
 
 class PdfAnchorInput(BaseModel):
@@ -200,11 +205,11 @@ def annotate_resume(
             detail="연결된 이력서 또는 채용 공고를 찾을 수 없습니다.",
         )
 
-    api_key = os.getenv("OPENAI_API_KEY")
+    api_key = get_openai_api_key()
     if not api_key:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="서버에 OPENAI_API_KEY가 설정되어 있지 않습니다.",
+            detail="OPENAI_API_KEY가 없거나 올바르지 않습니다. backend/.env에 실제 API 키를 설정해 주세요.",
         )
 
     anchors = payload.pdf_anchors if payload else []

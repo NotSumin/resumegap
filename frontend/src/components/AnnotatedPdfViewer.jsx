@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfjsWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { MessageSquarePlus, Sparkles, CheckCircle2, Copy, Check, X } from 'lucide-react';
+import { getAccessToken } from '../api.js';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker;
 
 export async function extractPdfjsAnchors(pdfUrl) {
-  const loadingTask = pdfjsLib.getDocument({ url: pdfUrl, withCredentials: true });
+  const token = getAccessToken();
+  const loadingTask = pdfjsLib.getDocument({ url: pdfUrl, withCredentials: true, httpHeaders: token ? { Authorization: `Bearer ${token}` } : {} });
   const doc = await loadingTask.promise;
   const anchors = [];
   let nextId = 0;
