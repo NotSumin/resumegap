@@ -6,15 +6,19 @@ from dotenv import load_dotenv
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from openai import OpenAI
 from pydantic import BaseModel, Field
-from pypdf import PdfReader
 
 from app import database, guest_store
 from app.auth import get_optional_user
-from app.schemas import ResumeCreate, ResumeResponse
+from app.schemas import ResumeCreate, ResumeResponse, ResumeUpdate
 
 load_dotenv()
 
 router = APIRouter(prefix="/resumes", tags=["resumes"])
+
+
+def _resume_response(record: dict) -> ResumeResponse:
+    fields = ResumeResponse.model_fields
+    return ResumeResponse.model_validate({key: record[key] for key in fields if key in record})
 
 
 class ResumeExtractResponse(BaseModel):
@@ -41,6 +45,13 @@ async def extract_resume_info(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="PDF 파일만 업로드할 수 있습니다.",
             )
+        try:
+            from pypdf import PdfReader
+        except ImportError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="PDF 추출 의존성이 설치되지 않았습니다.",
+            ) from exc
         file_bytes = await file.read()
         try:
             reader = PdfReader(io.BytesIO(file_bytes))
@@ -128,7 +139,7 @@ def list_resumes(
         if user
         else guest_store.list_records("resumes", request.state.guest_id)
     )
-    return [ResumeResponse.model_validate(record) for record in records]
+    return [_resume_response(record) for record in records]
 
 
 @router.get("/{resume_id}", response_model=ResumeResponse, summary="이력서 단건 조회")
@@ -147,4 +158,29 @@ def get_resume(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="이력서를 찾을 수 없습니다.",
         )
-    return ResumeResponse.model_validate(record)
+    return _resume_response(record)
+
+
+@router.patch(
+    "/{resume_id}",
+    response_model=ResumeResponse,
+    summary="이력서 수정",
+)
+def update_resume(
+    resume_id: str,
+    payload: ResumeUpdate,
+    request: Request,
+    user: dict[str, str] | None = Depends(get_optional_user),
+) -> ResumeResponse:
+    changes = payload.model_dump(mode="json", exclude_unset=True)
+    record = (
+        database.update_resume(resume_id, user["id"], changes)
+        if user
+        else guest_store.update("resumes", request.state.guest_id, resume_id, changes)
+    )
+    if record is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="이력서를 찾을 수 없습니다.",
+        )
+    return _resume_response(record)

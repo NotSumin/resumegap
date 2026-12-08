@@ -1,19 +1,19 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Link, useLocation, useNavigate } from 'react-router-dom';
-import { FileText, PenTool, MessageSquareHeart, Hand, CheckCircle2 } from 'lucide-react';
+import { FileText, PenTool, MessageSquareHeart, CheckCircle2 } from 'lucide-react';
 import './App.css';
-import AuthPage from './AuthPage.jsx';
-import MyPage from './MyPage.jsx';
+import { CareerContext } from './CareerContext.js';
 import { apiRequest, clearSession, getAccessToken, saveSession } from './api.js';
-import ResumeBuilderPage from './pages/ResumeBuilderPage';
-import CoverLetterPage from './pages/CoverLetterPage';
-import InterviewPage from './pages/InterviewPage';
-
-const CareerContext = createContext();
-export const useCareer = () => useContext(CareerContext);
+const AuthPage = lazy(() => import('./AuthPage.jsx'));
+const AccountRecoveryPage = lazy(() => import('./AccountRecoveryPage.jsx'));
+const MyPage = lazy(() => import('./MyPage.jsx'));
+const ResumeBuilderPage = lazy(() => import('./pages/ResumeBuilderPage.jsx'));
+const CoverLetterPage = lazy(() => import('./pages/CoverLetterPage.jsx'));
+const InterviewPage = lazy(() => import('./pages/InterviewPage.jsx'));
 
 function NavLayout({ children, toast, user, onLogout }) {
   const location = useLocation();
+  const isAuthRoute = ['/login', '/signup', '/recover-account', '/reset-password'].includes(location.pathname);
   // 채용공고 메뉴 제거 및 3단계 핵심 메뉴로 구성
   const menus = [
     { path: '/resume-builder', label: '1. 한글 이력서 작성', icon: FileText },
@@ -23,16 +23,10 @@ function NavLayout({ children, toast, user, onLogout }) {
 
   return (
     <div className="min-h-screen bg-[#EEF2EE] text-[#162419] relative">
-      <header className="sticky top-0 z-40 bg-[#FBFDFB]/95 backdrop-blur-md border-b border-[#D7E2D8] print:hidden">
+      <header className="sticky top-0 z-40 bg-white border-b border-[#D7E2D8] print:hidden">
         <div className="max-w-7xl mx-auto px-4 md:px-6 h-16 flex justify-between items-center gap-4">
-          <Link to="/resume-builder" className="flex items-center gap-2.5 font-extrabold text-xl text-[#162419] shrink-0">
-            <span className="p-2 bg-[#2F6F44] text-white rounded-xl shadow-xs">
-              <Hand className="w-4 h-4 -rotate-12" />
-            </span>
-            <span className="tracking-tight">
-              good <span className="text-[#2F6F44]">vibe</span>
-              <span className="hidden sm:inline text-[#546657] text-xs font-bold ml-1.5">AI 커리어 코치</span>
-            </span>
+          <Link to="/resume-builder" className="flex items-center shrink-0" aria-label="goodvibe 이력서 작성">
+            <img className="header-brand-logo" src="/goodvibe-logo.png" alt="goodvibe" />
           </Link>
 
           <nav className="flex items-center gap-1 bg-[#E2EBE3] p-1 rounded-xl overflow-x-auto max-w-full">
@@ -54,23 +48,18 @@ function NavLayout({ children, toast, user, onLogout }) {
                 </Link>
               );
             })}
-            <span className="mx-1 h-6 w-px shrink-0 bg-[#C7D6C9]" />
             {user ? (
               <>
+                <span className="mx-1 h-6 w-px shrink-0 bg-[#C7D6C9]" />
                 <Link to="/mypage" className="whitespace-nowrap rounded-lg px-3 py-2 text-xs font-bold text-[#2F6F44] hover:bg-[#FBFDFB]">{user.name} · 마이페이지</Link>
                 <button type="button" onClick={onLogout} className="whitespace-nowrap rounded-lg px-3 py-2 text-xs font-bold text-[#546657] hover:bg-[#FBFDFB]">로그아웃</button>
               </>
-            ) : (
-              <>
-                <Link to="/login" className="whitespace-nowrap rounded-lg px-3 py-2 text-xs font-bold text-[#546657] hover:bg-[#FBFDFB]">로그인</Link>
-                <Link to="/signup" className="whitespace-nowrap rounded-lg bg-[#2F6F44] px-3 py-2 text-xs font-bold text-white hover:bg-[#245735]">회원가입</Link>
-              </>
-            )}
+            ) : null}
           </nav>
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 md:px-6 py-8 print:p-0">{children}</main>
+      <div className={isAuthRoute ? 'w-full' : 'max-w-7xl mx-auto px-4 md:px-6 py-8 print:p-0'}>{children}</div>
 
       {toast && (
         <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 bg-[#162419] text-white px-5 py-3.5 rounded-2xl shadow-xl border border-[#2F6F44] text-xs font-bold animate-bounce print:hidden">
@@ -141,16 +130,20 @@ function CareerApp() {
   return (
     <CareerContext.Provider value={{ sharedData, setSharedData, showToast }}>
         <NavLayout toast={toast} user={user} onLogout={handleLogout}>
+          <Suspense fallback={<div className="account-loading">화면을 불러오는 중…</div>}>
           <Routes>
-            {/* 기본 접속 시 바로 이력서 직접 입력 화면으로 이동 */}
+            {/* 프로젝트 기본 화면은 기존 이력서 작성 화면으로 연결 */}
             <Route path="/" element={<Navigate to="/resume-builder" replace />} />
             <Route path="/signup" element={user ? <Navigate to="/mypage" replace /> : authPage('signup')} />
             <Route path="/login" element={user ? <Navigate to="/mypage" replace /> : authPage('login')} />
+            <Route path="/recover-account" element={<AccountRecoveryPage onNavigate={navigate} />} />
+            <Route path="/reset-password" element={<AccountRecoveryPage onNavigate={navigate} resetMode />} />
             <Route path="/mypage" element={authLoading ? <div className="account-loading">계정 정보를 확인하고 있어요…</div> : user ? <MyPage user={user} onUserUpdate={setUser} onLogout={handleLogout} onReauth={handleReauth} /> : authPage('login')} />
             <Route path="/resume-builder" element={<ResumeBuilderPage />} />
             <Route path="/cover-letter" element={<CoverLetterPage />} />
             <Route path="/interview" element={<InterviewPage />} />
           </Routes>
+          </Suspense>
         </NavLayout>
     </CareerContext.Provider>
   );

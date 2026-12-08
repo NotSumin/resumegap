@@ -1,8 +1,6 @@
 import { useState } from 'react';
-import * as XLSX from 'xlsx';
-import mammoth from 'mammoth';
 import { Plus, Trash2, Copy, Check, UploadCloud, Star, Lightbulb, Printer } from 'lucide-react';
-import { useCareer } from '../App';
+import { useCareer } from '../CareerContext.js';
 import CoverLetterCoachSidebar from './CoverLetterCoachSidebar';
 import CoverLetterPreviewModal from './CoverLetterPreviewModal';
 import { OPTIONAL_PRESETS, WRITING_HINTS } from './coverLetterHints';
@@ -52,6 +50,7 @@ export default function CoverLetterPage() {
 
     let extractedAnswers = [];
     if (file.name.endsWith('.xlsx') || file.name.endsWith('.xls') || file.name.endsWith('.csv')) {
+      const XLSX = await import('xlsx');
       const buffer = await file.arrayBuffer();
       const workbook = XLSX.read(buffer, { type: 'array' });
       const targetSheetName =
@@ -68,6 +67,7 @@ export default function CoverLetterPage() {
         });
       });
     } else if (file.name.endsWith('.docx')) {
+      const { default: mammoth } = await import('mammoth');
       const buffer = await file.arrayBuffer();
       const res = await mammoth.extractRawText({ arrayBuffer: buffer });
       extractedAnswers = res.value.split(/\n{2,}/).map((p) => p.trim()).filter((p) => p.length >= 30);

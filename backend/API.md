@@ -14,6 +14,11 @@
 - `POST /auth/login`: 이메일과 비밀번호로 로그인하고 Bearer 토큰을 반환합니다.
 - `GET /auth/me`: 현재 계정을 조회합니다.
 - `POST /auth/logout`: 현재 토큰을 폐기합니다.
+- `POST /auth/recovery/username`: 가입 이메일로 아이디를 안내합니다.
+- `POST /auth/password-reset/request`: 아이디 또는 이메일로 30분 유효 재설정 링크를 발송합니다.
+- `POST /auth/password-reset/confirm`: 링크 토큰으로 비밀번호를 변경하고 기존 세션을 모두 폐기합니다.
+
+아이디 안내와 비밀번호 재설정 메일은 `backend/.env`의 `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, `APP_PUBLIC_URL` 설정이 필요합니다. 재설정 토큰은 해시로만 저장하고 한 번 사용하거나 30분이 지나면 사용할 수 없습니다. 복구 응답은 계정 존재 여부를 화면에서 구분하지 않습니다.
 
 인증이 필요한 요청에는 다음 헤더를 추가합니다.
 

@@ -1,8 +1,4 @@
 import { useState, useRef, useEffect } from 'react';
-import * as XLSX from 'xlsx';
-import mammoth from 'mammoth';
-import PizZip from 'pizzip';
-import { renderAsync } from 'docx-preview';
 import { Sparkles, Plus, Trash2, UploadCloud, ChevronDown, ChevronUp, Eye, RotateCcw, FileSpreadsheet, Camera } from 'lucide-react';
 import ResumePreviewModal from './ResumePreviewModal';
 import ResumeDiagnosticSidebar from './ResumeDiagnosticSidebar';
@@ -53,12 +49,14 @@ export default function ResumeBuilderPage() {
     let rawText = '';
 
     if (file.name.endsWith('.xlsx') || file.name.endsWith('.xls') || file.name.endsWith('.csv')) {
+      const XLSX = await import('xlsx');
       const buffer = await file.arrayBuffer();
       const workbook = XLSX.read(buffer, { type: 'array' });
       const sheet = workbook.Sheets[workbook.SheetNames[0]];
       rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
       rawText = rows.map((r) => r.join(' ')).join('\n');
     } else if (file.name.endsWith('.docx')) {
+      const { default: mammoth } = await import('mammoth');
       const buffer = await file.arrayBuffer();
       const result = await mammoth.extractRawText({ arrayBuffer: buffer });
       rawText = result.value;
@@ -153,9 +151,10 @@ export default function ResumeBuilderPage() {
     if (parsedCareers.length > 0) setCareers(parsedCareers);
     if (parsedCerts.length > 0) setCertificates(parsedCerts);
   };
-  const buildFilledDocx = (buffer) => {
+  const buildFilledDocx = async (buffer) => {
     if (!buffer) return null;
     try {
+      const { default: PizZip } = await import('pizzip');
       const zip = new PizZip(buffer);
       let docXml = zip.file('word/document.xml').asText();
       const replacements = [
@@ -191,20 +190,33 @@ export default function ResumeBuilderPage() {
     if (file.name.endsWith('.docx')) {
       const buffer = await file.arrayBuffer();
       setTemplateBuffer(buffer);
-      setFilledDocBlob(buildFilledDocx(buffer));
+      setFilledDocBlob(await buildFilledDocx(buffer));
     }
   };
 
-  const openPreviewModal = () => {
-    if (templateBuffer) setFilledDocBlob(buildFilledDocx(templateBuffer));
+  const openPreviewModal = async () => {
+    if (templateBuffer) setFilledDocBlob(await buildFilledDocx(templateBuffer));
     setIsPreviewOpen(true);
   };
 
   useEffect(() => {
-    if (isPreviewOpen && filledDocBlob && previewContainerRef.current) {
-      previewContainerRef.current.innerHTML = '';
-      renderAsync(filledDocBlob, previewContainerRef.current);
-    }
+    if (!isPreviewOpen || !filledDocBlob || !previewContainerRef.current) return undefined;
+
+    const container = previewContainerRef.current;
+    container.innerHTML = '';
+    let cancelled = false;
+
+    const renderPreview = async () => {
+      try {
+        const { renderAsync } = await import('docx-preview');
+        if (!cancelled && container.isConnected) await renderAsync(filledDocBlob, container);
+      } catch {
+        if (!cancelled) container.textContent = '문서 미리보기를 불러오지 못했습니다.';
+      }
+    };
+
+    void renderPreview();
+    return () => { cancelled = true; };
   }, [isPreviewOpen, filledDocBlob]);
 
   const downloadFilledDocx = () => {

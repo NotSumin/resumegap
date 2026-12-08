@@ -17,6 +17,7 @@ class RequestModel(BaseModel):
 
 class ResumeCreate(RequestModel):
     name: str = Field(min_length=1, max_length=100, description="지원자 이름")
+    headline: str = Field(default="", max_length=200, description="이력서 제목 또는 희망 직무")
     summary: str = Field(default="", max_length=2_000, description="이력서 요약")
     content: str = Field(default="", max_length=20_000, description="원본 이력서 내용")
     skills: list[str] = Field(
@@ -108,6 +109,38 @@ class ResumeResponse(ResumeCreate):
     id: str
 
 
+class ResumeUpdate(RequestModel):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    headline: str | None = Field(default=None, max_length=200)
+    summary: str | None = Field(default=None, max_length=2_000)
+    content: str | None = Field(default=None, max_length=20_000)
+    skills: list[str] | None = Field(default=None, max_length=50)
+    sections: "ResumeSections | None" = None
+
+    @model_validator(mode="after")
+    def validate_changes(self) -> "ResumeUpdate":
+        if not self.model_fields_set:
+            raise ValueError("수정할 항목을 하나 이상 입력해 주세요.")
+        for field in self.model_fields_set:
+            if getattr(self, field) is None:
+                raise ValueError(f"{field} 필드에는 null을 사용할 수 없습니다.")
+        return self
+
+    @field_validator("skills")
+    @classmethod
+    def clean_skills(cls, skills: list[str] | None) -> list[str] | None:
+        if skills is None:
+            return None
+        cleaned: list[str] = []
+        seen: set[str] = set()
+        for skill in skills:
+            skill = skill.strip()
+            if skill and skill.casefold() not in seen:
+                cleaned.append(skill)
+                seen.add(skill.casefold())
+        return cleaned
+
+
 class JobCreate(RequestModel):
     company: str = Field(min_length=1, max_length=150, description="회사명")
     title: str = Field(min_length=1, max_length=150, description="채용 직무")
@@ -197,6 +230,7 @@ AnalysisResponse.model_rebuild()
 class UserCreate(RequestModel):
     email: str = Field(min_length=3, max_length=254)
     name: str = Field(min_length=1, max_length=100)
+    username: str | None = Field(default=None, min_length=4, max_length=30)
     password: str = Field(min_length=10, max_length=200)
 
     @field_validator("email")
@@ -209,21 +243,91 @@ class UserCreate(RequestModel):
             raise ValueError("올바른 이메일 주소를 입력해 주세요.")
         return email.casefold()
 
+    @field_validator("username")
+    @classmethod
+    def validate_username(cls, username: str | None) -> str | None:
+        if username is None:
+            return None
+        username = username.strip()
+        if not username:
+            raise ValueError("아이디를 입력해 주세요.")
+        if not all(char.isascii() and (char.isalnum() or char in "._-") for char in username):
+            raise ValueError("아이디는 영문, 숫자, 점, 밑줄, 하이픈만 사용할 수 있습니다.")
+        return username.casefold()
+
 
 class LoginRequest(RequestModel):
-    email: str = Field(min_length=3, max_length=254)
+    identifier: str | None = Field(default=None, min_length=1, max_length=254)
+    email: str | None = Field(default=None, min_length=3, max_length=254)
     password: str = Field(min_length=1, max_length=200)
+
+    @model_validator(mode="after")
+    def require_identifier(self) -> "LoginRequest":
+        if not (self.identifier or self.email):
+            raise ValueError("아이디 또는 이메일을 입력해 주세요.")
+        if self.identifier:
+            self.identifier = self.identifier.casefold()
+        if self.email:
+            self.email = self.email.casefold()
+        return self
+
+    @property
+    def login_identifier(self) -> str:
+        return self.identifier or self.email or ""
+
+
+class RecoveryByEmailRequest(RequestModel):
+    email: str = Field(min_length=3, max_length=254)
 
     @field_validator("email")
     @classmethod
     def normalize_email(cls, email: str) -> str:
-        return email.casefold()
+        return UserCreate.validate_email(email)
+
+
+class PasswordResetRequest(RequestModel):
+    identifier: str = Field(min_length=1, max_length=254)
+
+    @field_validator("identifier")
+    @classmethod
+    def normalize_identifier(cls, identifier: str) -> str:
+        return identifier.casefold()
+
+
+class PasswordResetConfirm(RequestModel):
+    token: str = Field(min_length=32, max_length=200)
+    new_password: str = Field(min_length=10, max_length=200)
+
+
+class RecoveryResponse(BaseModel):
+    message: str
 
 
 class UserResponse(BaseModel):
     id: str
     email: str
     name: str
+    username: str | None = None
+    phone: str | None = None
+    location: str | None = None
+    birth_date: date | None = None
+    photo_url: HttpUrl | None = None
+
+
+class UserProfileUpdate(RequestModel):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    phone: str | None = Field(default=None, max_length=40)
+    location: str | None = Field(default=None, max_length=150)
+    birth_date: date | None = None
+    photo_url: HttpUrl | None = None
+
+    @model_validator(mode="after")
+    def validate_changes(self) -> "UserProfileUpdate":
+        if not self.model_fields_set:
+            raise ValueError("수정할 프로필 항목을 하나 이상 입력해 주세요.")
+        if "name" in self.model_fields_set and self.name is None:
+            raise ValueError("이름에는 null을 사용할 수 없습니다.")
+        return self
 
 
 class TokenResponse(BaseModel):

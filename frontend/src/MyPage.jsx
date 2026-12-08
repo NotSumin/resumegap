@@ -2,17 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { apiRequest, downloadResume } from './api'
 import Icon from './Icons.jsx'
 
-const stages = [
-  ['saved', '저장'], ['interest', '관심'], ['applied', '지원 완료'],
-  ['document_passed', '서류 합격'], ['interview_scheduled', '면접 예정'],
-  ['interview', '면접 진행'], ['awaiting_result', '결과 대기'],
-  ['offer', '최종 제안'], ['rejected', '불합격'], ['withdrawn', '지원 취소'],
-]
-const stageLabel = Object.fromEntries(stages)
-const emptyData = { dashboard: null, applications: [], resumes: [], jobs: [], documents: [], analyses: [], interviews: [] }
+const emptyData = { resumes: [], jobs: [], documents: [], analyses: [], interviews: [] }
 const resources = [
-  ['dashboard', '/dashboard?within_days=14'],
-  ['applications', '/applications'],
   ['resumes', '/resumes'],
   ['jobs', '/jobs'],
   ['documents', '/documents'],
@@ -51,59 +42,43 @@ function ResourceError({ error, onRetry }) {
   return <div className="resource-error"><Icon name="alert" size={17} /><span>{error}</span>{onRetry && <button type="button" onClick={onRetry}>다시 불러오기</button>}</div>
 }
 
-function Overview({ user, data, errors, onSelect }) {
-  const dashboard = data.dashboard
-  const deadlineAlerts = dashboard?.deadline_alerts || []
-  const upcoming = dashboard?.upcoming_actions || []
+function Overview({ user, data, onSelect }) {
   const metrics = [
-    { label: '지원 중인 공고', value: dashboard?.application_count ?? data.applications.length, icon: 'briefcase', tone: 'blue' },
-    { label: '내 이력서', value: data.resumes.length, icon: 'file', tone: 'orange' },
-    { label: '분석 결과', value: data.analyses.length, icon: 'chart', tone: 'lavender' },
-    { label: '면접 연습', value: data.interviews.length, icon: 'mic', tone: 'green' },
+    { label: '내 이력서', value: data.resumes.length, icon: 'file', tone: 'orange', section: 'resumes' },
+    { label: '분석 결과', value: data.analyses.length, icon: 'chart', tone: 'lavender', section: 'analyses' },
+    { label: '면접 연습', value: data.interviews.length, icon: 'mic', tone: 'green', section: 'interviews' },
   ]
-  const counts = dashboard?.stage_counts || {}
-  const activeStages = stages.slice(0, 8).filter(([key]) => (counts[key] || 0) > 0)
+  const journey = [
+    { label: '이력서 정리', detail: '경험과 역량을 내 자료로 저장', count: data.resumes.length, section: 'resumes', icon: 'file' },
+    { label: '요건 분석', detail: '강점과 보완할 역량 확인', count: data.analyses.length, section: 'analyses', icon: 'chart' },
+    { label: '면접 연습', detail: '답변을 연습하고 피드백 저장', count: data.interviews.length, section: 'interviews', icon: 'mic' },
+  ]
+  const completedSteps = journey.filter((step) => step.count > 0).length
 
   return (
     <>
       <div className="welcome-card">
-        <div><span className="eyebrow eyebrow-light">MY RESUMEGAP</span><h2>{user.name}님, 준비 현황을 확인해 보세요.</h2><p>저장한 자료와 다음 할 일을 한곳에서 이어갈 수 있어요.</p></div>
+        <div className="welcome-copy"><span className="eyebrow eyebrow-light">MY RESUMEGAP <i /></span><h2>{user.name}님, 오늘의 준비를 이어가 볼까요?</h2><p>이력서부터 면접 연습까지, 나의 준비 기록을 한곳에서 관리해요.</p><button className="welcome-cta" type="button" onClick={() => onSelect('resumes')}>내 이력서 보기 <Icon name="arrow" size={16} /></button></div>
         <div className="welcome-illustration"><span className="welcome-ring ring-a" /><span className="welcome-ring ring-b" /><Icon name="check" size={31} /></div>
       </div>
 
-      <ResourceError error={errors.dashboard} />
       <div className="metric-grid">
-        {metrics.map((metric) => <button className="metric-card" type="button" key={metric.label} onClick={() => onSelect(metric.label === '지원 중인 공고' ? 'applications' : metric.label === '내 이력서' ? 'resumes' : metric.label === '분석 결과' ? 'analyses' : 'interviews')}>
+        {metrics.map((metric) => <button className="metric-card" type="button" key={metric.label} onClick={() => onSelect(metric.section)}>
           <span className={`metric-icon metric-${metric.tone}`}><Icon name={metric.icon} size={20} /></span><span className="metric-label">{metric.label}</span><b>{metric.value}<small>건</small></b><span className="metric-link">자세히 <Icon name="chevron" size={14} /></span>
         </button>)}
       </div>
 
-      <div className="overview-grid">
-        <section className="panel deadline-panel">
-          <div className="panel-heading"><div><span className="panel-icon orange-soft"><Icon name="calendar" size={18} /></span><div><h3>다가오는 일정</h3><p>마감일과 다음 할 일을 놓치지 않도록</p></div></div><button className="text-link" type="button" onClick={() => onSelect('applications')}>지원 관리 <Icon name="arrow" size={15} /></button></div>
-          {deadlineAlerts.length === 0 && upcoming.length === 0 ? (
-            <div className="empty-state compact"><span className="empty-icon"><Icon name="check" size={20} /></span><b>등록된 임박 일정이 없어요</b><p>지원 건을 추가하면 여기서 마감일을 확인할 수 있습니다.</p></div>
-          ) : (
-            <div className="schedule-list">
-              {[...deadlineAlerts.map((item) => ({ ...item, scheduleKind: '마감일', scheduleDate: item.deadline_at })), ...upcoming.map((item) => ({ ...item, scheduleKind: '다음 할 일', scheduleDate: item.next_action_at, scheduleAction: item.next_action }))]
-                .slice(0, 5).map((item) => <div className="schedule-item" key={`${item.id}-${item.scheduleKind}`}>
-                  <span className={`schedule-marker ${item.scheduleKind === '마감일' ? 'marker-orange' : ''}`} />
-                  <div className="schedule-main"><b>{item.company} · {item.title}</b><span>{item.scheduleKind}{item.scheduleAction ? ` · ${item.scheduleAction}` : ''}</span></div>
-                  <time>{dateLabel(item.scheduleDate)}</time>
-                </div>)}
-            </div>
-          )}
-        </section>
-
-        <section className="panel stage-panel">
-          <div className="panel-heading"><div><span className="panel-icon blue-soft"><Icon name="chart" size={18} /></span><div><h3>지원 단계</h3><p>지원 흐름을 간단히 살펴보세요</p></div></div></div>
-          {activeStages.length ? <div className="stage-bars">{activeStages.map(([key, label]) => {
-            const count = counts[key] || 0
-            const total = Math.max(dashboard?.application_count || 0, 1)
-            return <div className="stage-bar-row" key={key}><span>{label}</span><div className="stage-track"><i style={{ width: `${Math.max(8, (count / total) * 100)}%` }} /></div><b>{count}</b></div>
-          })}</div> : <div className="empty-state compact"><b>아직 지원 현황이 없어요</b><p>지원 건을 등록하면 단계별 현황을 볼 수 있습니다.</p></div>}
-        </section>
-      </div>
+      <section className="journey-panel" aria-labelledby="journey-title">
+        <div className="journey-heading"><div><span className="eyebrow">YOUR CAREER PATH</span><h3 id="journey-title">취업 준비 흐름</h3><p>필요한 단계를 하나씩 채워 보세요.</p></div><span className="journey-progress-label"><b>{completedSteps}</b> / 3 완료</span></div>
+        <div className="journey-steps">
+          {journey.map((step, index) => <button className={`journey-step ${step.count ? 'journey-step-done' : ''}`} type="button" key={step.section} onClick={() => onSelect(step.section)}>
+            <span className="journey-step-index">{step.count ? <Icon name="check" size={16} /> : `0${index + 1}`}</span>
+            <span className="journey-step-icon"><Icon name={step.icon} size={19} /></span>
+            <span className="journey-step-copy"><small>STEP 0{index + 1}</small><b>{step.label}</b><span>{step.count ? `${step.count}건 저장됨` : step.detail}</span></span>
+            <Icon className="journey-step-arrow" name="chevron" size={18} />
+          </button>)}
+        </div>
+      </section>
 
       <section className="quick-start-section">
         <div className="quick-start-heading"><span className="eyebrow">KEEP MOVING</span><h3>빠른 작업</h3></div>
@@ -113,95 +88,6 @@ function Overview({ user, data, errors, onSelect }) {
           <button className="quick-action" type="button" onClick={() => onSelect('interviews')}><span className="quick-action-icon quick-lavender"><Icon name="mic" /></span><span><b>면접 연습 이어하기</b><small>저장된 답변과 피드백 확인</small></span><Icon name="chevron" size={17} /></button>
         </div>
       </section>
-    </>
-  )
-}
-
-function ApplicationCard({ application, resumes, documents, onSave, notify }) {
-  const [editing, setEditing] = useState(false)
-  const [saving, setSaving] = useState(false)
-  const [draft, setDraft] = useState({})
-  const beginEdit = () => {
-    setDraft({ stage: application.stage, deadline_at: application.deadline_at || '', next_action: application.next_action || '', next_action_at: application.next_action_at || '', notes: application.notes || '', resume_id: application.resume_id || '', cover_letter_id: application.cover_letter_id || '' })
-    setEditing(true)
-  }
-  const updateDraft = (event) => setDraft((current) => ({ ...current, [event.target.name]: event.target.value }))
-  const submit = async (event) => {
-    event.preventDefault()
-    setSaving(true)
-    try {
-      await onSave(application.id, {
-        stage: draft.stage,
-        deadline_at: draft.deadline_at || null,
-        next_action: draft.next_action.trim() || null,
-        next_action_at: draft.next_action_at || null,
-        notes: draft.notes,
-        resume_id: draft.resume_id || null,
-        cover_letter_id: draft.cover_letter_id || null,
-      })
-      setEditing(false)
-    } catch (saveError) {
-      notify(saveError.message, 'error')
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  return (
-    <article className="application-card">
-      <div className="application-card-top"><div className="company-avatar">{application.company?.slice(0, 1) || '회'}</div><div className="application-title"><b>{application.company}</b><span>{application.title}</span></div><span className={`stage-pill stage-${application.stage}`}>{stageLabel[application.stage] || application.stage}</span></div>
-      <div className="application-meta"><span><Icon name="calendar" size={15} /> 마감 {dateLabel(application.deadline_at)}</span><span><Icon name="check" size={15} /> 다음 할 일 {application.next_action || '미정'}</span></div>
-      {(application.resume_id || application.cover_letter_id) && <div className="application-linked">제출 자료 · {resumes.find((item) => item.id === application.resume_id)?.name || (application.resume_id ? '이력서 연결' : '')}{application.resume_id && application.cover_letter_id ? ' · ' : ''}{documents.find((item) => item.id === application.cover_letter_id)?.title || (application.cover_letter_id ? '자소서 연결' : '')}</div>}
-      {application.next_action_at && <div className="next-action-date">예정일 · {dateLabel(application.next_action_at)}</div>}
-      {editing ? <form className="inline-edit-form" onSubmit={submit}>
-        <label className="field-label">지원 단계<select name="stage" value={draft.stage} onChange={updateDraft}>{stages.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-        <div className="form-two-columns"><label className="field-label">마감일<input name="deadline_at" type="date" value={draft.deadline_at} onChange={updateDraft} /></label><label className="field-label">다음 할 일 날짜<input name="next_action_at" type="date" value={draft.next_action_at} onChange={updateDraft} /></label></div>
-        <label className="field-label">다음 할 일<input name="next_action" value={draft.next_action} onChange={updateDraft} maxLength={500} placeholder="예: 포트폴리오 보완" /></label>
-        <div className="form-two-columns"><label className="field-label">제출 이력서<select name="resume_id" value={draft.resume_id} onChange={updateDraft}><option value="">연결 안 함</option>{resumes.map((resume) => <option value={resume.id} key={resume.id}>{resume.name}{resume.headline ? ` · ${resume.headline}` : ''}</option>)}</select></label><label className="field-label">제출 자소서<select name="cover_letter_id" value={draft.cover_letter_id} onChange={updateDraft}><option value="">연결 안 함</option>{documents.filter((document) => document.kind === 'cover_letter').map((document) => <option value={document.id} key={document.id}>{document.title}</option>)}</select></label></div>
-        <label className="field-label">메모<textarea name="notes" value={draft.notes} onChange={updateDraft} maxLength={5000} rows={3} /></label>
-        <div className="form-actions"><button className="button button-quiet button-small" type="button" onClick={() => setEditing(false)}>취소</button><button className="button button-primary button-small" type="submit" disabled={saving}>{saving ? '저장 중...' : '변경 저장'}</button></div>
-      </form> : <button className="application-edit-link" type="button" onClick={beginEdit}>단계와 일정 수정 <Icon name="chevron" size={15} /></button>}
-    </article>
-  )
-}
-
-function ApplicationsView({ applications, resumes, documents, error, onRetry, onCreate, onUpdate, notify }) {
-  const [adding, setAdding] = useState(false)
-  const [creating, setCreating] = useState(false)
-  const [form, setForm] = useState({ company: '', title: '', stage: 'saved', deadline_at: '', next_action: '', next_action_at: '', notes: '', resume_id: '', cover_letter_id: '' })
-  const updateForm = (event) => setForm((current) => ({ ...current, [event.target.name]: event.target.value }))
-  const submit = async (event) => {
-    event.preventDefault()
-    setCreating(true)
-    try {
-      await onCreate({
-        company: form.company.trim(), title: form.title.trim(), stage: form.stage,
-        deadline_at: form.deadline_at || null, next_action: form.next_action.trim() || null,
-        next_action_at: form.next_action_at || null, notes: form.notes,
-        resume_id: form.resume_id || null, cover_letter_id: form.cover_letter_id || null,
-      })
-      setForm({ company: '', title: '', stage: 'saved', deadline_at: '', next_action: '', next_action_at: '', notes: '', resume_id: '', cover_letter_id: '' })
-      setAdding(false)
-    } catch (createError) {
-      notify(createError.message, 'error')
-    } finally {
-      setCreating(false)
-    }
-  }
-
-  return (
-    <>
-      <SectionHeading eyebrow="APPLICATION TRACKER" title="지원 관리" description="지원 단계, 마감일, 다음 할 일을 한곳에서 정리하세요." action={<button className="button button-primary" type="button" onClick={() => setAdding((value) => !value)}><Icon name="plus" size={17} /> 지원 건 추가</button>} />
-      <ResourceError error={error} onRetry={onRetry} />
-      {adding && <form className="panel add-application-form" onSubmit={submit}>
-        <div className="panel-heading"><div><span className="panel-icon orange-soft"><Icon name="plus" size={18} /></span><div><h3>새 지원 건</h3><p>회사와 직무를 입력하고 관리할 일정을 추가하세요.</p></div></div><button className="icon-button" type="button" onClick={() => setAdding(false)} aria-label="닫기">×</button></div>
-        <div className="form-two-columns"><label className="field-label">회사명<input name="company" value={form.company} onChange={updateForm} maxLength={150} required placeholder="예: 좋은회사" /></label><label className="field-label">지원 직무<input name="title" value={form.title} onChange={updateForm} maxLength={150} required placeholder="예: 백엔드 개발자" /></label></div>
-        <div className="form-three-columns"><label className="field-label">지원 단계<select name="stage" value={form.stage} onChange={updateForm}>{stages.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><label className="field-label">마감일<input name="deadline_at" type="date" value={form.deadline_at} onChange={updateForm} /></label><label className="field-label">다음 할 일 날짜<input name="next_action_at" type="date" value={form.next_action_at} onChange={updateForm} /></label></div>
-        <div className="form-two-columns"><label className="field-label">다음 할 일<input name="next_action" value={form.next_action} onChange={updateForm} maxLength={500} placeholder="예: 과제 제출" /></label><label className="field-label">메모<input name="notes" value={form.notes} onChange={updateForm} maxLength={5000} placeholder="기억할 내용을 적어 주세요" /></label></div>
-        <div className="form-two-columns"><label className="field-label">제출 이력서<select name="resume_id" value={form.resume_id} onChange={updateForm}><option value="">연결 안 함</option>{resumes.map((resume) => <option value={resume.id} key={resume.id}>{resume.name}{resume.headline ? ` · ${resume.headline}` : ''}</option>)}</select></label><label className="field-label">제출 자소서<select name="cover_letter_id" value={form.cover_letter_id} onChange={updateForm}><option value="">연결 안 함</option>{documents.filter((document) => document.kind === 'cover_letter').map((document) => <option value={document.id} key={document.id}>{document.title}</option>)}</select></label></div>
-        <div className="form-actions"><button className="button button-outline button-small" type="button" onClick={() => setAdding(false)}>취소</button><button className="button button-primary button-small" type="submit" disabled={creating}>{creating ? '저장 중...' : '지원 건 저장'}</button></div>
-      </form>}
-      {applications.length ? <div className="application-list">{applications.map((application) => <ApplicationCard key={application.id} application={application} resumes={resumes} documents={documents} onSave={onUpdate} notify={notify} />)}</div> : <div className="panel empty-state"><span className="empty-icon"><Icon name="briefcase" size={23} /></span><h3>아직 등록된 지원 건이 없어요</h3><p>지원 건을 추가하면 단계와 마감일, 다음 할 일을 관리할 수 있습니다.</p><button className="button button-outline button-small" type="button" onClick={() => setAdding(true)}>첫 지원 건 추가</button></div>}
     </>
   )
 }
@@ -421,8 +307,8 @@ function DocumentItem({ document, onSave, notify }) {
   </details>
 }
 
-function DocumentCreateForm({ applications, onCreate, onCancel, notify }) {
-  const [form, setForm] = useState({ title: '', kind: 'cover_letter', application_id: '', content: '', revision_reason: '' })
+function DocumentCreateForm({ onCreate, onCancel, notify }) {
+  const [form, setForm] = useState({ title: '', kind: 'cover_letter', content: '', revision_reason: '' })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const change = (event) => setForm((current) => ({ ...current, [event.target.name]: event.target.value }))
@@ -434,7 +320,6 @@ function DocumentCreateForm({ applications, onCreate, onCancel, notify }) {
     try {
       await onCreate({
         title: form.title.trim(), kind: form.kind,
-        application_id: form.application_id || null,
         content: form.content, revision_reason: form.revision_reason.trim(),
       })
       onCancel()
@@ -450,19 +335,18 @@ function DocumentCreateForm({ applications, onCreate, onCancel, notify }) {
     <div className="panel-heading"><div><span className="panel-icon blue-soft"><Icon name="plus" size={18} /></span><div><h3>새 문서 저장</h3><p>자소서 원문과 수정 사유를 함께 기록합니다.</p></div></div><button className="icon-button" type="button" onClick={onCancel} aria-label="닫기">×</button></div>
     {error && <div className="form-error" role="alert"><Icon name="alert" size={17} />{error}</div>}
     <div className="form-two-columns"><label className="field-label">문서 제목<input name="title" value={form.title} onChange={change} maxLength={200} required placeholder="예: 백엔드 개발자 자기소개서" /></label><label className="field-label">문서 종류<select name="kind" value={form.kind} onChange={change}><option value="cover_letter">자기소개서</option><option value="resume_note">이력서 메모</option><option value="other">기타 문서</option></select></label></div>
-    <label className="field-label">연결할 지원 건 (선택)<select name="application_id" value={form.application_id} onChange={change}><option value="">연결 안 함</option>{applications.map((application) => <option value={application.id} key={application.id}>{application.company} · {application.title}</option>)}</select></label>
     <label className="field-label">문서 내용<textarea name="content" value={form.content} onChange={change} maxLength={20000} rows={9} required /></label>
     <label className="field-label">작성 메모 (선택)<input name="revision_reason" value={form.revision_reason} onChange={change} maxLength={2000} placeholder="예: 지원 직무에 맞춘 첫 초안" /></label>
     <div className="form-actions"><button className="button button-outline button-small" type="button" onClick={onCancel}>취소</button><button className="button button-primary button-small" type="submit" disabled={saving}>{saving ? '저장 중...' : '문서 저장'}</button></div>
   </form>
 }
 
-function DocumentsView({ documents, applications, error, onRetry, onSave, onCreate, notify }) {
+function DocumentsView({ documents, error, onRetry, onSave, onCreate, notify }) {
   const [adding, setAdding] = useState(false)
   return <>
     <SectionHeading eyebrow="MY DOCUMENTS" title="자소서와 문서" description="원문, 수정본, 수정 이유를 저장된 기록으로 확인하세요." action={<button className="button button-primary" type="button" onClick={() => setAdding((value) => !value)}><Icon name="plus" size={17} /> 문서 추가</button>} />
     <ResourceError error={error} onRetry={onRetry} />
-    {adding && <DocumentCreateForm applications={applications} onCreate={onCreate} onCancel={() => setAdding(false)} notify={notify} />}
+    {adding && <DocumentCreateForm onCreate={onCreate} onCancel={() => setAdding(false)} notify={notify} />}
     {documents.length ? <div className="document-list">{documents.map((document) => <DocumentItem document={document} key={document.id} onSave={onSave} notify={notify} />)}</div> : <div className="panel empty-state"><span className="empty-icon"><Icon name="edit" size={23} /></span><h3>저장된 문서가 없습니다</h3><p>자소서 초안을 저장하면 수정 이력과 함께 확인할 수 있습니다.</p></div>}
   </>
 }
@@ -568,8 +452,8 @@ function AnalysesView({ analyses, jobs, resumes, error, onRetry, onCreated, onSe
   </>
 }
 
-function InterviewCreateForm({ applications, jobs, resumes, onCreate, onCancel }) {
-  const [form, setForm] = useState({ application_id: '', job_id: '', resume_id: '', mode: 'competency' })
+function InterviewCreateForm({ jobs, resumes, onCreate, onCancel }) {
+  const [form, setForm] = useState({ job_id: '', resume_id: '', mode: 'competency' })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const change = (event) => setForm((current) => ({ ...current, [event.target.name]: event.target.value }))
@@ -579,8 +463,7 @@ function InterviewCreateForm({ applications, jobs, resumes, onCreate, onCancel }
     setError('')
     try {
       await onCreate({
-        application_id: form.application_id || null,
-        job_id: form.application_id ? null : form.job_id || null,
+        job_id: form.job_id || null,
         resume_id: form.resume_id || null,
         mode: form.mode,
       })
@@ -592,10 +475,9 @@ function InterviewCreateForm({ applications, jobs, resumes, onCreate, onCancel }
     }
   }
   return <form className="panel add-interview-form" onSubmit={submit}>
-    <div className="panel-heading"><div><span className="panel-icon lavender-soft"><Icon name="mic" size={18} /></span><div><h3>새 면접 연습</h3><p>공고와 이력서를 연결하면 직무에 맞는 질문을 만들 수 있습니다.</p></div></div><button className="icon-button" type="button" onClick={onCancel} aria-label="닫기">×</button></div>
+    <div className="panel-heading"><div><span className="panel-icon lavender-soft"><Icon name="mic" size={18} /></span><div><h3>새 면접 연습</h3><p>분석에 사용한 직무 정보와 이력서를 연결해 질문을 만들 수 있습니다.</p></div></div><button className="icon-button" type="button" onClick={onCancel} aria-label="닫기">×</button></div>
     {error && <div className="form-error" role="alert"><Icon name="alert" size={17} />{error}</div>}
-    <label className="field-label">지원 건 (선택)<select name="application_id" value={form.application_id} onChange={change}><option value="">연결 안 함</option>{applications.map((application) => <option value={application.id} key={application.id}>{application.company} · {application.title}</option>)}</select></label>
-    {!form.application_id && <label className="field-label">채용 공고 (선택)<select name="job_id" value={form.job_id} onChange={change}><option value="">연결 안 함</option>{jobs.map((job) => <option value={job.id} key={job.id}>{job.company} · {job.title}</option>)}</select></label>}
+    <label className="field-label">직무 정보 (선택)<select name="job_id" value={form.job_id} onChange={change}><option value="">연결 안 함</option>{jobs.map((job) => <option value={job.id} key={job.id}>{job.company} · {job.title}</option>)}</select></label>
     <div className="form-two-columns"><label className="field-label">이력서 (선택)<select name="resume_id" value={form.resume_id} onChange={change}><option value="">연결 안 함</option>{resumes.map((resume) => <option value={resume.id} key={resume.id}>{resume.name}{resume.headline ? ` · ${resume.headline}` : ''}</option>)}</select></label><label className="field-label">연습 방식<select name="mode" value={form.mode} onChange={change}><option value="competency">직무 역량</option><option value="star">STAR 답변</option><option value="follow_up">후속 질문</option></select></label></div>
     <div className="form-actions"><button className="button button-outline button-small" type="button" onClick={onCancel}>취소</button><button className="button button-primary button-small" type="submit" disabled={saving}>{saving ? '질문 만드는 중...' : '연습 시작'}</button></div>
   </form>
@@ -658,12 +540,12 @@ function InterviewSession({ interview, onSave, notify }) {
   </details>
 }
 
-function InterviewsView({ interviews, applications, jobs, resumes, error, onRetry, onCreate, onSave, notify }) {
+function InterviewsView({ interviews, jobs, resumes, error, onRetry, onCreate, onSave, notify }) {
   const [adding, setAdding] = useState(false)
   return <>
     <SectionHeading eyebrow="INTERVIEW PRACTICE" title="면접 연습 기록" description="질문에 답하고, 저장된 직무 연관성 및 STAR 피드백을 살펴보세요." action={<button className="button button-primary" type="button" onClick={() => setAdding((value) => !value)}><Icon name="plus" size={17} /> 연습 시작</button>} />
     <ResourceError error={error} onRetry={onRetry} />
-    {adding && <InterviewCreateForm applications={applications} jobs={jobs} resumes={resumes} onCreate={onCreate} onCancel={() => setAdding(false)} />}
+    {adding && <InterviewCreateForm jobs={jobs} resumes={resumes} onCreate={onCreate} onCancel={() => setAdding(false)} />}
     {interviews.length ? <div className="interview-list">{interviews.map((interview) => <InterviewSession key={interview.id} interview={interview} onSave={onSave} notify={notify} />)}</div> : <div className="panel empty-state"><span className="empty-icon"><Icon name="mic" size={23} /></span><h3>면접 연습 기록이 없습니다</h3><p>연습 세션을 시작하고 답변을 저장해 피드백을 확인하세요.</p><button className="button button-outline button-small" type="button" onClick={() => setAdding(true)}>첫 연습 시작</button></div>}
   </>
 }
@@ -711,7 +593,7 @@ function ProfileView({ user, onUserUpdate, notify }) {
 }
 
 const navItems = [
-  ['overview', '한눈에 보기', 'grid'], ['applications', '지원 관리', 'briefcase'],
+  ['overview', '한눈에 보기', 'grid'],
   ['resumes', '내 이력서', 'file'], ['documents', '자소서·문서', 'edit'],
   ['analyses', '분석 결과', 'chart'], ['interviews', '면접 연습', 'mic'],
   ['profile', '프로필 설정', 'user'],
@@ -745,6 +627,8 @@ export default function MyPage({ user, onUserUpdate, onLogout, onReauth }) {
     setLoading(false)
   }, [])
 
+  // The effect starts an asynchronous API sync; state updates happen after the responses settle.
+  // oxlint-disable-next-line react/set-state-in-effect
   useEffect(() => { void loadData(false) }, [loadData])
 
   useEffect(() => {
@@ -758,16 +642,6 @@ export default function MyPage({ user, onUserUpdate, onLogout, onReauth }) {
   const createResume = async (payload) => {
     await apiRequest('/resumes', { method: 'POST', body: payload })
     notify('이력서를 저장했습니다.')
-    await loadData()
-  }
-  const createApplication = async (payload) => {
-    await apiRequest('/applications', { method: 'POST', body: payload })
-    notify('지원 건을 저장했습니다.')
-    await loadData()
-  }
-  const updateApplication = async (id, payload) => {
-    await apiRequest(`/applications/${encodeURIComponent(id)}`, { method: 'PATCH', body: payload })
-    notify('지원 현황을 업데이트했습니다.')
     await loadData()
   }
   const updateDocument = async (id, payload) => {
@@ -803,7 +677,7 @@ export default function MyPage({ user, onUserUpdate, onLogout, onReauth }) {
         <aside className="mypage-sidebar">
           <div className="sidebar-profile"><Avatar user={user} large /><div><b>{user.name}</b><span>회원 계정</span></div></div>
           <div className="sidebar-label">MY WORKSPACE</div>
-          <nav className="workspace-nav" aria-label="마이페이지 메뉴">{navItems.map(([id, label, icon]) => <button className={`workspace-nav-item ${section === id ? 'selected' : ''}`} type="button" key={id} onClick={() => setSection(id)} aria-current={section === id ? 'page' : undefined}><Icon name={icon} size={19} /><span>{label}</span>{id === 'applications' && data.applications.length > 0 && <small>{data.applications.length}</small>}</button>)}</nav>
+          <nav className="workspace-nav" aria-label="마이페이지 메뉴">{navItems.map(([id, label, icon]) => <button className={`workspace-nav-item ${section === id ? 'selected' : ''}`} type="button" key={id} onClick={() => setSection(id)} aria-current={section === id ? 'page' : undefined}><Icon name={icon} size={19} /><span>{label}</span></button>)}</nav>
           <div className="sidebar-help"><span className="help-spark">✦</span><b>결과는 참고 자료예요</b><p>분석과 피드백은 준비를 돕기 위한 정보이며, 채용 결과를 단정하지 않습니다.</p></div>
           <button className="sidebar-logout" type="button" onClick={onLogout}><Icon name="logout" size={17} /> 로그아웃</button>
         </aside>
@@ -813,12 +687,11 @@ export default function MyPage({ user, onUserUpdate, onLogout, onReauth }) {
           {sessionExpired && <div className="session-alert" role="alert"><Icon name="alert" size={18} /><span>로그인 정보가 만료되었습니다. 다시 로그인해 주세요.</span><button type="button" onClick={onReauth}>다시 로그인</button></div>}
           {loading && <div className="loading-line"><span className="loader loader-small" /> 저장한 자료를 불러오는 중...</div>}
 
-          {section === 'overview' && <Overview user={user} data={data} errors={errors} onSelect={setSection} />}
-          {section === 'applications' && <ApplicationsView applications={data.applications} resumes={data.resumes} documents={data.documents} error={errors.applications} onRetry={retry} onCreate={createApplication} onUpdate={updateApplication} notify={notify} />}
+          {section === 'overview' && <Overview user={user} data={data} onSelect={setSection} />}
           {section === 'resumes' && <ResumesView resumes={data.resumes} error={errors.resumes} onRetry={retry} onSave={updateResume} onCreate={createResume} notify={notify} />}
-          {section === 'documents' && <DocumentsView documents={data.documents} applications={data.applications} error={errors.documents} onRetry={retry} onSave={updateDocument} onCreate={createDocument} notify={notify} />}
+          {section === 'documents' && <DocumentsView documents={data.documents} error={errors.documents} onRetry={retry} onSave={updateDocument} onCreate={createDocument} notify={notify} />}
           {section === 'analyses' && <AnalysesView analyses={data.analyses} jobs={data.jobs} resumes={data.resumes} error={errors.analyses} onRetry={retry} onCreated={refreshAfterAnalysis} onSelectSection={setSection} notify={notify} />}
-          {section === 'interviews' && <InterviewsView interviews={data.interviews} applications={data.applications} jobs={data.jobs} resumes={data.resumes} error={errors.interviews} onRetry={retry} onCreate={createInterview} onSave={updateInterview} notify={notify} />}
+          {section === 'interviews' && <InterviewsView interviews={data.interviews} jobs={data.jobs} resumes={data.resumes} error={errors.interviews} onRetry={retry} onCreate={createInterview} onSave={updateInterview} notify={notify} />}
           {section === 'profile' && <ProfileView user={user} onUserUpdate={onUserUpdate} notify={notify} />}
         </div>
       </div>

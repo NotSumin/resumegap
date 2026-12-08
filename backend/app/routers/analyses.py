@@ -11,6 +11,11 @@ from app.services.matching import analyze_match, analyze_requirements, build_evi
 router = APIRouter(prefix="/analyses", tags=["analyses"])
 
 
+def _analysis_response(record: dict) -> AnalysisResponse:
+    fields = AnalysisResponse.model_fields
+    return AnalysisResponse.model_validate({key: record[key] for key in fields if key in record})
+
+
 def _create_analysis(
     payload: AnalysisRequest,
     owner_id: str | None,
@@ -112,4 +117,4 @@ def get_analysis(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="분석 결과를 찾을 수 없습니다.",
         )
-    return AnalysisResponse.model_validate(record)
+    return _analysis_response(record)

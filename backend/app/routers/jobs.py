@@ -18,6 +18,11 @@ load_dotenv()
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
 
+def _job_response(record: dict) -> JobResponse:
+    fields = JobResponse.model_fields
+    return JobResponse.model_validate({key: record[key] for key in fields if key in record})
+
+
 def _clean_text(text: str, max_len: int) -> str:
     # 1. Remove markdown links [label](url) -> label
     text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
@@ -268,7 +273,7 @@ def list_jobs(
         if user
         else guest_store.list_records("jobs", request.state.guest_id)
     )
-    return [JobResponse.model_validate(record) for record in records]
+    return [_job_response(record) for record in records]
 
 
 @router.get("/{job_id}", response_model=JobResponse, summary="채용 공고 단건 조회")
@@ -287,4 +292,4 @@ def get_job(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="채용 공고를 찾을 수 없습니다.",
         )
-    return JobResponse.model_validate(record)
+    return _job_response(record)

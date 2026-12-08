@@ -12,6 +12,7 @@ _TABLE_FIELDS = {
     "resumes": (
         "id",
         "name",
+        "headline",
         "summary",
         "content",
         "skills",
@@ -47,8 +48,23 @@ _TABLE_FIELDS = {
         "recommendations",
         "owner_id",
     ),
-    "users": ("id", "email", "name", "password_hash", "created_at"),
+    "users": (
+        "id",
+        "email",
+        "name",
+        "username",
+        "phone",
+        "location",
+        "birth_date",
+        "photo_url",
+        "password_hash",
+        "created_at",
+    ),
     "sessions": ("token_hash", "user_id", "expires_at"),
+    "recovery_tokens": (
+        "token_hash", "user_id", "purpose", "expires_at", "created_at", "used_at",
+    ),
+    "recovery_attempts": ("id", "user_id", "purpose", "created_at"),
     "applications": (
         "id",
         "user_id",
@@ -137,6 +153,7 @@ def initialize_database() -> None:
             CREATE TABLE IF NOT EXISTS resumes (
                 id TEXT PRIMARY KEY,
                 name TEXT NOT NULL,
+                headline TEXT NOT NULL DEFAULT '',
                 summary TEXT NOT NULL,
                 content TEXT NOT NULL DEFAULT '',
                 skills TEXT NOT NULL,
@@ -183,6 +200,7 @@ def initialize_database() -> None:
             """
         )
         _ensure_column(connection, "resumes", "owner_id", "TEXT")
+        _ensure_column(connection, "resumes", "headline", "TEXT NOT NULL DEFAULT ''")
         _ensure_column(
             connection, "resumes", "content", "TEXT NOT NULL DEFAULT ''"
         )
@@ -232,7 +250,42 @@ def initialize_database() -> None:
                 id TEXT PRIMARY KEY,
                 email TEXT NOT NULL UNIQUE COLLATE NOCASE,
                 name TEXT NOT NULL,
+                username TEXT COLLATE NOCASE,
+                phone TEXT,
+                location TEXT,
+                birth_date TEXT,
+                photo_url TEXT,
                 password_hash TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        _ensure_column(connection, "users", "username", "TEXT")
+        connection.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username ON users(username) WHERE username IS NOT NULL"
+        )
+        _ensure_column(connection, "users", "phone", "TEXT")
+        _ensure_column(connection, "users", "location", "TEXT")
+        _ensure_column(connection, "users", "birth_date", "TEXT")
+        _ensure_column(connection, "users", "photo_url", "TEXT")
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS recovery_tokens (
+                token_hash TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                purpose TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                used_at TEXT
+            )
+            """
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS recovery_attempts (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                purpose TEXT NOT NULL,
                 created_at TEXT NOT NULL
             )
             """
@@ -374,6 +427,7 @@ def _get(
 
 
 def insert_resume(record: dict[str, Any], owner_id: str | None = None) -> None:
+    record.setdefault("headline", "")
     record.setdefault("content", "")
     record["owner_id"] = owner_id
     _insert("resumes", record)
@@ -387,6 +441,25 @@ def get_resume(
     resume_id: str, owner_id: str | None = None
 ) -> dict[str, Any] | None:
     return _get("resumes", resume_id, owner_id)
+
+
+def update_resume(
+    resume_id: str, owner_id: str | None, changes: dict[str, Any]
+) -> dict[str, Any] | None:
+    allowed_fields = {"name", "headline", "summary", "content", "skills", "sections"}
+    if not changes or not changes.keys() <= allowed_fields:
+        return None
+    assignments = ", ".join(f"{column} = ?" for column in changes)
+    values = tuple(
+        json.dumps(value, ensure_ascii=False) if field in _JSON_FIELDS else value
+        for field, value in changes.items()
+    )
+    with _connect() as connection:
+        connection.execute(
+            f"UPDATE resumes SET {assignments} WHERE id = ? AND owner_id IS ?",
+            (*values, resume_id, owner_id),
+        )
+    return get_resume(resume_id, owner_id)
 
 
 def insert_job(record: dict[str, Any], owner_id: str | None = None) -> None:
@@ -426,7 +499,22 @@ def _ensure_column(
 
 
 def create_user(record: dict[str, Any]) -> None:
+    for field in ("phone", "location", "birth_date", "photo_url"):
+        record.setdefault(field, None)
     _insert("users", record)
+
+
+def update_user_profile(user_id: str, changes: dict[str, Any]) -> dict[str, Any] | None:
+    allowed_fields = {"name", "phone", "location", "birth_date", "photo_url"}
+    if not changes or not changes.keys() <= allowed_fields:
+        return None
+    assignments = ", ".join(f"{column} = ?" for column in changes)
+    with _connect() as connection:
+        connection.execute(
+            f"UPDATE users SET {assignments} WHERE id = ?",
+            (*changes.values(), user_id),
+        )
+    return get_user(user_id)
 
 
 def get_user_by_email(email: str) -> dict[str, Any] | None:
@@ -437,6 +525,18 @@ def get_user_by_email(email: str) -> dict[str, Any] | None:
     return dict(row) if row is not None else None
 
 
+def get_user_by_username(username: str) -> dict[str, Any] | None:
+    with _connect() as connection:
+        row = connection.execute(
+            "SELECT * FROM users WHERE username = ? COLLATE NOCASE", (username,)
+        ).fetchone()
+    return dict(row) if row is not None else None
+
+
+def get_user_by_identifier(identifier: str) -> dict[str, Any] | None:
+    return get_user_by_email(identifier) or get_user_by_username(identifier)
+
+
 def get_user(user_id: str) -> dict[str, Any] | None:
     with _connect() as connection:
         row = connection.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
@@ -445,6 +545,49 @@ def get_user(user_id: str) -> dict[str, Any] | None:
 
 def create_session(token_hash: str, user_id: str, expires_at: str) -> None:
     _insert("sessions", {"token_hash": token_hash, "user_id": user_id, "expires_at": expires_at})
+
+
+def record_recovery_attempt(user_id: str, purpose: str, created_at: str) -> None:
+    from uuid import uuid4
+
+    _insert("recovery_attempts", {
+        "id": str(uuid4()), "user_id": user_id, "purpose": purpose, "created_at": created_at,
+    })
+
+
+def count_recent_recovery_attempts(user_id: str, purpose: str, since: str) -> int:
+    with _connect() as connection:
+        row = connection.execute(
+            "SELECT COUNT(*) AS count FROM recovery_attempts WHERE user_id = ? AND purpose = ? AND created_at >= ?",
+            (user_id, purpose, since),
+        ).fetchone()
+    return int(row["count"])
+
+
+def create_recovery_token(record: dict[str, Any]) -> None:
+    _insert("recovery_tokens", record)
+
+
+def delete_recovery_token(token_hash: str) -> None:
+    with _connect() as connection:
+        connection.execute("DELETE FROM recovery_tokens WHERE token_hash = ?", (token_hash,))
+
+
+def consume_password_reset_token(
+    token_hash: str, now: str, password_hash: str
+) -> str | None:
+    with _connect() as connection:
+        row = connection.execute(
+            "SELECT user_id FROM recovery_tokens WHERE token_hash = ? AND purpose = 'password_reset' AND used_at IS NULL AND expires_at > ?",
+            (token_hash, now),
+        ).fetchone()
+        if row is None:
+            return None
+        user_id = row["user_id"]
+        connection.execute("UPDATE users SET password_hash = ? WHERE id = ?", (password_hash, user_id))
+        connection.execute("UPDATE recovery_tokens SET used_at = ? WHERE token_hash = ?", (now, token_hash))
+        connection.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+    return user_id
 
 
 def get_user_for_session(token_hash: str, now: str) -> dict[str, Any] | None:
