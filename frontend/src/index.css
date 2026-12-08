@@ -1,1 +1,70 @@
 @import "tailwindcss";
+
+@layer base {
+  body {
+    background-color: #eef2ee;
+    color: #162419;
+    font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
+    overflow-x: hidden;
+  }
+
+  input, select, textarea {
+    background-color: #f2f6f2;
+    border: 1px solid #d7e2d8;
+    border-radius: 0.75rem;
+    outline: none;
+    transition: all 0.15s ease;
+  }
+
+  input:focus, select:focus, textarea:focus {
+    background-color: #ffffff;
+    border-color: #2f6f44;
+    box-shadow: 0 0 0 2px rgba(47, 111, 68, 0.15);
+  }
+}
+
+@keyframes charSpring {
+  0% { opacity: 0; transform: translateY(100%) scale(0.4) rotate(12deg); }
+  55% { opacity: 1; transform: translateY(-14%) scale(1.12) rotate(-3deg); }
+  78% { transform: translateY(5%) scale(0.96) rotate(1deg); }
+  100% { opacity: 1; transform: translateY(0%) scale(1) rotate(0deg); }
+}
+
+@keyframes shapeBurst {
+  0% { transform: scale(0) rotate(-35deg); opacity: 0; }
+  60% { transform: scale(1.12) rotate(6deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+
+@keyframes slideDash {
+  0% { transform: translateX(-120%) skewX(-18deg); }
+  100% { transform: translateX(120%) skewX(-18deg); }
+}
+
+@keyframes orbitSpin {
+  0% { transform: rotate(0deg) scale(1); }
+  50% { transform: rotate(180deg) scale(1.15); }
+  100% { transform: rotate(360deg) scale(1); }
+}
+
+@keyframes heavyArrow {
+  0%, 100% { transform: translateY(-12px); }
+  50% { transform: translateY(14px); }
+}
+
+.animate-char-spring {
+  display: inline-block;
+  animation: charSpring 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+.animate-shape-burst {
+  animation: shapeBurst 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+.animate-slide-dash {
+  animation: slideDash 1.1s cubic-bezier(0.65, 0, 0.35, 1) both;
+}
+.animate-orbit-spin {
+  animation: orbitSpin 2.2s ease-in-out infinite;
+}
+.animate-heavy-arrow {
+  animation: heavyArrow 1.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
