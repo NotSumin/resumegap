@@ -10,7 +10,6 @@ import { OPTIONAL_PRESETS, WRITING_HINTS } from './coverLetterHints';
 export default function CoverLetterPage() {
   const { sharedData, showToast } = useCareer();
   const [uploadedFile, setUploadedFile] = useState('');
-  const [jobUrl, setJobUrl] = useState('');
   const [copiedId, setCopiedId] = useState(null);
   const [openHintId, setOpenHintId] = useState(null);
   const [isCoaching, setIsCoaching] = useState(false);
@@ -113,20 +112,12 @@ export default function CoverLetterPage() {
     setTimeout(() => setCopiedId(null), 2000);
   };
 
-  const detectPlatform = (url) => {
-    if (url.includes('saramin.co.kr')) return '사람인 채용공고';
-    if (url.includes('jobkorea.co.kr')) return '잡코리아 채용공고';
-    if (url.includes('wanted.co.kr')) return '원티드 채용공고';
-    return '기업 공식 채용공고';
-  };
-
   const handleRunCoaching = () => {
     if (!activeItem || !activeItem.content.trim()) return;
     setIsCoaching(true);
 
     setTimeout(() => {
       const original = activeItem.content.trim();
-      const platform = jobUrl.trim() ? detectPlatform(jobUrl.trim()) : '';
       const edits = [];
 
       if (original.includes('역활')) {
@@ -157,24 +148,15 @@ export default function CoverLetterPage() {
       edits.push({
         id: 'enhance-conclusion',
         type: 'append',
-        category: platform ? '공고 직무 역량 문장 보강' : '결론부 실행력 문장 보강',
+        category: '결론부 실행력 문장 보강',
         before: '',
-        after: platform
-          ? `특히 ${platform}에서 요구하는 핵심 직무 역량과 철저한 데이터 검증 경험을 바탕으로 입사 후 즉각적인 현업 성과를 창출하겠습니다.`
-          : '특히 현장의 문제를 데이터로 분석하고 끝까지 해결해 온 실무 역량을 바탕으로 입사 후 즉각적인 성과 창출에 기여하겠습니다.',
+        after: '특히 현장의 문제를 데이터로 분석하고 끝까지 해결해 온 실무 역량을 바탕으로 입사 후 즉각적인 성과 창출에 기여하겠습니다.',
         reason: '추상적인 포부 대신 입사 후 현업에 바로 기여할 수 있는 구체적 실행 의지를 덧붙여 설득력을 높였습니다.',
         applied: false,
       });
 
       setCoachResult({
         targetId: activeItem.id,
-        platform,
-        recommendedFocus: {
-          badge: '추천 강조 항목 : [2. 직무 경험 및 역량] ↔ 실무 문제 해결 및 수치 성과',
-          reason: platform
-            ? `${platform}의 핵심 자격요건과 지원자의 현장 문제 해결 및 수치화 성과(단축률·개선 사례)를 가장 먼저 연결해 강조하는 것이 유리합니다.`
-            : '직무 역량 평가에서는 추상적 다짐보다 실제 현장에서 문제를 해결하고 수치로 증명한 경험 항목을 전면에 배치하는 것이 가장 효과적입니다.',
-        },
         edits,
       });
       setIsCoaching(false);
@@ -217,7 +199,7 @@ export default function CoverLetterPage() {
         <div>
           <h1 className="text-2xl font-extrabold text-[#162419]">자소서 · 맞춤법 코칭</h1>
           <p className="text-xs text-[#546657] mt-1">
-            자소서 파일을 첨부하거나 작성 힌트를 활용해 필수 항목을 완성하고, 우측에서 공고 URL 맞춤 교정 및 출력을 진행하세요.
+            자소서 파일을 첨부하거나 작성 힌트를 활용해 필수 항목을 완성하고, 우측에서 일반 맞춤법·문장 교정 및 출력을 진행하세요.
           </p>
         </div>
         <button
@@ -417,8 +399,6 @@ export default function CoverLetterPage() {
 
         <CoverLetterCoachSidebar
           activeItem={activeItem}
-          jobUrl={jobUrl}
-          setJobUrl={setJobUrl}
           isCoaching={isCoaching}
           coachResult={coachResult}
           onRunCoaching={handleRunCoaching}
