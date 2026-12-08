@@ -1,9 +1,7 @@
-import { Sparkles, PenTool, CheckCircle2, Wand2, SpellCheck, Link2, Globe, Compass, Check } from 'lucide-react';
+import { Sparkles, PenTool, CheckCircle2, Wand2, SpellCheck, Check } from 'lucide-react';
 
 export default function CoverLetterCoachSidebar({
   activeItem,
-  jobUrl,
-  setJobUrl,
   isCoaching,
   coachResult,
   onRunCoaching,
@@ -12,32 +10,20 @@ export default function CoverLetterCoachSidebar({
 }) {
   return (
     <aside className="lg:col-span-4 space-y-4 sticky top-24 print:hidden">
-      {/* 상단 분석 실행 카드 */}
+      {/* 상단 일반 코칭 실행 카드 */}
       <div className="bg-[#fbfdfb] p-5 rounded-2xl border border-[#b5d9be] shadow-xs space-y-3.5">
         <div className="flex items-center justify-between">
           <span className="text-sm font-extrabold text-[#162419] flex items-center gap-1.5">
-            <SpellCheck className="w-4 h-4 text-[#2f6f44]" /> AI 직무 맞춤 · 부분 교정 코치
+            <SpellCheck className="w-4 h-4 text-[#2f6f44]" /> AI 맞춤법 · 문장 코치
           </span>
           <span className="text-[11px] font-bold text-[#2f6f44] bg-[#e3f0e5] px-2.5 py-0.5 rounded-full">
-            {jobUrl.trim() ? '공고 맞춤 모드' : '일반 코칭 모드'}
+            일반 코칭 모드
           </span>
         </div>
 
-        <div className="text-xs">
-          <label className="block font-bold text-[#3d4f40] mb-1">
-            채용공고 URL <span className="font-normal text-[#546657]">(선택 · 입력 시 직무 역량 연결)</span>
-          </label>
-          <div className="relative">
-            <Link2 className="w-3.5 h-3.5 text-[#2f6f44] absolute left-3 top-3" />
-            <input
-              type="url"
-              value={jobUrl}
-              onChange={(e) => setJobUrl(e.target.value)}
-              placeholder="https://saramin.co.kr... (미입력 시 일반 코칭)"
-              className="w-full pl-8 pr-3 py-2.5"
-            />
-          </div>
-        </div>
+        <p className="text-[11px] text-[#546657] leading-relaxed">
+          선택한 자기소개서 문항의 맞춤법·띄어쓰기 오류와 문장 표현을 점검하고, 원하는 항목만 골라 수정할 수 있습니다.
+        </p>
 
         <div className="p-3 bg-[#f2f6f2] rounded-xl border border-[#d7e2d8] text-xs space-y-1">
           <span className="text-[11px] font-bold text-[#546657] block">선택된 분석 문항</span>
@@ -51,7 +37,7 @@ export default function CoverLetterCoachSidebar({
           className="w-full py-2.5 bg-[#2f6f44] hover:bg-[#245735] disabled:bg-stone-300 text-white rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer"
         >
           <Sparkles className="w-3.5 h-3.5" />
-          <span>{isCoaching ? '문장별 교정 포인트 분석 중...' : '직무 연결 · 부분 교정 분석 실행'}</span>
+          <span>{isCoaching ? '맞춤법 및 문장 분석 중...' : '선택 문항 맞춤법 · 문장 다듬기 실행'}</span>
         </button>
       </div>
 
@@ -63,32 +49,13 @@ export default function CoverLetterCoachSidebar({
           </div>
           <h3 className="text-xs font-extrabold text-[#162419]">문항을 선택하고 분석을 실행하세요</h3>
           <p className="text-[11px] text-[#546657] leading-relaxed">
-            맞춤법, 직무 키워드, 결론 문장 등 고칠 부분을 항목별로 나누어<br />
+            맞춤법, 띄어쓰기, 문장 표현 등 고칠 부분을 항목별로 나누어<br />
             <strong>원하는 항목만 골라서</strong> 본문에 반영할 수 있습니다.
           </p>
         </div>
       ) : (
         <div className="bg-[#fbfdfb] p-5 rounded-2xl border border-[#d7e2d8] space-y-4">
-          {coachResult.platform && (
-            <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#2f6f44] bg-[#e3f0e5] px-3 py-1.5 rounded-xl">
-              <Globe className="w-3.5 h-3.5 shrink-0" />
-              <span>{coachResult.platform} 요구 역량 연결 완료</span>
-            </div>
-          )}
-
-          {/* 공고 요구 역량 & 강조할 항목 추천 */}
-          <div className="space-y-1.5">
-            <span className="text-xs font-extrabold text-[#162419] flex items-center gap-1.5">
-              <Compass className="w-3.5 h-3.5 text-[#2f6f44]" /> 공고 역량 연결 · 강조 추천 항목
-            </span>
-            <div className="p-3 bg-[#f2f8f3] rounded-xl border border-[#b5d9be] space-y-1 text-[11px]">
-              <p className="font-extrabold text-[#2f6f44]">{coachResult.recommendedFocus.badge}</p>
-              <p className="text-[#162419] leading-relaxed">{coachResult.recommendedFocus.reason}</p>
-            </div>
-          </div>
-
-          {/* 항목별 선택 교정 리스트 (원하는 것만 골라서 반영) */}
-          <div className="space-y-2.5 pt-2 border-t border-[#e3f0e5]">
+          <div className="space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-extrabold text-[#162419] flex items-center gap-1">
                 <CheckCircle2 className="w-3.5 h-3.5 text-[#2f6f44]" /> 선택 교정 목록 ({coachResult.edits.length}건)
