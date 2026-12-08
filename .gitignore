@@ -23,8 +23,10 @@ frontend/dist-ssr
 *.sln
 *.sw?
 
+.venv/
 backend/.venv/
 backend/.env
+backend/uploads/
 backend/*.sqlite3
 
 __pycache__/
