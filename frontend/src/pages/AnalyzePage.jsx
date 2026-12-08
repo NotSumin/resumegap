@@ -73,6 +73,8 @@ export default function AnalyzePage() {
   const [summary, setSummary] = useState('');
   const [resumeStrengths, setResumeStrengths] = useState([]);
   const [resumeWeaknesses, setResumeWeaknesses] = useState([]);
+  const [pdfFileId, setPdfFileId] = useState('');
+  const [pdfAnchors, setPdfAnchors] = useState([]);
   const [isExtractingResume, setIsExtractingResume] = useState(false);
   const [newSkill, setNewSkill] = useState('');
 
@@ -149,6 +151,13 @@ export default function AnalyzePage() {
       setSkills(data.skills || []);
       setResumeStrengths(data.strengths || []);
       setResumeWeaknesses(data.weaknesses || []);
+      if (file) {
+        setPdfFileId(data.pdf_file_id || '');
+        setPdfAnchors(data.pdf_anchors || []);
+      } else {
+        setPdfFileId('');
+        setPdfAnchors([]);
+      }
     } catch (err) {
       setErrorMsg(err.message);
     } finally {
@@ -307,7 +316,9 @@ export default function AnalyzePage() {
       });
 
       setLoadingStep(0);
-      navigate(`/report/${analysis.id}`, { state: { analysis, resume } });
+      navigate(`/report/${analysis.id}`, {
+        state: { analysis, resume, pdfFileId, pdfAnchors },
+      });
     } catch (err) {
       setLoadingStep(0);
       setErrorMsg(err.message);
