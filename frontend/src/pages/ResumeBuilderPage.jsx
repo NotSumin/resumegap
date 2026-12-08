@@ -1,4 +1,8 @@
 import { useState, useRef, useEffect } from 'react';
+import * as XLSX from 'xlsx';
+import mammoth from 'mammoth';
+import PizZip from 'pizzip';
+import { renderAsync } from 'docx-preview';
 import { Sparkles, Plus, Trash2, UploadCloud, ChevronDown, ChevronUp, Eye, RotateCcw, FileSpreadsheet, Camera } from 'lucide-react';
 import ResumePreviewModal from './ResumePreviewModal';
 import ResumeDiagnosticSidebar from './ResumeDiagnosticSidebar';
@@ -245,23 +249,15 @@ export default function ResumeBuilderPage() {
       <div className="flex flex-wrap justify-between items-center gap-4 print:hidden">
         <div>
           <h1 className="text-2xl font-extrabold text-[#162419]">맞춤형 이력서 빌더</h1>
-          <p className="text-xs text-[#546657] mt-1">왼쪽에서 이력서를 작성하고, 오른쪽에서 기업 맞춤 진단과 AI 보완 제안을 즉시 반영하세요.</p>
+          <p className="text-xs text-[#546657] mt-1">왼쪽에서 이력서를 작성하고, 오른쪽에서 일반 진단과 문체·보완 제안을 적용하세요.</p>
         </div>
-        <div className="flex flex-wrap gap-2.5">
-          <button type="button" onClick={toggleFormalStyle} className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold border transition cursor-pointer ${isFormal ? 'bg-[#2f6f44] text-white border-[#2f6f44]' : 'bg-[#e3f0e5] hover:bg-[#d1e6d5] text-[#2f6f44] border-[#b5d9be]'}`}>
-            {isFormal ? <RotateCcw className="w-3.5 h-3.5" /> : <Sparkles className="w-3.5 h-3.5" />}
-            <span>{isFormal ? '원래 문체로 되돌리기' : '개조식(~함/구축) 문체 변환'}</span>
-          </button>
-          <button type="button" onClick={openPreviewModal} className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-[#2f6f44] hover:bg-[#245735] text-white rounded-xl text-xs font-extrabold shadow-sm transition cursor-pointer">
-            <Eye className="w-4 h-4" />
-            <span>{templateBuffer ? '적용된 양식 미리보기' : '이력서 미리보기 / 출력'}</span>
-          </button>
-        </div>
+        <button type="button" onClick={openPreviewModal} className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-[#2f6f44] hover:bg-[#245735] text-white rounded-xl text-xs font-extrabold shadow-sm transition cursor-pointer">
+          <Eye className="w-4 h-4" />
+          <span>{templateBuffer ? '적용된 양식 미리보기' : '이력서 미리보기 / 출력'}</span>
+        </button>
       </div>
 
-      {/* 2단 워크스페이스 그리드 시작 */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
-        {/* 좌측 메인 이력서 작성 영역 (8컬럼) */}
         <div className="lg:col-span-8 space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 print:hidden">
             <label className="block border-2 border-dashed border-[#2f6f44] bg-[#e3f0e5] hover:bg-[#d5e8d8] rounded-2xl p-4 cursor-pointer transition">
@@ -434,13 +430,14 @@ export default function ResumeBuilderPage() {
           </div>
         </div>
 
-        {/* 우측 AI 기업 맞춤 진단 및 보완 사이드바 (4컬럼) */}
         <div className="lg:col-span-4">
           <ResumeDiagnosticSidebar
             profile={profile}
             careers={careers}
             certificates={certificates}
             skills={skills}
+            isFormal={isFormal}
+            onToggleFormalStyle={toggleFormalStyle}
             onApplySuggestion={(newSummary) => {
               setProfile((prev) => ({ ...prev, summary: newSummary }));
               setIsFormal(false);

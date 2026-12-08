@@ -7,7 +7,7 @@ import {
   FileText, Globe, AlertTriangle, CheckSquare, ChevronDown, ChevronUp
 } from 'lucide-react';
 
-const API_BASE = 'http://localhost:8000/api';
+const API_BASE = 'http://127.0.0.1:8000/api';
 
 const STEPS = [
   { step: 1, text: '이력서의 강점과 보완할 점을 꼼꼼히 분석하고 있어요' },
@@ -16,10 +16,22 @@ const STEPS = [
 ];
 
 const STATUS_BADGE = {
-  matched: { label: '충족', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  partial: { label: '일부 충족', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
-  missing: { label: '보완 필요', cls: 'bg-rose-50 text-rose-700 border-rose-200' },
-  review: { label: '확인 필요', cls: 'bg-stone-100 text-stone-700 border-stone-200' },
+  matched: {
+    label: '충족',
+    style: { backgroundColor: '#d1fae5', color: '#065f46', borderColor: '#6ee7b7' },
+  },
+  partial: {
+    label: '일부 충족',
+    style: { backgroundColor: '#e2ffeb', color: '#4b6356', borderColor: '#93e4ac' },
+  },
+  missing: {
+    label: '보완 필요',
+    style: { backgroundColor: '#fff1f2', color: '#be123c', borderColor: '#fecdd3' },
+  },
+  review: {
+    label: '확인 필요',
+    style: { backgroundColor: '#fefce8', color: '#a16207', borderColor: '#fef08a' },
+  },
 };
 
 async function apiRequest(path, options = {}) {
@@ -723,7 +735,10 @@ export default function AnalyzePage() {
                             return (
                               <div key={idx} className="flex items-center justify-between gap-2 text-[11px] py-1 border-b border-stone-100 last:border-b-0">
                                 <span className="text-stone-700 font-medium truncate">{item.criterion}</span>
-                                <span className={`px-2 py-0.5 rounded border text-[10px] font-bold shrink-0 ${badge.cls}`}>
+                                <span 
+                                  style={badge.style}
+                                  className="px-2.5 py-0.5 rounded-lg border text-[11px] font-bold shrink-0"
+                                >
                                   {badge.label}
                                 </span>
                               </div>
@@ -772,7 +787,7 @@ export default function AnalyzePage() {
         <button
           type="button"
           onClick={startAnalysis}
-          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-600 text-white font-bold px-8 py-3.5 rounded-xl shadow-md shadow-amber-200/70 transition-all cursor-pointer"
+          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-600 text-white font-bold px-8 py-3.5 rounded-xl transition-all cursor-pointer"
         >
           <span>최종 매칭 & 갭 리포트 보기</span>
           <ArrowRight className="w-4 h-4" />
