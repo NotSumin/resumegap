@@ -118,7 +118,9 @@ function PdfPageCanvas({ pdfDoc, pageNum, pins, activePinIdx, setActivePinIdx })
           <div
             key={pin.globalIdx}
             style={{ left: `${pin.x_pct}%`, top: `${pin.y_pct}%` }}
-            className="absolute z-20 -translate-x-1/2 -translate-y-1/2 hover:opacity-20 transition-opacity duration-200"
+            className={`absolute -translate-x-1/2 -translate-y-1/2 transition-opacity duration-200 ${
+              isOpen ? 'z-50 opacity-100' : 'z-20 hover:opacity-20'
+            }`}
           >
             <button
               type="button"
@@ -133,7 +135,7 @@ function PdfPageCanvas({ pdfDoc, pageNum, pins, activePinIdx, setActivePinIdx })
             {isOpen && (
               <div
                 style={{ backgroundColor: cfg.cardBg, borderColor: cfg.cardBorder }}
-                className="mt-2 w-72 p-3.5 rounded-2xl border shadow-xl text-left space-y-2 relative z-30"
+                className="mt-2 w-72 p-3.5 rounded-2xl border shadow-xl text-left space-y-2 relative"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span style={{ color: cfg.textColor }} className="text-[11px] font-extrabold">
