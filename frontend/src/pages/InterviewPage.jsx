@@ -1,164 +1,135 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Send, Bot, User, RefreshCw, Award, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { apiRequest } from '../api.js';
 
 const MODES = [
-  { id: 'tech', label: '직무 기술 면접', desc: '보유 기술 스택과 프로젝트 구현 깊이를 검증합니다.' },
-  { id: 'gap', label: '역량 갭(Gap) 압박 면접', desc: '공고 대비 부족한 역량에 대한 방어 논리를 훈련합니다.' },
-  { id: 'culture', label: '인성 · 컬처핏 면접', desc: '협업 갈등 해결과 성장 가능성을 평가합니다.' },
+  { id: 'competency', label: '직무 기술 면접', desc: '직무 역량과 프로젝트 경험을 확인합니다.' },
+  { id: 'follow_up', label: '역량 갭 면접', desc: '부족한 역량의 학습과 보완 계획을 정리합니다.' },
+  { id: 'star', label: '인성 · STAR 면접', desc: '상황·과제·행동·결과의 흐름으로 답변합니다.' },
 ];
 
 export default function InterviewPage() {
-  const [mode, setMode] = useState('tech');
+  const [mode, setMode] = useState('competency');
   const [input, setInput] = useState('');
-  const [messages, setMessages] = useState([
-    {
-      sender: 'ai',
-      text: '반갑습니다, 김민수 지원자님. 저는 오늘 면접을 진행할 AI 면접관입니다. 첫 번째 질문드리겠습니다. RAG 기반 질의응답 챗봇을 개발하실 때 문서 청크(Chunk) 사이즈를 조정하셨다고 했는데, 어떤 기준으로 최적의 사이즈를 결정하셨나요?',
-    },
-  ]);
+  const [messages, setMessages] = useState([]);
+  const [interviewId, setInterviewId] = useState('');
+  const [questions, setQuestions] = useState([]);
+  const [questionIndex, setQuestionIndex] = useState(0);
+  const [answers, setAnswers] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const initialized = useRef(false);
 
-  const evaluateAnswer = (answerText) => {
-    const trimmed = answerText.trim();
-    const isTooShort = trimmed.length < 25;
-    const isUnprofessional = /그냥|몰라|글쎄|검색해서|대충|아무|잘 모르/.test(trimmed);
-
-    if (isTooShort || isUnprofessional) {
-      return {
-        grade: 'danger',
-        aiReply:
-          '음, 지원자님. 실무 면접에서 근거 없이 "그냥 검색해서 정했다"거나 단답형으로 답변하시면 기술적 고민이 부족하다는 인상을 주어 탈락 요인이 됩니다. 다시 한 번 구체적인 기준이나 테스트 과정을 떠올려 답변해 보시겠어요?',
-        feedback:
-          '🚨 [탈락 위험 · 논리 근거 부족] 실전 면접에서는 "왜 그 선택을 했는가(Trade-off)"가 핵심입니다. "문서 평균 길이와 임베딩 토큰 한도를 고려해 500자·1000자 단위로 검색 정확도를 비교 테스트한 결과 500자를 선택했습니다"처럼 근거를 제시하세요.',
-      };
+  const startInterview = async (selectedMode) => {
+    setLoading(true);
+    setError('');
+    setMessages([]);
+    setAnswers([]);
+    setQuestionIndex(0);
+    try {
+      const session = await apiRequest('/interviews', { method: 'POST', body: { mode: selectedMode } });
+      setInterviewId(session.id);
+      setQuestions(session.questions || []);
+      if (session.questions?.length) {
+        setMessages([{ sender: 'ai', text: `연습 세션을 만들었습니다. 첫 번째 질문입니다.\n\n${session.questions[0].prompt}` }]);
+      } else {
+        setMessages([{ sender: 'ai', text: '현재 연습 질문을 생성하지 못했습니다. 다시 시작해 주세요.' }]);
+      }
+    } catch (requestError) {
+      setError(requestError.message || '면접 연습을 시작하지 못했습니다.');
+      setMessages([{ sender: 'ai', text: '백엔드에 연결할 수 없어 면접 연습을 시작하지 못했습니다.' }]);
+    } finally {
+      setLoading(false);
     }
-
-    return {
-      grade: 'pass',
-      aiReply:
-        '근거를 바탕으로 잘 설명해 주셨습니다. [꼬리 질문] 그렇다면 청크 사이즈를 줄였을 때 문맥이 끊겨서 검색 정확도(Recall)가 떨어지는 부작용은 없었나요? 이를 보완하기 위해 Overlap 설정이나 다른 기법을 적용하셨는지 궁금합니다.',
-      feedback:
-        '✅ [양호 · 구체성 보완 추천] 문제 해결 접근 방식은 설득력이 있습니다. 여기에 실제 측정한 응답 속도 수치(예: 4.5초 → 2.6초)를 덧붙이면 최상위권 답변이 됩니다.',
-    };
   };
 
-  const handleSend = (e) => {
-    e.preventDefault();
-    if (!input.trim()) return;
+  useEffect(() => {
+    if (initialized.current) return;
+    initialized.current = true;
+    void startInterview(mode);
+  }, [mode]);
 
-    const userMsg = { sender: 'user', text: input };
-    const result = evaluateAnswer(input);
-    const nextAiMsg = {
-      sender: 'ai',
-      text: result.aiReply,
-      grade: result.grade,
-      feedback: result.feedback,
-    };
-
-    setMessages([...messages, userMsg, nextAiMsg]);
-    setInput('');
+  const handleSend = async (event) => {
+    event.preventDefault();
+    const answer = input.trim();
+    const question = questions[questionIndex];
+    if (!answer || !question || !interviewId || loading) return;
+    setLoading(true);
+    setError('');
+    try {
+      const feedback = await apiRequest(`/interviews/${encodeURIComponent(interviewId)}/feedback`, {
+        method: 'POST',
+        body: { question_id: question.id, answer, follow_up_answer: '' },
+      });
+      const nextAnswers = [...answers.filter((item) => item.question_id !== question.id), { question_id: question.id, answer, follow_up_answer: '' }];
+      await apiRequest(`/interviews/${encodeURIComponent(interviewId)}`, {
+        method: 'PATCH',
+        body: { answers: nextAnswers },
+      });
+      setAnswers(nextAnswers);
+      const good = feedback.job_relevance !== 'unclear' && feedback.role_contribution_present;
+      const nextIndex = questionIndex + 1;
+      const nextQuestion = questions[nextIndex];
+      const feedbackText = [
+        `답변 구성: ${Object.entries(feedback.star_coverage).filter(([, present]) => present).map(([key]) => ({ situation: '상황', task: '과제', action: '행동', result: '결과' }[key])).join(' · ') || 'STAR 근거 보완 필요'}`,
+        `본인 역할: ${feedback.role_contribution_present ? '확인됨' : '구체화 필요'} · 수치 근거: ${feedback.measurable_result_present ? '포함됨' : '추가 권장'}`,
+        ...feedback.suggestions,
+        feedback.notice,
+      ].join('\n');
+      setMessages((current) => [
+        ...current,
+        { sender: 'user', text: answer },
+        { sender: 'ai', text: nextQuestion ? `백엔드 피드백을 저장했습니다.\n\n다음 질문입니다.\n${nextQuestion.prompt}` : '준비된 질문을 모두 마쳤습니다. 피드백과 답변 기록을 저장했습니다.', grade: good ? 'pass' : 'danger', feedback: feedbackText },
+      ]);
+      setQuestionIndex(nextIndex);
+      setInput('');
+    } catch (requestError) {
+      setError(requestError.message || '답변을 평가하거나 저장하지 못했습니다.');
+    } finally {
+      setLoading(false);
+    }
   };
+
+  const selectMode = (selectedMode) => {
+    if (selectedMode === mode && interviewId) return;
+    setMode(selectedMode);
+    void startInterview(selectedMode);
+  };
+
   return (
     <div className="space-y-6 pb-12">
       <div className="flex flex-wrap justify-between items-center gap-4">
         <div>
           <h1 className="text-2xl font-extrabold text-stone-900">AI 실전 모의면접 스튜디오</h1>
-          <p className="text-xs text-stone-500 mt-1">
-            실제 채용 면접관 기준으로 답변의 논리성과 전문성을 냉철하게 평가합니다.
-          </p>
+          <p className="text-xs text-stone-500 mt-1">질문 생성, 답변 피드백, 연습 기록을 백엔드에 저장합니다. 피드백은 연습 참고용입니다.</p>
         </div>
-        <button
-          type="button"
-          onClick={() => setMessages([messages[0]])}
-          className="inline-flex items-center gap-1.5 px-4 py-2 bg-white border border-stone-200 hover:bg-stone-50 rounded-xl text-xs font-bold text-stone-700 cursor-pointer"
-        >
-          <RefreshCw className="w-3.5 h-3.5" />
-          <span>면접 처음부터 다시 시작</span>
+        <button type="button" onClick={() => void startInterview(mode)} disabled={loading} className="inline-flex items-center gap-1.5 px-4 py-2 bg-white border border-stone-200 hover:bg-stone-50 rounded-xl text-xs font-bold text-stone-700 disabled:opacity-60">
+          <RefreshCw className="w-3.5 h-3.5" /><span>면접 처음부터 다시 시작</span>
         </button>
       </div>
-
+      {error && <p role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">{error}</p>}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {MODES.map((m) => (
-          <button
-            key={m.id}
-            type="button"
-            onClick={() => setMode(m.id)}
-            className={`p-4 rounded-2xl border text-left transition cursor-pointer ${
-              mode === m.id
-                ? 'bg-amber-50/80 border-amber-400 shadow-2xs'
-                : 'bg-white border-stone-200 hover:border-stone-300'
-            }`}
-          >
-            <p className={`text-sm font-extrabold ${mode === m.id ? 'text-amber-800' : 'text-stone-800'}`}>{m.label}</p>
-            <p className="text-xs text-stone-500 mt-1">{m.desc}</p>
-          </button>
-        ))}
+        {MODES.map((item) => <button key={item.id} type="button" onClick={() => selectMode(item.id)} className={`p-4 rounded-2xl border text-left transition ${mode === item.id ? 'bg-amber-50/80 border-amber-400 shadow-2xs' : 'bg-white border-stone-200 hover:border-stone-300'}`}>
+          <p className={`text-sm font-extrabold ${mode === item.id ? 'text-amber-800' : 'text-stone-800'}`}>{item.label}</p><p className="text-xs text-stone-500 mt-1">{item.desc}</p>
+        </button>)}
       </div>
-
       <div className="bg-white rounded-3xl border border-stone-200/90 shadow-xs overflow-hidden flex flex-col h-[520px]">
         <div className="p-4 bg-stone-50 border-b border-stone-200/80 flex items-center justify-between text-xs">
-          <span className="font-bold text-stone-700 flex items-center gap-2">
-            <Award className="w-4 h-4 text-amber-500" />
-            <span>현재 진행 모드 : {MODES.find((m) => m.id === mode)?.label}</span>
-          </span>
-          <span className="text-emerald-600 font-semibold">● 엄격한 면접관 모드 활성화</span>
+          <span className="font-bold text-stone-700 flex items-center gap-2"><Award className="w-4 h-4 text-amber-500" />현재 진행 모드: {MODES.find((item) => item.id === mode)?.label}</span>
+          <span className="text-emerald-700 font-semibold">{loading ? '● 서버와 통신 중' : interviewId ? '● 백엔드 연동됨' : '● 연결 대기'}</span>
         </div>
-
         <div className="flex-1 overflow-y-auto p-6 space-y-5 bg-[#FAF8F5]/60">
-          {messages.map((msg, idx) => (
-            <div key={idx} className={`flex flex-col ${msg.sender === 'user' ? 'items-end' : 'items-start'} space-y-2`}>
-              <div className={`flex items-start gap-3 max-w-2xl ${msg.sender === 'user' ? 'flex-row-reverse' : ''}`}>
-                <div
-                  className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
-                    msg.sender === 'ai' ? 'bg-amber-500 text-white' : 'bg-stone-800 text-white'
-                  }`}
-                >
-                  {msg.sender === 'ai' ? <Bot className="w-4 h-4" /> : <User className="w-4 h-4" />}
-                </div>
-                <div
-                  className={`p-4 rounded-2xl text-sm leading-relaxed shadow-2xs ${
-                    msg.sender === 'ai'
-                      ? 'bg-white border border-stone-200 text-stone-800 rounded-tl-none'
-                      : 'bg-amber-500 text-white rounded-tr-none'
-                  }`}
-                >
-                  {msg.text}
-                </div>
-              </div>
-              {msg.feedback && (
-                <div
-                  className={`ml-11 max-w-xl p-3.5 rounded-xl border text-xs leading-relaxed flex items-start gap-2 ${
-                    msg.grade === 'danger'
-                      ? 'bg-rose-50 border-rose-200 text-rose-900'
-                      : 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                  }`}
-                >
-                  {msg.grade === 'danger' ? (
-                    <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                  ) : (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                  )}
-                  <span>{msg.feedback}</span>
-                </div>
-              )}
+          {messages.map((message, index) => <div key={`${message.sender}-${index}`} className={`flex flex-col ${message.sender === 'user' ? 'items-end' : 'items-start'} space-y-2`}>
+            <div className={`flex items-start gap-3 max-w-2xl ${message.sender === 'user' ? 'flex-row-reverse' : ''}`}>
+              <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${message.sender === 'ai' ? 'bg-amber-500 text-white' : 'bg-stone-800 text-white'}`}>{message.sender === 'ai' ? <Bot className="w-4 h-4" /> : <User className="w-4 h-4" />}</div>
+              <div className={`p-4 rounded-2xl text-sm leading-relaxed shadow-2xs whitespace-pre-line ${message.sender === 'ai' ? 'bg-white border border-stone-200 text-stone-800 rounded-tl-none' : 'bg-amber-500 text-white rounded-tr-none'}`}>{message.text}</div>
             </div>
-          ))}
+            {message.feedback && <div className={`ml-11 max-w-xl p-3.5 rounded-xl border text-xs leading-relaxed flex items-start gap-2 whitespace-pre-line ${message.grade === 'danger' ? 'bg-amber-50 border-amber-200 text-amber-950' : 'bg-emerald-50 border-emerald-200 text-emerald-900'}`}>{message.grade === 'danger' ? <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" /> : <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />}<span>{message.feedback}</span></div>}
+          </div>)}
         </div>
-
         <form onSubmit={handleSend} className="p-4 bg-white border-t border-stone-200 flex gap-3">
-          <input
-            type="text"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder="면접관의 질문에 논리적인 근거를 들어 답변해 주세요..."
-            className="flex-1 px-4 py-3 bg-[#FAF8F5] border border-stone-200 rounded-xl text-sm outline-none focus:border-amber-500"
-          />
-          <button
-            type="submit"
-            className="px-6 py-3 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl text-sm flex items-center gap-1.5 transition cursor-pointer"
-          >
-            <span>답변 전송</span>
-            <Send className="w-4 h-4" />
-          </button>
+          <input type="text" maxLength={5000} disabled={!interviewId || loading || questionIndex >= questions.length} value={input} onChange={(event) => setInput(event.target.value)} placeholder="질문에 대한 답변을 입력해 주세요…" className="flex-1 px-4 py-3 bg-[#FAF8F5] border border-stone-200 rounded-xl text-sm outline-none focus:border-amber-500 disabled:opacity-60" />
+          <button type="submit" disabled={!interviewId || loading || !input.trim() || questionIndex >= questions.length} className="px-6 py-3 bg-amber-500 hover:bg-amber-600 disabled:opacity-60 text-white font-bold rounded-xl text-sm flex items-center gap-1.5 transition"><span>{loading ? '처리 중…' : '답변 전송'}</span><Send className="w-4 h-4" /></button>
         </form>
       </div>
     </div>

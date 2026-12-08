@@ -1,4 +1,3 @@
-import os
 import re
 from datetime import datetime, timezone
 from typing import Literal
@@ -11,11 +10,17 @@ from pydantic import BaseModel, Field, HttpUrl
 
 from app import database, guest_store
 from app.auth import get_optional_user
+from app.config import get_openai_api_key
 from app.schemas import JobCreate, JobResponse
 
 load_dotenv()
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
+
+
+def _job_response(record: dict) -> JobResponse:
+    fields = JobResponse.model_fields
+    return JobResponse.model_validate({key: record[key] for key in fields if key in record})
 
 
 def _clean_text(text: str, max_len: int) -> str:
@@ -118,11 +123,11 @@ def parse_and_create_job(
     request: Request,
     user: dict[str, str] | None = Depends(get_optional_user),
 ) -> JobUrlParseResponse:
-    api_key = os.getenv("OPENAI_API_KEY")
+    api_key = get_openai_api_key()
     if not api_key:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="서버에 OPENAI_API_KEY가 설정되어 있지 않습니다.",
+            detail="OPENAI_API_KEY가 없거나 올바르지 않습니다. backend/.env에 실제 API 키를 설정해 주세요.",
         )
 
     client = OpenAI(api_key=api_key)
@@ -268,7 +273,7 @@ def list_jobs(
         if user
         else guest_store.list_records("jobs", request.state.guest_id)
     )
-    return [JobResponse.model_validate(record) for record in records]
+    return [_job_response(record) for record in records]
 
 
 @router.get("/{job_id}", response_model=JobResponse, summary="채용 공고 단건 조회")
@@ -287,4 +292,4 @@ def get_job(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="채용 공고를 찾을 수 없습니다.",
         )
-    return JobResponse.model_validate(record)
+    return _job_response(record)

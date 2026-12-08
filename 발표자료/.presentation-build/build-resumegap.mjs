@@ -1,12 +1,14 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
+import PptxGenJS from "pptxgenjs";
+import sharp from "sharp";
 
-const workspaceDir = process.cwd();
-const buildDir = path.join(workspaceDir, ".presentation-build");
-const outputDir = path.join(workspaceDir, "output");
-const finalPath = path.join(outputDir, "ResumeGap_서비스소개.pptx");
-const runtimeModules = "C:/Program Files/WindowsApps/OpenAI.CodexPrimaryRuntime.v26-1205-1369-0_26.1205.1369.0_x64__3k8sg7r9htsxt/dependencies/node/node_modules";
-const PptxGenJS = (await import(new URL(`file:///${runtimeModules.replaceAll("\\", "/")}/pptxgenjs/dist/pptxgen.es.js`))).default;
+const scriptDir = path.dirname(fileURLToPath(import.meta.url));
+const presentationDir = path.resolve(scriptDir, "..");
+const buildDir = path.join(presentationDir, ".presentation-build");
+const outputDir = path.join(presentationDir, "output");
+const finalPath = path.join(outputDir, "ResumeGap_서비스소개_최종.pptx");
 const pptx = new PptxGenJS();
 pptx.layout = "LAYOUT_WIDE";
 pptx.author = "ResumeGap 팀";
@@ -446,7 +448,6 @@ function slideSvg(slide) {
   return parts.join("");
 }
 
-const sharp = (await import(new URL(`file:///${runtimeModules}/sharp/dist/index.mjs`))).default;
 const previewDir = path.join(buildDir, "preview");
 await fs.mkdir(previewDir, { recursive: true });
 const pngPaths = [];

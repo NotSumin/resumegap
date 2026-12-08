@@ -1,5 +1,4 @@
 import io
-import os
 from pathlib import Path
 from uuid import uuid4
 
@@ -12,7 +11,8 @@ from pypdf import PdfReader
 
 from app import database, guest_store
 from app.auth import get_optional_user
-from app.schemas import ResumeCreate, ResumeResponse
+from app.config import get_openai_api_key
+from app.schemas import ResumeCreate, ResumeResponse, ResumeUpdate
 
 load_dotenv()
 
@@ -29,6 +29,11 @@ class PdfTextAnchor(BaseModel):
     text: str
 
 
+def _resume_response(record: dict) -> ResumeResponse:
+    fields = ResumeResponse.model_fields
+    return ResumeResponse.model_validate({key: record[key] for key in fields if key in record})
+
+
 class ResumeExtractResponse(BaseModel):
     extracted_text: str = Field(default="", description="이력서 본문 텍스트")
     pdf_file_id: str = Field(default="", description="저장된 원본 PDF 파일 ID")
@@ -37,6 +42,89 @@ class ResumeExtractResponse(BaseModel):
     skills: list[str] = Field(default_factory=list, description="추출된 보유 기술 스택 목록")
     strengths: list[str] = Field(default_factory=list, description="이력서 핵심 강점 2~3가지")
     weaknesses: list[str] = Field(default_factory=list, description="보완하면 좋을 점 2~3가지")
+
+
+class ResumeTitleRequest(BaseModel):
+    headline: str = Field(default="", max_length=200)
+    summary: str = Field(default="", max_length=2_000)
+    position: str = Field(default="", max_length=150)
+    skills: list[str] = Field(default_factory=list, max_length=50)
+    experiences: list[str] = Field(default_factory=list, max_length=30)
+
+
+class ResumeTitleResponse(BaseModel):
+    suggestions: list[str]
+
+
+class ResumeDiagnosisRequest(BaseModel):
+    name: str = Field(default="지원자", max_length=100)
+    headline: str = Field(default="", max_length=200)
+    summary: str = Field(default="", max_length=2_000)
+    content: str = Field(default="", max_length=20_000)
+    skills: list[str] = Field(default_factory=list, max_length=50)
+    sections: dict = Field(default_factory=dict)
+
+
+class ResumeImprovement(BaseModel):
+    title: str
+    desc: str
+    patchText: str
+
+
+class ResumeDiagnosisResponse(BaseModel):
+    score: int
+    strengths: list[str]
+    improvements: list[ResumeImprovement]
+
+
+@router.post("/suggest-title", response_model=ResumeTitleResponse, summary="이력서 제목 추천")
+def suggest_resume_titles(payload: ResumeTitleRequest) -> ResumeTitleResponse:
+    position = payload.position.strip() or payload.headline.strip() or "지원 직무"
+    skills = [skill.strip() for skill in payload.skills if skill.strip()]
+    skill_text = ", ".join(skills[:3])
+    experience = next((item.strip() for item in payload.experiences if item.strip()), "실무 경험")
+    summary = payload.summary.strip()
+    suggestions = [
+        f"{position} 분야의 {experience}으로 성과를 만드는 인재",
+        f"{skill_text + ' 역량을 갖춘 ' if skill_text else ''}{position} 지원자",
+        summary[:70].rstrip(" .") if summary else f"문제 해결력과 실행력을 갖춘 {position} 인재",
+    ]
+    unique = list(dict.fromkeys(title for title in suggestions if title))
+    return ResumeTitleResponse(suggestions=unique[:3])
+
+
+@router.post("/diagnose", response_model=ResumeDiagnosisResponse, summary="이력서 일반 진단")
+def diagnose_resume(payload: ResumeDiagnosisRequest) -> ResumeDiagnosisResponse:
+    sections = payload.sections or {}
+    education = [item for item in sections.get("education", []) if item.get("school")]
+    experience = [item for item in sections.get("experience", []) if item.get("company")]
+    projects = [item for item in sections.get("projects", []) if item.get("name")]
+    skills = [skill.strip() for skill in payload.skills if skill.strip()]
+    full_text = " ".join((payload.headline, payload.summary, payload.content, *skills)).strip()
+    has_metrics = any(char.isdigit() for char in full_text)
+    score = min(100, 45 + bool(payload.headline.strip()) * 10 + bool(payload.summary.strip()) * 12 + min(len(education), 1) * 5 + min(len(experience) + len(projects), 2) * 8 + min(len(skills), 4) * 3 + has_metrics * 5)
+    position = payload.headline.strip() or "지원 직무"
+    strengths = []
+    if education:
+        strengths.append(f"학력 {len(education)}건을 구조화해 확인할 수 있습니다.")
+    if experience or projects:
+        strengths.append(f"경력·프로젝트 {len(experience) + len(projects)}건이 직무 경험의 근거가 됩니다.")
+    if skills:
+        strengths.append(f"보유 기술 {len(skills)}개가 명시되어 있습니다.")
+    if has_metrics:
+        strengths.append("수치가 포함되어 성과를 검증할 단서를 제공합니다.")
+    if not strengths:
+        strengths.append("이력서 초안이 등록되어 있습니다. 학력·경력·기술 내용을 추가하면 진단 근거가 늘어납니다.")
+    improvements = []
+    if not has_metrics:
+        improvements.append(ResumeImprovement(title="성과를 수치로 구체화", desc="개선율, 처리 건수, 단축 시간처럼 확인 가능한 결과를 추가해 보세요.", patchText=f"{position} 업무에서 맡은 역할과 결과를 수치와 함께 구체적으로 작성합니다."))
+    if not experience and not projects:
+        improvements.append(ResumeImprovement(title="경력 또는 프로젝트 근거 추가", desc="실제 담당한 업무와 본인의 기여를 팀 성과와 나누어 적어 보세요.", patchText=f"{position} 관련 프로젝트에서 담당한 과제와 직접 수행한 행동을 구체적으로 작성합니다."))
+    if not skills:
+        improvements.append(ResumeImprovement(title="보유 기술 추가", desc="실제로 사용한 기술과 활용 수준을 기재해 직무 연관성을 분명히 하세요.", patchText=f"{position} 직무에서 실제 사용한 기술과 활용 경험을 추가합니다."))
+    if not improvements:
+        improvements.append(ResumeImprovement(title="요약을 직무 중심으로 점검", desc="첫 문장에 지원 직무와 대표 성과를 제시하고, 경험의 사실 여부를 확인하세요.", patchText=f"{position} 관련 경험과 성과를 근거와 함께 요약합니다."))
+    return ResumeDiagnosisResponse(score=score, strengths=strengths, improvements=improvements[:3])
 
 
 def _extract_pdf_text_and_anchors(file_bytes: bytes) -> tuple[str, list[PdfTextAnchor]]:
@@ -125,11 +213,24 @@ async def extract_resume_info(
             detail="이력서 PDF 파일 또는 본문 텍스트를 입력해 주세요.",
         )
 
-    api_key = os.getenv("OPENAI_API_KEY")
+    api_key = get_openai_api_key()
     if not api_key:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="서버에 OPENAI_API_KEY가 설정되어 있지 않습니다.",
+        known_skills = (
+            "Python", "FastAPI", "Django", "Java", "Spring", "JavaScript", "TypeScript",
+            "React", "Vue", "Node.js", "MySQL", "PostgreSQL", "MongoDB", "AWS", "Azure",
+            "Docker", "Kubernetes", "Git", "Figma", "Excel", "PowerPoint", "SQL",
+        )
+        lowered_text = raw_text.casefold()
+        extracted_skills = [skill for skill in known_skills if skill.casefold() in lowered_text]
+        summary_lines = [line.strip() for line in raw_text.splitlines() if line.strip()]
+        return ResumeExtractResponse(
+            extracted_text=raw_text[:15000],
+            pdf_file_id=pdf_file_id,
+            pdf_anchors=pdf_anchors,
+            summary=" ".join(summary_lines[:3])[:500],
+            skills=extracted_skills,
+            strengths=["PDF에서 텍스트를 추출했습니다. 원문과 구조화된 항목을 확인해 주세요."],
+            weaknesses=["AI 키가 설정되지 않아 상세 요약은 생성하지 않았습니다. 이력서 내용을 직접 확인해 주세요."],
         )
 
     client = OpenAI(api_key=api_key)
@@ -198,7 +299,7 @@ def list_resumes(
         if user
         else guest_store.list_records("resumes", request.state.guest_id)
     )
-    return [ResumeResponse.model_validate(record) for record in records]
+    return [_resume_response(record) for record in records]
 
 
 @router.get("/{resume_id}", response_model=ResumeResponse, summary="이력서 단건 조회")
@@ -217,4 +318,29 @@ def get_resume(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="이력서를 찾을 수 없습니다.",
         )
-    return ResumeResponse.model_validate(record)
+    return _resume_response(record)
+
+
+@router.patch(
+    "/{resume_id}",
+    response_model=ResumeResponse,
+    summary="이력서 수정",
+)
+def update_resume(
+    resume_id: str,
+    payload: ResumeUpdate,
+    request: Request,
+    user: dict[str, str] | None = Depends(get_optional_user),
+) -> ResumeResponse:
+    changes = payload.model_dump(mode="json", exclude_unset=True)
+    record = (
+        database.update_resume(resume_id, user["id"], changes)
+        if user
+        else guest_store.update("resumes", request.state.guest_id, resume_id, changes)
+    )
+    if record is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="이력서를 찾을 수 없습니다.",
+        )
+    return _resume_response(record)

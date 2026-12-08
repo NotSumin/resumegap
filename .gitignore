@@ -28,6 +28,10 @@ backend/.venv/
 backend/.env
 backend/uploads/
 backend/*.sqlite3
-
 __pycache__/
 *.py[cod]
+.pytest_cache/
+.env
+/output/
+~$*.pptx
+발표자료/node_modules/

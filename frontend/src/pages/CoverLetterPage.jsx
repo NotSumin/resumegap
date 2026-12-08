@@ -1,9 +1,16 @@
+<<<<<<< HEAD
 import { useState } from 'react';
 import { Plus, Trash2, Copy, Check, UploadCloud, Star, Lightbulb, Printer } from 'lucide-react';
 import { useCareer } from '../App';
+=======
+import { useEffect, useState } from 'react';
+import { Plus, Trash2, Copy, Check, UploadCloud, Star, Lightbulb, Printer, Save } from 'lucide-react';
+import { useCareer } from '../CareerContext.js';
+>>>>>>> main
 import CoverLetterCoachSidebar from './CoverLetterCoachSidebar';
 import CoverLetterPreviewModal from './CoverLetterPreviewModal';
 import { OPTIONAL_PRESETS, WRITING_HINTS } from './coverLetterHints';
+import { apiRequest } from '../api.js';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000';
 
@@ -55,6 +62,9 @@ export default function CoverLetterPage() {
   const [isCoaching, setIsCoaching] = useState(false);
   const [coachResult, setCoachResult] = useState(null);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+  const [documentIds, setDocumentIds] = useState({});
+  const [isSaving, setIsSaving] = useState(false);
+  const [pageError, setPageError] = useState('');
 
   const [items, setItems] = useState([
     { id: 1, isRequired: true, question: '지원 동기', limit: 800, content: '' },
@@ -64,6 +74,22 @@ export default function CoverLetterPage() {
 
   const [activeId, setActiveId] = useState(1);
   const activeItem = items.find((item) => item.id === activeId) || items[0];
+
+  useEffect(() => {
+    let active = true;
+    apiRequest('/documents')
+      .then((records) => {
+        if (!active) return;
+        const saved = records.filter((record) => record.title.startsWith('자소서: '));
+        if (!saved.length) return;
+        const restored = saved.map((record, index) => ({ id: Date.now() + index, isRequired: index < 3, question: record.title.slice('자소서: '.length), limit: 20000, content: record.content }));
+        setItems(restored);
+        setActiveId(restored[0].id);
+        setDocumentIds(Object.fromEntries(restored.map((item, index) => [item.id, saved[index].id])));
+      })
+      .catch((error) => { if (active) setPageError(error.message); });
+    return () => { active = false; };
+  }, []);
 
   const handleUpdateContent = (id, newText) => {
     setItems((prev) => prev.map((item) => (item.id === id ? { ...item, content: newText } : item)));
@@ -90,6 +116,7 @@ export default function CoverLetterPage() {
     setUploadedFile(file.name);
     setIsParsing(true);
 
+<<<<<<< HEAD
     try {
       const formData = new FormData();
       formData.append('file', file);
@@ -98,6 +125,35 @@ export default function CoverLetterPage() {
         method: 'POST',
         body: formData,
       });
+=======
+    let extractedAnswers = [];
+    if (file.name.endsWith('.xlsx') || file.name.endsWith('.xls') || file.name.endsWith('.csv')) {
+      const XLSX = await import('xlsx');
+      const buffer = await file.arrayBuffer();
+      const workbook = XLSX.read(buffer, { type: 'array' });
+      const targetSheetName =
+        workbook.SheetNames.find((name) => name.includes('자기소개') || name.includes('자소서')) ||
+        workbook.SheetNames[1] ||
+        workbook.SheetNames[0];
+      const rows = XLSX.utils.sheet_to_json(workbook.Sheets[targetSheetName], { header: 1, defval: '' });
+      rows.forEach((row) => {
+        row.forEach((cell) => {
+          const text = String(cell).trim();
+          const isQuestionHeader =
+            /^[1-9]\.\s/.test(text) || text.includes('서술하여 주십시오') || text.includes('이력서 및 자기소개서');
+          if (text.length >= 50 && !isQuestionHeader) extractedAnswers.push(text);
+        });
+      });
+    } else if (file.name.endsWith('.docx')) {
+      const { default: mammoth } = await import('mammoth');
+      const buffer = await file.arrayBuffer();
+      const res = await mammoth.extractRawText({ arrayBuffer: buffer });
+      extractedAnswers = res.value.split(/\n{2,}/).map((p) => p.trim()).filter((p) => p.length >= 30);
+    } else if (file.name.endsWith('.txt')) {
+      const text = await file.text();
+      extractedAnswers = text.split(/\n{2,}/).map((p) => p.trim()).filter((p) => p.length >= 30);
+    }
+>>>>>>> main
 
       if (!res.ok) {
         const errText = await res.text();
@@ -196,6 +252,7 @@ export default function CoverLetterPage() {
     setTimeout(() => setCopiedId(null), 2000);
   };
 
+<<<<<<< HEAD
   const normalizeEdits = (payload, originalText) => {
     const rawList =
       payload.edits ||
@@ -277,6 +334,50 @@ export default function CoverLetterPage() {
     } finally {
       setIsCoaching(false);
     }
+=======
+  const handleRunCoaching = async () => {
+    if (!activeItem || !activeItem.content.trim()) return;
+    setIsCoaching(true);
+    setPageError('');
+    try {
+      const result = await apiRequest('/documents/coach', {
+        method: 'POST',
+        body: { question: activeItem.question, content: activeItem.content },
+      });
+      setCoachResult({ targetId: activeItem.id, edits: (result.edits || []).map((edit) => ({ ...edit, applied: false })) });
+      if (!result.edits?.length) showToast?.('백엔드 검사에서 적용할 맞춤법 교정 항목을 찾지 못했습니다.');
+    } catch (error) {
+      setPageError(error.message || '자소서 코칭을 불러오지 못했습니다.');
+    } finally {
+      setIsCoaching(false);
+    }
+  };
+
+  const saveDocuments = async () => {
+    setIsSaving(true);
+    setPageError('');
+    try {
+      const filled = items.filter((item) => item.question.trim() && item.content.trim());
+      if (!filled.length) throw new Error('저장할 자소서 문항을 먼저 작성해 주세요.');
+      const nextIds = { ...documentIds };
+      for (const item of filled) {
+        const id = documentIds[item.id];
+        const saved = await apiRequest(id ? `/documents/${encodeURIComponent(id)}` : '/documents', {
+          method: id ? 'PATCH' : 'POST',
+          body: id
+            ? { title: `자소서: ${item.question}`, content: item.content, revision_reason: '자소서 작성 화면에서 저장' }
+            : { title: `자소서: ${item.question}`, content: item.content, original_content: item.content, revision_reason: '자소서 작성 화면에서 저장' },
+        });
+        nextIds[item.id] = saved.id;
+      }
+      setDocumentIds(nextIds);
+      showToast?.('작성한 자소서를 백엔드에 저장했습니다.');
+    } catch (error) {
+      setPageError(error.message || '자소서를 저장하지 못했습니다.');
+    } finally {
+      setIsSaving(false);
+    }
+>>>>>>> main
   };
 
   const handleApplySingleEdit = (targetId, edit) => {
@@ -321,15 +422,10 @@ export default function CoverLetterPage() {
             자소서 파일을 첨부하거나 작성 힌트를 활용해 필수 항목을 완성하고, 우측에서 일반 맞춤법·문장 교정 및 출력을 진행하세요.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setIsPreviewOpen(true)}
-          className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-[#2f6f44] hover:bg-[#245735] text-white rounded-xl text-xs font-extrabold shadow-sm transition cursor-pointer"
-        >
-          <Printer className="w-4 h-4" />
-          <span>자소서 미리보기 / 출력</span>
-        </button>
+        <div className="flex gap-2"><button type="button" onClick={saveDocuments} disabled={isSaving} className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-white border border-[#2f6f44] text-[#2f6f44] rounded-xl text-xs font-extrabold disabled:opacity-60"><Save className="w-4 h-4" />{isSaving ? '저장 중…' : '백엔드에 저장'}</button><button type="button" onClick={() => setIsPreviewOpen(true)} className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-[#2f6f44] hover:bg-[#245735] text-white rounded-xl text-xs font-extrabold shadow-sm transition cursor-pointer"><Printer className="w-4 h-4" /><span>자소서 미리보기 / 출력</span></button></div>
       </div>
+
+      {pageError && <p role="alert" className="p-3 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 text-xs">{pageError}</p>}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start print:hidden">
         <div className="lg:col-span-8 space-y-5">
