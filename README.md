@@ -49,6 +49,22 @@ docker compose up --build
 
 웹 앱은 `http://localhost`에서, FastAPI 문서는 `http://localhost:8000/docs`에서 확인할 수 있습니다. SQLite 데이터베이스는 Compose 볼륨에 보존됩니다.
 
+## GitHub에서 받아 팀원이 실행하는 방법
+
+저장소에는 프런트엔드와 FastAPI 백엔드, Docker 설정이 함께 포함됩니다. GitHub에 코드를 올리는 것만으로 서버가 자동 실행되지는 않으므로, 팀원은 저장소를 복제한 다음 각자 `backend/.env`를 만들고 Docker Compose 또는 로컬 실행 방법으로 두 서버를 시작해야 합니다.
+
+```powershell
+git clone <저장소 주소>
+cd resumegap
+Copy-Item backend/.env.example backend/.env
+# backend/.env에서 필요한 키와 메일 설정을 입력
+docker compose up --build
+```
+
+팀원 브라우저에서 `http://localhost`를 열면 Nginx가 `/api` 요청을 Compose의 FastAPI 서비스로 전달합니다. 데이터베이스는 `resumegap_data` 볼륨에 저장됩니다. `backend/.env`와 비밀 키는 커밋하지 말고, 각자 또는 배포 서비스의 보안 환경 변수로 관리하세요. GitHub Actions가 푸시와 PR에서 백엔드 문법, 프런트엔드 린트와 프로덕션 빌드를 확인합니다.
+
+프런트엔드와 백엔드를 서로 다른 도메인에 배포할 때는 프런트엔드를 빌드하기 전에 `VITE_API_BASE_URL=https://<백엔드 도메인>/api`를 설정하고, 백엔드에는 `CORS_ORIGINS=https://<프런트엔드 도메인>`을 지정합니다. CORS 주소에는 실제 프런트엔드 출처만 넣으세요.
+
 ## 프로젝트 자료
 
 - API 상세: [backend/API.md](backend/API.md)

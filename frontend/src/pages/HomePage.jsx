@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  FileText, PenTool, MessageSquareHeart, ArrowRight,
+  FileText, PenTool, MessageSquareHeart, ArrowRight, MessageCircle, Send, X,
   CheckCircle2, ChevronDown, ChevronUp, Award, Users, TrendingUp
 } from 'lucide-react';
 import HeroMotionStage from '../components/HeroMotionStage';
+import { apiRequest } from '../api.js';
 
 const FAQS = [
   {
@@ -17,12 +18,43 @@ const FAQS = [
   },
   {
     q: 'AI가 고쳐준 자소서 문장을 제가 원하는 부분만 골라서 반영할 수 있나요?',
-    a: '네! 우측 AI 코치에서 맞춤법 교정, 띄어쓰기, 결론부 실행력 보강 등 고친 이유와 함께 항목별 카드로 분리해 보여드리므로 원하는 항목만 [이 부분만 적용] 버튼으로 선택 반영할 수 있습니다.',
+    a: '네. 백엔드가 찾은 맞춤법·띄어쓰기 항목을 고친 이유와 함께 보여주고, 원하는 교정만 선택해 본문에 반영할 수 있습니다. 실제 경력과 문맥은 적용 전에 확인해 주세요.',
   },
 ];
 
-export default function HomePage({ onOpenLogin }) {
+export default function HomePage({ onLogin }) {
   const [openFaq, setOpenFaq] = useState(0);
+  const [stats, setStats] = useState(null);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatInput, setChatInput] = useState('');
+  const [chatLoading, setChatLoading] = useState(false);
+  const [chatMessages, setChatMessages] = useState([
+    { role: 'assistant', content: '안녕하세요! 이력서, 자기소개서, 공고 분석, 면접 준비 중 무엇이 궁금하신가요?', mode: 'rules' },
+  ]);
+
+  useEffect(() => {
+    let active = true;
+    apiRequest('/stats').then((result) => { if (active) setStats(result); }).catch(() => { if (active) setStats({}); });
+    return () => { active = false; };
+  }, []);
+
+  const sendChatMessage = async (event) => {
+    event.preventDefault();
+    const message = chatInput.trim();
+    if (!message || chatLoading) return;
+    const history = chatMessages.slice(-8).map(({ role, content }) => ({ role, content }));
+    setChatMessages((current) => [...current, { role: 'user', content: message }]);
+    setChatInput('');
+    setChatLoading(true);
+    try {
+      const result = await apiRequest('/chat', { method: 'POST', body: { message, history } });
+      setChatMessages((current) => [...current, { role: 'assistant', content: result.reply, mode: result.mode }]);
+    } catch (error) {
+      setChatMessages((current) => [...current, { role: 'assistant', content: error.message || '챗봇에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.', mode: 'rules' }]);
+    } finally {
+      setChatLoading(false);
+    }
+  };
 
   return (
     <div className="pb-20">
@@ -35,7 +67,7 @@ export default function HomePage({ onOpenLogin }) {
             <div className="text-center mb-8">
               <span className="text-xs font-extrabold text-[#2f6f44] tracking-widest uppercase">PROVEN PERFORMANCE</span>
               <h2 className="text-xl md:text-2xl font-black text-[#162419] mt-1">
-                굿바이브와 함께 만든 확실한 서류 · 면접 성과
+                굿바이브에 저장된 준비 기록
               </h2>
             </div>
 
@@ -44,22 +76,22 @@ export default function HomePage({ onOpenLogin }) {
                 <div className="inline-flex p-2.5 bg-[#e3f0e5] text-[#2f6f44] rounded-xl mb-1">
                   <Users className="w-5 h-5" />
                 </div>
-                <p className="text-3xl md:text-4xl font-black text-[#162419]">2,309건+</p>
-                <p className="text-xs font-bold text-[#546657]">누적 AI 이력서 · 자소서 진단 완료</p>
+                <p className="text-3xl md:text-4xl font-black text-[#162419]">{stats?.analyses == null ? '—' : `${stats.analyses.toLocaleString()}건`}</p>
+                <p className="text-xs font-bold text-[#546657]">저장된 이력서 · 공고 분석</p>
               </div>
               <div className="pt-4 md:pt-0 space-y-1">
                 <div className="inline-flex p-2.5 bg-[#e3f0e5] text-[#2f6f44] rounded-xl mb-1">
                   <Award className="w-5 h-5" />
                 </div>
-                <p className="text-3xl md:text-4xl font-black text-[#2f6f44]">446곳+</p>
-                <p className="text-xs font-bold text-[#546657]">주요 대기업 · 중견 · 외국계 합격 배출</p>
+                <p className="text-3xl md:text-4xl font-black text-[#2f6f44]">{stats?.companies == null ? '—' : `${stats.companies.toLocaleString()}곳`}</p>
+                <p className="text-xs font-bold text-[#546657]">등록된 채용 기업</p>
               </div>
               <div className="pt-4 md:pt-0 space-y-1">
                 <div className="inline-flex p-2.5 bg-[#e3f0e5] text-[#2f6f44] rounded-xl mb-1">
                   <TrendingUp className="w-5 h-5" />
                 </div>
-                <p className="text-3xl md:text-4xl font-black text-[#162419]">96.4%</p>
-                <p className="text-xs font-bold text-[#546657]">서류 전형 완성도 향상 만족도</p>
+                <p className="text-3xl md:text-4xl font-black text-[#162419]">{stats?.interviews == null ? '—' : `${stats.interviews.toLocaleString()}회`}</p>
+                <p className="text-xs font-bold text-[#546657]">저장된 면접 연습</p>
               </div>
             </div>
           </div>
@@ -205,7 +237,7 @@ export default function HomePage({ onOpenLogin }) {
           <div className="flex flex-wrap gap-3 shrink-0">
             <button
               type="button"
-              onClick={onOpenLogin}
+              onClick={onLogin}
               className="px-6 py-3.5 bg-white text-[#162419] hover:bg-[#e3f0e5] rounded-xl text-xs font-extrabold transition cursor-pointer"
             >
               로그인하고 시작하기
@@ -219,6 +251,13 @@ export default function HomePage({ onOpenLogin }) {
           </div>
         </section>
       </div>
+
+      {chatOpen && <section className="fixed bottom-24 right-5 z-50 flex h-[min(520px,calc(100vh-8rem))] w-[min(370px,calc(100vw-2rem))] flex-col overflow-hidden rounded-3xl border border-[#d7e2d8] bg-white shadow-2xl" aria-label="굿바이브 커리어 챗봇">
+        <header className="flex items-center justify-between bg-[#162419] px-5 py-4 text-white"><div><b className="text-sm">커리어 도우미</b><p className="mt-0.5 text-[11px] text-[#b5d9be]">굿바이브 서비스 안내</p></div><button type="button" aria-label="챗봇 닫기" onClick={() => setChatOpen(false)} className="rounded-lg p-1.5 text-white/80 hover:bg-white/10 hover:text-white"><X className="h-5 w-5" /></button></header>
+        <div className="flex-1 space-y-3 overflow-y-auto bg-[#f7faf7] p-4" aria-live="polite">{chatMessages.map((item, index) => <div key={`${item.role}-${index}`} className={`flex ${item.role === 'user' ? 'justify-end' : 'justify-start'}`}><div className={`max-w-[88%] whitespace-pre-wrap rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${item.role === 'user' ? 'rounded-br-md bg-[#2f6f44] text-white' : 'rounded-bl-md border border-[#e3f0e5] bg-white text-[#26372b]'}`}>{item.content}{item.role === 'assistant' && <span className="mt-1 block text-[9px] font-bold text-[#77917d]">{item.mode === 'ai' ? 'AI 답변' : '기본 안내'}</span>}</div></div>)}{chatLoading && <p className="text-xs text-[#546657]">답변을 준비하고 있어요…</p>}</div>
+        <form onSubmit={sendChatMessage} className="flex gap-2 border-t border-[#e3f0e5] bg-white p-3"><input value={chatInput} onChange={(event) => setChatInput(event.target.value)} maxLength={2000} aria-label="챗봇 질문" placeholder="궁금한 내용을 입력하세요" className="min-w-0 flex-1 rounded-xl border border-[#d7e2d8] px-3 py-2.5 text-xs outline-none focus:border-[#2f6f44]" /><button type="submit" disabled={!chatInput.trim() || chatLoading} aria-label="질문 보내기" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#2f6f44] text-white hover:bg-[#245735] disabled:opacity-50"><Send className="h-4 w-4" /></button></form>
+      </section>}
+      <button type="button" onClick={() => setChatOpen((open) => !open)} aria-label={chatOpen ? '챗봇 닫기' : '커리어 챗봇 열기'} aria-expanded={chatOpen} className="fixed bottom-5 right-5 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-[#2f6f44] text-white shadow-xl ring-4 ring-white transition hover:scale-105 hover:bg-[#245735]">{chatOpen ? <X className="h-6 w-6" /> : <MessageCircle className="h-6 w-6" />}</button>
     </div>
   );
 }

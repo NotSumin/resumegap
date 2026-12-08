@@ -1,6 +1,10 @@
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
 const TOKEN_KEY = 'resumegap_access_token'
 
+export function apiUrl(path) {
+  return `${API_BASE}${path}`
+}
+
 export class ApiError extends Error {
   constructor(message, status = 0) {
     super(message)
@@ -52,7 +56,7 @@ export async function apiRequest(path, options = {}) {
 
   let response
   try {
-    response = await fetch(`${API_BASE}${path}`, {
+    response = await fetch(apiUrl(path), {
       ...rest,
       body: body === undefined ? undefined : JSON.stringify(body),
       headers,
@@ -66,6 +70,28 @@ export async function apiRequest(path, options = {}) {
   if (!response.ok) {
     throw new ApiError(detailMessage(payload, '요청을 처리하지 못했습니다.'), response.status)
   }
+  return payload
+}
+
+export async function apiUpload(path, formData, options = {}) {
+  const headers = new Headers(options.headers || {})
+  headers.set('Accept', 'application/json')
+  const token = getAccessToken()
+  if (token) headers.set('Authorization', `Bearer ${token}`)
+  let response
+  try {
+    response = await fetch(apiUrl(path), {
+      ...options,
+      method: options.method || 'POST',
+      body: formData,
+      headers,
+      credentials: 'include',
+    })
+  } catch {
+    throw new ApiError('서버에 연결할 수 없습니다. 백엔드 서버가 실행 중인지 확인해 주세요.')
+  }
+  const payload = await parseResponse(response)
+  if (!response.ok) throw new ApiError(detailMessage(payload, '요청을 처리하지 못했습니다.'), response.status)
   return payload
 }
 

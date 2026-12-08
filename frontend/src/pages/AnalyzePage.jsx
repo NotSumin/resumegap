@@ -1,13 +1,12 @@
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { apiRequest, apiUpload } from '../api.js';
 // 1. Add ChevronDown, ChevronUp to lucide-react imports:
 import {
   UploadCloud, CheckCircle2, Loader2, Sparkles, X, HeartHandshake,
   ArrowRight, ThumbsUp, AlertCircle, Link2, Target, Compass,
   FileText, Globe, AlertTriangle, CheckSquare, ChevronDown, ChevronUp
 } from 'lucide-react';
-
-const API_BASE = 'http://127.0.0.1:8000/api';
 
 const STEPS = [
   { step: 1, text: '이력서의 강점과 보완할 점을 꼼꼼히 분석하고 있어요' },
@@ -33,23 +32,6 @@ const STATUS_BADGE = {
     style: { backgroundColor: '#fefce8', color: '#a16207', borderColor: '#fef08a' },
   },
 };
-
-async function apiRequest(path, options = {}) {
-  const res = await fetch(`${API_BASE}${path}`, {
-    credentials: 'include',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(options.headers || {}),
-    },
-    ...options,
-  });
-
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || `요청 처리 중 오류가 발생했습니다. (${res.status})`);
-  }
-  return res.json();
-}
 
 export default function AnalyzePage() {
   const [openSections, setOpenSections] = useState({
@@ -132,18 +114,7 @@ export default function AnalyzePage() {
         formData.append('text', text);
       }
 
-      const res = await fetch(`${API_BASE}/resumes/extract`, {
-        method: 'POST',
-        credentials: 'include',
-        body: formData,
-      });
-
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || '이력서 분석 중 오류가 발생했습니다.');
-      }
-
-      const data = await res.json();
+      const data = await apiUpload('/resumes/extract', formData);
       if (file && data.extracted_text) {
         setResumeText(data.extracted_text);
       }
@@ -238,12 +209,12 @@ export default function AnalyzePage() {
       if (skills.length > 0 || effectiveContent) {
         const tempResume = await apiRequest('/resumes', {
           method: 'POST',
-          body: JSON.stringify({
+          body: {
             name: fileName ? fileName.replace(/\.pdf$/i, '') : '지원자',
             summary: summary.trim(),
             content: effectiveContent,
             skills,
-          }),
+          },
         });
         const matchResult = await apiRequest('/analyses', {
           method: 'POST',
@@ -278,12 +249,12 @@ export default function AnalyzePage() {
     try {
       const resume = await apiRequest('/resumes', {
         method: 'POST',
-        body: JSON.stringify({
+        body: {
           name: fileName ? fileName.replace(/\.pdf$/i, '') : '지원자',
           summary: summary.trim(),
           content: effectiveContent,
           skills,
-        }),
+        },
       });
 
       setLoadingStep(2);
@@ -291,7 +262,7 @@ export default function AnalyzePage() {
       if (!activeJobId) {
         const createdJob = await apiRequest('/jobs', {
           method: 'POST',
-          body: JSON.stringify({
+          body: {
             company: companyName,
             title: jobTitle,
             description: jobSummary,
@@ -300,7 +271,7 @@ export default function AnalyzePage() {
             required_qualifications: requiredQualifications,
             preferred_qualifications: preferredQualifications,
             source_url: jobUrl.startsWith('http') ? jobUrl : null,
-          }),
+          },
         });
         activeJobId = createdJob.id;
         setSavedJobId(activeJobId);
@@ -309,10 +280,10 @@ export default function AnalyzePage() {
       setLoadingStep(3);
       const analysis = await apiRequest('/analyses', {
         method: 'POST',
-        body: JSON.stringify({
+        body: {
           resume_id: resume.id,
           job_id: activeJobId,
-        }),
+        },
       });
 
       setLoadingStep(0);

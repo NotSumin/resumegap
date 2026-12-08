@@ -1,6 +1,18 @@
 """Transparent text-only practice feedback; it never estimates hiring outcomes."""
 
 import re
+from openai import OpenAI
+from pydantic import BaseModel, Field
+from app.config import get_openai_api_key
+
+
+class ModelAnswerFeedback(BaseModel):
+    star_coverage: dict[str, bool]
+    role_contribution_present: bool
+    measurable_result_present: bool
+    job_relevance: str
+    clarity: str
+    suggestions: list[str] = Field(max_length=8)
 
 
 def evaluate_answer(answer: str, follow_up_answer: str, question: dict) -> dict:
@@ -57,3 +69,27 @@ def evaluate_answer(answer: str, follow_up_answer: str, question: dict) -> dict:
         "clarity": clarity,
         "suggestions": suggestions,
     }
+
+
+def evaluate_answer_with_source(
+    answer: str, follow_up_answer: str, question: dict
+) -> tuple[dict, bool]:
+    """Use the configured language model, with deterministic feedback as a safe fallback."""
+    api_key = get_openai_api_key()
+    if api_key:
+        try:
+            response = OpenAI(api_key=api_key).responses.parse(
+                model="gpt-6-luna",
+                reasoning={"effort": "low"},
+                input=[
+                    {"role": "system", "content": "한국어 취업 면접 연습 코치입니다. 답변의 STAR 구성, 지원자 본인의 역할, 수치 근거, 질문·직무 연관성, 간결성을 평가하세요. 제공된 답변에 없는 성과나 경력을 만들어내지 말고, 채용 합격 여부를 예측하지 마세요. 개선 제안은 실행 가능한 문장으로 최대 6개 작성하세요."},
+                    {"role": "user", "content": f"질문: {question.get('prompt', '')}\n중점 역량: {question.get('focus_skill') or '지정 없음'}\n답변: {answer}\n후속 답변: {follow_up_answer}"},
+                ],
+                text_format=ModelAnswerFeedback,
+            )
+            parsed: ModelAnswerFeedback = response.output_parsed
+            if parsed:
+                return parsed.model_dump(), True
+        except Exception:
+            pass
+    return evaluate_answer(answer, follow_up_answer, question), False

@@ -1,4 +1,3 @@
-import os
 import re
 from datetime import datetime, timezone
 from typing import Literal
@@ -11,6 +10,7 @@ from pydantic import BaseModel, Field, HttpUrl
 
 from app import database, guest_store
 from app.auth import get_optional_user
+from app.config import get_openai_api_key
 from app.schemas import JobCreate, JobResponse
 
 load_dotenv()
@@ -123,11 +123,11 @@ def parse_and_create_job(
     request: Request,
     user: dict[str, str] | None = Depends(get_optional_user),
 ) -> JobUrlParseResponse:
-    api_key = os.getenv("OPENAI_API_KEY")
+    api_key = get_openai_api_key()
     if not api_key:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="서버에 OPENAI_API_KEY가 설정되어 있지 않습니다.",
+            detail="OPENAI_API_KEY가 없거나 올바르지 않습니다. backend/.env에 실제 API 키를 설정해 주세요.",
         )
 
     client = OpenAI(api_key=api_key)

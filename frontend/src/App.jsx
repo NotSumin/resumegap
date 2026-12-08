@@ -1,25 +1,24 @@
 import { lazy, Suspense, useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Link, useLocation, useNavigate } from 'react-router-dom';
-import { FileText, PenTool, MessageSquareHeart, Hand, CheckCircle2, Compass, LogIn, UserCheck } from 'lucide-react';
+import { FileText, PenTool, MessageSquareHeart, CheckCircle2, Compass, LogIn, UserCheck } from 'lucide-react';
 import './App.css';
 import { CareerContext, useCareer } from './CareerContext.js';
 import { apiRequest, clearSession, getAccessToken, saveSession } from './api.js';
 const AuthPage = lazy(() => import('./AuthPage.jsx'));
 const AccountRecoveryPage = lazy(() => import('./AccountRecoveryPage.jsx'));
 const MyPage = lazy(() => import('./MyPage.jsx'));
+import LoginModal from './components/LoginModal.jsx';
 import HomePage from './pages/HomePage';
 import ResumeBuilderPage from './pages/ResumeBuilderPage';
 import CoverLetterPage from './pages/CoverLetterPage';
 import AnalyzePage from './pages/AnalyzePage';
 import ReportPage from './pages/ReportPage';
 import InterviewPage from './pages/InterviewPage';
-import LoginModal from './components/LoginModal';
 
 export { useCareer };
 
-function NavLayout({ children, toast, user, onOpenLogin, onLogout }) {
+function NavLayout({ children, toast, user, onLogin, onLogout }) {
   const location = useLocation();
-  const isAuthRoute = ['/login', '/signup', '/recover-account', '/reset-password'].includes(location.pathname);
   // 채용공고 메뉴 제거 및 3단계 핵심 메뉴로 구성
   const isHome = location.pathname === '/';
   const [scrolled, setScrolled] = useState(false);
@@ -94,7 +93,7 @@ function NavLayout({ children, toast, user, onOpenLogin, onLogout }) {
             ) : (
               <button
                 type="button"
-                onClick={onOpenLogin}
+                onClick={onLogin}
                 className="hidden md:inline-flex items-center gap-1.5 px-4 py-2 bg-[#162419] hover:bg-[#2f6f44] text-white rounded-xl text-xs font-extrabold transition cursor-pointer"
               >
                 <LogIn className="w-3.5 h-3.5" />
@@ -109,33 +108,6 @@ function NavLayout({ children, toast, user, onOpenLogin, onLogout }) {
       <main className={`${isHome ? 'w-full' : 'max-w-7xl mx-auto px-4 md:px-6 pt-24 pb-8'} print:p-0`}>
         {children}
       </main>
-
-      {/* 우측 하단 플로팅 로그인 버튼 (스크롤 시 등장) */}
-      <div
-        className={`fixed bottom-6 right-6 z-40 transition-all duration-300 print:hidden ${
-          showHeader ? 'translate-y-0 opacity-100' : 'translate-y-10 opacity-0 pointer-events-none'
-        }`}
-      >
-        {user ? (
-          <button
-            type="button"
-            onClick={onLogout}
-            className="flex items-center gap-2.5 bg-[#162419] text-white px-5 py-3.5 rounded-full shadow-xl border border-[#2f6f44] text-xs font-extrabold hover:bg-[#2f6f44] transition cursor-pointer"
-          >
-            <UserCheck className="w-4 h-4 text-[#86c297]" />
-            <span>{user.name}님 (로그아웃)</span>
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={onOpenLogin}
-            className="flex items-center gap-2.5 bg-[#2f6f44] hover:bg-[#162419] text-white px-6 py-4 rounded-full shadow-xl text-xs font-extrabold transition cursor-pointer"
-          >
-            <LogIn className="w-4 h-4" />
-            <span>로그인 / 내 서류 연동</span>
-          </button>
-        )}
-      </div>
 
       {toast && (
         <div className="fixed bottom-20 right-6 z-50 flex items-center gap-2.5 bg-[#162419] text-white px-5 py-3.5 rounded-2xl shadow-xl border border-[#2F6F44] text-xs font-bold print:hidden">
@@ -170,7 +142,11 @@ function AppContent() {
     let active = true;
     if (!getAccessToken()) return () => { active = false; };
     apiRequest('/auth/me')
-      .then((profile) => { if (active) setUser(profile); })
+      .then((profile) => {
+        if (!active) return;
+        setUser(profile);
+        setSharedData((prev) => ({ ...prev, candidateName: profile.name }));
+      })
       .catch((error) => {
         if (!active) return;
         clearSession();
@@ -184,6 +160,7 @@ function AppContent() {
     saveSession(session, remember);
     setAuthIssue('');
     setUser(session.user);
+    setSharedData((prev) => ({ ...prev, candidateName: session.user.name }));
     navigate('/mypage');
   };
 
@@ -209,12 +186,12 @@ function AppContent() {
         <NavLayout
           toast={toast}
           user={user}
-          onOpenLogin={() => setIsLoginOpen(true)}
+          onLogin={() => setIsLoginOpen(true)}
           onLogout={handleLogout}
         >
           <Suspense fallback={<div className="account-loading">화면을 불러오는 중…</div>}>
           <Routes>
-            <Route path="/" element={<HomePage onOpenLogin={() => setIsLoginOpen(true)} user={user} />} />
+            <Route path="/" element={<HomePage onLogin={() => setIsLoginOpen(true)} user={user} />} />
             <Route path="/signup" element={user ? <Navigate to="/mypage" replace /> : authPage('signup')} />
             <Route path="/login" element={user ? <Navigate to="/mypage" replace /> : authPage('login')} />
             <Route path="/recover-account" element={<AccountRecoveryPage onNavigate={navigate} />} />
@@ -233,12 +210,10 @@ function AppContent() {
         <LoginModal
           isOpen={isLoginOpen}
           onClose={() => setIsLoginOpen(false)}
-          onLoginSuccess={(userData) => {
-            setUser(userData);
-            setSharedData((prev) => ({ ...prev, candidateName: userData.name }));
-            showToast(`${userData.name}님 환영합니다!`);
-          }}
+          onNavigate={navigate}
+          onAuthenticated={handleAuthenticated}
         />
+
     </CareerContext.Provider>
   );
 }

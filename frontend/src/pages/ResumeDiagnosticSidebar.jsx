@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { Sparkles, Target, CheckCircle2, AlertTriangle, Wand2, FileSearch, FileCheck2, RotateCcw } from 'lucide-react';
+import { apiRequest } from '../api.js';
 
 export default function ResumeDiagnosticSidebar({
   profile,
+  educations,
   careers,
   certificates,
   skills,
@@ -23,7 +25,7 @@ export default function ResumeDiagnosticSidebar({
     skills.length > 0
   );
 
-  const handleRunDiagnosis = () => {
+  const handleRunDiagnosis = async () => {
     if (!hasResumeContent) {
       setErrorMsg('왼쪽에 이력서 내용을 작성하거나 기존 이력서 파일을 먼저 업로드해 주세요.');
       return;
@@ -31,45 +33,32 @@ export default function ResumeDiagnosticSidebar({
 
     setErrorMsg('');
     setIsAnalyzing(true);
-
-    setTimeout(() => {
-      const hasMetrics = careers.some((c) => c.metric && c.metric.trim().length > 0);
-      const certCount = certificates.filter((c) => c.name.trim()).length;
-      const skillCount = skills.filter((s) => s.name.trim()).length;
-
-      const calcScore = Math.min(
-        98,
-        68 +
-          (profile.summary.trim() ? 8 : 0) +
-          (careers.length > 0 ? 10 : 0) +
-          (hasMetrics ? 5 : 0) +
-          Math.min(certCount * 2, 4) +
-          Math.min(skillCount * 2, 3)
-      );
-
-      setReport({
-        score: calcScore,
-        strengths: [
-          `${profile.position || '지원 직무'} 분야와 연계된 학력 및 실무 경력이 일관성 있게 정리됨`,
-          certCount > 0
-            ? `총 ${certCount}건의 전문 자격증 보유로 직무 기초 역량이 객관적으로 검증됨`
-            : '기본 인적사항 및 경력 기간이 표준 양식에 맞게 깔끔히 작성됨',
-        ],
-        improvements: [
-          {
-            title: '핵심 성과 수치화(KPI) 보강 권장',
-            desc: '담당 업무 아래 [핵심 성과] 칸에 구체적인 개선율(%), 단축 시간, 프로젝트 규모 등 정량적 지표를 추가하면 서류 설득력이 크게 올라갑니다.',
-            patchText: `[${profile.position || '지원 직무'}] 다년간의 현장 실무 경험과 검증된 전문 자격을 바탕으로 조직의 생산성 향상과 문제 해결을 이끄는 준비된 인재입니다.`,
+    try {
+      const usableCareers = careers.filter((item) => item.company.trim() && item.role.trim());
+      const usableEducation = educations.filter((item) => item.school.trim());
+      const usableCertificates = certificates.filter((item) => item.name.trim());
+      const result = await apiRequest('/resumes/diagnose', {
+        method: 'POST',
+        body: {
+          name: profile.name.trim() || '지원자',
+          headline: profile.position.trim() || profile.resumeTitle,
+          summary: profile.summary,
+          content: [...usableCareers.map((item) => `${item.company} ${item.role} ${item.task} ${item.metric}`), ...skills.map((item) => item.name)].join('\n'),
+          skills: skills.map((item) => item.name).filter(Boolean),
+          sections: {
+            education: usableEducation.map((item) => ({ school: item.school })),
+            experience: usableCareers.map((item) => ({ company: item.company })),
+            projects: [],
+            certifications: usableCertificates.map((item) => ({ name: item.name })),
           },
-          {
-            title: '두괄식 핵심 역량 요약 정리',
-            desc: '핵심 역량 요약 첫 문장에 지원 직무와 대표 실무 역량을 명확히 제시해 인사담당자의 가독성을 높이세요.',
-            patchText: `실무 프로젝트 수행 및 프로세스 최적화를 통해 업무 효율을 극대화한 ${profile.position || '전문'} 인재입니다.`,
-          },
-        ],
+        },
       });
+      setReport(result);
+    } catch (error) {
+      setErrorMsg(error.message || '이력서 진단에 실패했습니다.');
+    } finally {
       setIsAnalyzing(false);
-    }, 450);
+    }
   };
 
   return (

@@ -781,3 +781,25 @@ def delete_interview(interview_id: str, user_id: str) -> bool:
             (interview_id, user_id),
         )
     return cursor.rowcount > 0
+
+
+def public_usage_stats() -> dict[str, int]:
+    """Return aggregate counts only; no account or document data is exposed."""
+    tables = {
+        "resumes": "resumes",
+        "jobs": "jobs",
+        "analyses": "analyses",
+        "documents": "documents",
+        "interviews": "interviews",
+    }
+    with _connect() as connection:
+        stats = {
+            key: int(connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0])
+            for key, table in tables.items()
+        }
+        stats["companies"] = int(
+            connection.execute(
+                "SELECT COUNT(DISTINCT company) FROM jobs WHERE TRIM(company) <> ''"
+            ).fetchone()[0]
+        )
+    return stats

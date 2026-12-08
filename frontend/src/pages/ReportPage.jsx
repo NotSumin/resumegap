@@ -6,8 +6,7 @@ import {
   CheckSquare, FileText, Globe, ExternalLink
 } from 'lucide-react';
 import AnnotatedPdfViewer, { extractPdfjsAnchors } from '../components/AnnotatedPdfViewer';
-
-const API_BASE = 'http://127.0.0.1:8000/api';
+import { apiRequest, apiUrl } from '../api.js';
 
 const STATUS_BADGE = {
   matched: {
@@ -56,15 +55,6 @@ function formatDate(isoStr) {
   return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
 }
 
-async function apiGet(path) {
-  const res = await fetch(`${API_BASE}${path}`, { credentials: 'include' });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || `데이터를 불러오지 못했습니다. (${res.status})`);
-  }
-  return res.json();
-}
-
 export default function ReportPage() {
   const { id } = useParams();
   const location = useLocation();
@@ -90,15 +80,15 @@ export default function ReportPage() {
       try {
         let currentAnalysis = location.state?.analysis;
         if (!currentAnalysis && id) {
-          currentAnalysis = await apiGet(`/analyses/${id}`);
+          currentAnalysis = await apiRequest(`/analyses/${id}`);
         }
         if (!currentAnalysis) {
           throw new Error('분석 리포트 ID가 올바르지 않습니다.');
         }
 
         const [fetchedJob, fetchedResume] = await Promise.all([
-          job ? Promise.resolve(job) : apiGet(`/jobs/${currentAnalysis.job_id}`).catch(() => null),
-          resume ? Promise.resolve(resume) : apiGet(`/resumes/${currentAnalysis.resume_id}`).catch(() => null),
+          job ? Promise.resolve(job) : apiRequest(`/jobs/${currentAnalysis.job_id}`).catch(() => null),
+          resume ? Promise.resolve(resume) : apiRequest(`/resumes/${currentAnalysis.resume_id}`).catch(() => null),
         ]);
 
         if (!isMounted) return;
@@ -108,20 +98,13 @@ export default function ReportPage() {
         (async () => {
           try {
             const resolvedAnchors = pdfFileId
-              ? await extractPdfjsAnchors(`${API_BASE}/resumes/files/${pdfFileId}`)
+              ? await extractPdfjsAnchors(apiUrl(`/resumes/files/${encodeURIComponent(pdfFileId)}`))
               : [];
 
-            const res = await fetch(`${API_BASE}/analyses/${currentAnalysis.id}/annotate-resume`, {
+            const data = await apiRequest(`/analyses/${currentAnalysis.id}/annotate-resume`, {
               method: 'POST',
-              credentials: 'include',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ pdf_anchors: resolvedAnchors }),
+              body: { pdf_anchors: resolvedAnchors },
             });
-            if (!res.ok) {
-              const err = await res.json().catch(() => ({}));
-              throw new Error(err.detail || '이력서 첨삭 핀을 불러오지 못했습니다.');
-            }
-            const data = await res.json();
             if (isMounted) setPdfPins(data.pins || []);
           } catch (err) {
             if (isMounted) setAnnotationError(err.message);
