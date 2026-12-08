@@ -1,8 +1,5 @@
-from enum import Enum
-from typing import Literal
-
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from datetime import date, datetime
+from enum import Enum
 from typing import Literal
 
 from pydantic import (
@@ -256,6 +253,8 @@ class MatchingAnalysisResult(BaseModel):
                     f"Unknown target_gap_id '{suggestion.target_gap_id}' in improvement_suggestions"
                 )
         return self
+
+
 class AnalysisEvidence(BaseModel):
     skill: str
     source_section: str
@@ -488,3 +487,39 @@ class JobComparison(BaseModel):
 class ComparisonResponse(BaseModel):
     resume_id: str
     comparisons: list[JobComparison]
+
+
+class CoverLetterExtraSection(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    content: str = Field(default="", max_length=20_000)
+
+
+class CoverLetterParseResponse(BaseModel):
+    motivation: str = Field(default="", max_length=20_000, description="지원 동기")
+    experience: str = Field(default="", max_length=20_000, description="직무 경험 및 역량")
+    growth: str = Field(default="", max_length=20_000, description="성장과정")
+    extra_sections: list[CoverLetterExtraSection] = Field(default_factory=list, max_length=30)
+
+
+class CoverLetterProofreadRequest(RequestModel):
+    section_key: str = Field(min_length=1, max_length=100)
+    section_title: str = Field(min_length=1, max_length=200)
+    content: str = Field(min_length=1, max_length=20_000)
+    max_length: int | None = Field(default=None, ge=1, le=20_000)
+
+
+class CoverLetterCorrectionItem(BaseModel):
+    category: Literal["맞춤법", "띄어쓰기", "문장 표현"]
+    original: str = Field(min_length=1)
+    suggestion: str = Field(min_length=1)
+    reason: str = Field(min_length=1)
+
+
+class CoverLetterProofreadResponse(BaseModel):
+    section_key: str
+    section_title: str
+    corrections: list[CoverLetterCorrectionItem] = Field(default_factory=list)
+    polished_text: str
+    char_count_with_spaces: int = Field(ge=0)
+    char_count_without_spaces: int = Field(ge=0)
+    is_within_limit: bool | None = None
