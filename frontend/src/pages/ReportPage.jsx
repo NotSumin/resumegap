@@ -5,6 +5,7 @@ import {
   FileEdit, MessageSquareHeart, ArrowLeft, Layers, Target, Loader2,
   CheckSquare, FileText, Globe, ExternalLink
 } from 'lucide-react';
+import AnnotatedPdfViewer, { extractPdfjsAnchors } from '../components/AnnotatedPdfViewer';
 
 const API_BASE = 'http://127.0.0.1:8000/api';
 
@@ -33,6 +34,21 @@ const CATEGORY_LABEL = {
   preferred_qualification: '우대 사항',
 };
 
+const NOTE_BADGE = {
+  add: {
+    label: '+ 역량·키워드 추가 권장',
+    style: { backgroundColor: '#fff1f2', color: '#be123c', borderColor: '#fecdd3' },
+  },
+  improve: {
+    label: '✎ 표현·수치 보완 권장',
+    style: { backgroundColor: '#fefce8', color: '#a16207', borderColor: '#fef08a' },
+  },
+  good: {
+    label: '✓ 공고 부합 강점',
+    style: { backgroundColor: '#d1fae5', color: '#065f46', borderColor: '#6ee7b7' },
+  },
+};
+
 function formatDate(isoStr) {
   if (!isoStr) return '';
   const d = new Date(isoStr);
@@ -59,6 +75,11 @@ export default function ReportPage() {
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
   const [copiedIdx, setCopiedIdx] = useState(null);
+  const [pdfPins, setPdfPins] = useState([]);
+  const pdfFileId = location.state?.pdfFileId || '';
+  const pdfAnchors = location.state?.pdfAnchors || [];
+  const [isAnnotating, setIsAnnotating] = useState(false);
+  const [annotationError, setAnnotationError] = useState('');
 
   useEffect(() => {
     let isMounted = true;
@@ -82,6 +103,32 @@ export default function ReportPage() {
 
         if (!isMounted) return;
         setAnalysis(currentAnalysis);
+        setIsAnnotating(true);
+        setAnnotationError('');
+        (async () => {
+          try {
+            const resolvedAnchors = pdfFileId
+              ? await extractPdfjsAnchors(`${API_BASE}/resumes/files/${pdfFileId}`)
+              : [];
+
+            const res = await fetch(`${API_BASE}/analyses/${currentAnalysis.id}/annotate-resume`, {
+              method: 'POST',
+              credentials: 'include',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ pdf_anchors: resolvedAnchors }),
+            });
+            if (!res.ok) {
+              const err = await res.json().catch(() => ({}));
+              throw new Error(err.detail || '이력서 첨삭 핀을 불러오지 못했습니다.');
+            }
+            const data = await res.json();
+            if (isMounted) setPdfPins(data.pins || []);
+          } catch (err) {
+            if (isMounted) setAnnotationError(err.message);
+          } finally {
+            if (isMounted) setIsAnnotating(false);
+          }
+        })();
         if (fetchedJob) setJob(fetchedJob);
         if (fetchedResume) setResume(fetchedResume);
       } catch (err) {
@@ -248,97 +295,54 @@ export default function ReportPage() {
         </div>
       </div>
 
-      {/* 2. 요구 조건별 상세 충족 현황 (장점 / 단점 2열 분할) */}
+      {/* 2. 원본 PDF 이력서 & AI 첨삭 핀 오버레이 */}
       <section className="bg-white rounded-3xl border border-stone-200/90 p-6 md:p-8 shadow-xs space-y-5">
-        <div>
-          <h2 className="text-lg font-extrabold text-stone-900 flex items-center gap-2">
-            <CheckSquare className="w-5 h-5 text-amber-500" />
-            <span>공고 요구 조건별 상세 대조 결과</span>
-          </h2>
-          <p className="text-xs text-stone-500 mt-1">
-            단순 총점 대신 요구 조건별로 충족된 강점(장점)과 확인·보완이 필요한 항목(단점)을 나누어 확인하세요.
-          </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-extrabold text-stone-900 flex items-center gap-2">
+              <FileEdit className="w-5 h-5 text-amber-500" />
+              <span>원본 PDF 이력서 & AI 첨삭 코멘트</span>
+            </h2>
+            <p className="text-xs text-stone-500 mt-1">
+              업로드한 PDF 원본 디자인 그대로 위에 공고 기준 추가·보완할 기술과 문장 위치를 핀으로 표시했습니다.
+            </p>
+          </div>
+          {isAnnotating && (
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-700 bg-amber-50 px-3 py-1.5 rounded-xl border border-amber-200">
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <span>AI가 PDF 위치별 첨삭 핀을 생성하고 있어요...</span>
+            </span>
+          )}
         </div>
 
-        {reqMatches.length === 0 ? (
-          <p className="text-xs text-stone-500 bg-[#FAF8F5] p-4 rounded-2xl border border-stone-200/70">
-            등록된 세부 자격요건 항목이 없어 아래 기술 역량 기준으로 분석되었습니다.
-          </p>
-        ) : (() => {
-          const pros = [
-            ...reqMatches.filter((item) => item.status === 'matched'),
-            ...reqMatches.filter((item) => item.status === 'partial'),
-          ];
-          const cons = [
-            ...reqMatches.filter((item) => item.status === 'missing'),
-            ...reqMatches.filter((item) => item.status === 'review'),
-          ];
+        {annotationError && (
+          <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-semibold">
+            ⚠️ {annotationError}
+          </div>
+        )}
 
-          const renderItem = (item, idx) => {
-            const badge = STATUS_BADGE[item.status] || STATUS_BADGE.review;
-            return (
-              <div
-                key={idx}
-                className="p-3.5 rounded-2xl bg-[#FAF8F5] border border-stone-200/80 flex items-start justify-between gap-3"
-              >
-                <div className="flex items-start gap-2 min-w-0 flex-1">
-                  <span className="px-2 py-0.5 rounded bg-white border border-stone-200 text-[10px] font-bold text-stone-600 shrink-0 mt-0.5">
-                    {CATEGORY_LABEL[item.category] || '요구 조건'}
-                  </span>
-                  <span className="text-xs font-extrabold text-stone-900 leading-relaxed break-keep">
-                    {item.criterion}
-                  </span>
+        {pdfFileId ? (
+          <AnnotatedPdfViewer
+            pdfUrl={`${API_BASE}/resumes/files/${pdfFileId}`}
+            pins={pdfPins}
+          />
+        ) : (
+          <div className="p-5 rounded-2xl bg-[#FAF8F5] border border-stone-200/80 space-y-3">
+            <p className="text-xs text-stone-500">
+              ※ PDF 파일 대신 텍스트로 직접 입력된 이력서입니다. PDF로 업로드하면 원본 문서 디자인 위에 직접 첨삭 핀이 표시됩니다.
+            </p>
+            <div className="space-y-2">
+              {pdfPins.map((pin, idx) => (
+                <div key={idx} className="p-3 bg-white rounded-xl border border-stone-200/80 text-xs space-y-1">
+                  <span className="font-bold text-amber-700">#{idx + 1} · {pin.korean_note}</span>
+                  {pin.suggested_revision && (
+                    <p className="text-stone-600">💡 {pin.suggested_revision}</p>
+                  )}
                 </div>
-                <span
-                  style={badge.style}
-                  className="px-2.5 py-0.5 rounded-lg border text-[11px] font-bold shrink-0"
-                >
-                  {badge.label}
-                </span>
-              </div>
-            );
-          };
-
-          return (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {/* 좌측 컬럼: 장점 (충족 -> 일부 충족) */}
-              <div className="space-y-3">
-                <div className="flex items-center justify-between px-1">
-                  <h3 className="text-sm font-extrabold text-emerald-800 flex items-center gap-1.5">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                    <span>장점 (충족 · 일부 충족)</span>
-                  </h3>
-                  <span className="text-[11px] font-bold text-emerald-700">{pros.length}건</span>
-                </div>
-                {pros.length > 0 ? (
-                  pros.map((item, idx) => renderItem(item, idx))
-                ) : (
-                  <p className="text-xs text-stone-500 bg-[#FAF8F5] p-4 rounded-2xl border border-stone-200/70">
-                    충족 또는 일부 충족으로 분류된 항목이 아직 없습니다.
-                  </p>
-                )}
-              </div>
-
-              {/* 우측 컬럼: 단점 (보완 필요 -> 확인 필요) */}
-              <div className="space-y-3">
-                <div className="flex items-center justify-between px-1">
-                  <h3 className="text-sm font-extrabold text-rose-800 flex items-center gap-1.5">
-                    <AlertTriangle className="w-4 h-4 text-rose-500" />
-                    <span>단점 (보완 필요 · 확인 필요)</span>
-                  </h3>
-                  <span className="text-[11px] font-bold text-rose-700">{cons.length}건</span>
-                </div>
-                {cons.length > 0 ? (
-                  cons.map((item, idx) => renderItem(item, idx))
-                ) : (
-                  <p className="text-xs text-stone-500 bg-[#FAF8F5] p-4 rounded-2xl border border-stone-200/70">
-                    확인 또는 보완이 필요한 항목이 없습니다.
-                  </p>
-                )}
-              </div>
+              ))}
             </div>
-          );
-        })()}
+          </div>
+        )}
       </section>
 
       {/* 3. 부족한 경험·역량 보완 방법 & 이력서 근거 */}

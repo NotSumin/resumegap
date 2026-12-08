@@ -1,9 +1,11 @@
 import io
 import os
+from pathlib import Path
 from uuid import uuid4
 
 from dotenv import load_dotenv
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
+from fastapi.responses import FileResponse
 from openai import OpenAI
 from pydantic import BaseModel, Field
 from pypdf import PdfReader
@@ -16,24 +18,89 @@ load_dotenv()
 
 router = APIRouter(prefix="/resumes", tags=["resumes"])
 
+UPLOAD_DIR = Path(__file__).resolve().parents[2] / "uploads"
+UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+
+
+class PdfTextAnchor(BaseModel):
+    page: int
+    x_pct: float
+    y_pct: float
+    text: str
+
 
 class ResumeExtractResponse(BaseModel):
     extracted_text: str = Field(default="", description="이력서 본문 텍스트")
+    pdf_file_id: str = Field(default="", description="저장된 원본 PDF 파일 ID")
+    pdf_anchors: list[PdfTextAnchor] = Field(default_factory=list, description="PDF 내 텍스트 좌표 목록")
     summary: str = Field(default="", description="이력서 핵심 경력 요약")
     skills: list[str] = Field(default_factory=list, description="추출된 보유 기술 스택 목록")
     strengths: list[str] = Field(default_factory=list, description="이력서 핵심 강점 2~3가지")
     weaknesses: list[str] = Field(default_factory=list, description="보완하면 좋을 점 2~3가지")
 
+
+def _extract_pdf_text_and_anchors(file_bytes: bytes) -> tuple[str, list[PdfTextAnchor]]:
+    reader = PdfReader(io.BytesIO(file_bytes))
+    pages_text: list[str] = []
+    anchors: list[PdfTextAnchor] = []
+
+    for page_idx, page in enumerate(reader.pages, start=1):
+        width = float(page.mediabox.width) or 595.0
+        height = float(page.mediabox.height) or 842.0
+        page_lines: list[str] = []
+
+        def visitor(text: str, cm, tm, font_dict, font_size):
+            cleaned = " ".join(text.split()).strip()
+            if not cleaned:
+                return
+            page_lines.append(cleaned)
+            x = float(tm[4])
+            y = float(tm[5])
+            x_pct = round(max(4.0, min(92.0, (x / width) * 100.0)), 1)
+            # PDF origin (0,0) is bottom-left; convert to top-left percentage
+            y_pct = round(max(4.0, min(95.0, ((height - y) / height) * 100.0)), 1)
+            if len(cleaned) >= 2 and len(anchors) < 250:
+                anchors.append(
+                    PdfTextAnchor(
+                        page=page_idx,
+                        x_pct=x_pct,
+                        y_pct=y_pct,
+                        text=cleaned[:120],
+                    )
+                )
+
+        page.extract_text(visitor_text=visitor)
+        pages_text.append("\n".join(page_lines))
+
+    return "\n\n".join(pages_text).strip(), anchors
+
+
+@router.get("/files/{file_id}", summary="업로드된 원본 PDF 이력서 조회")
+def get_uploaded_pdf(file_id: str) -> FileResponse:
+    safe_id = Path(file_id).name
+    if not safe_id.endswith(".pdf"):
+        safe_id = f"{safe_id}.pdf"
+    file_path = UPLOAD_DIR / safe_id
+    if not file_path.is_file():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="PDF 파일을 찾을 수 없습니다.",
+        )
+    return FileResponse(path=file_path, media_type="application/pdf", filename=safe_id)
+
+
 @router.post(
     "/extract",
     response_model=ResumeExtractResponse,
-    summary="이력서 PDF 또는 텍스트에서 기술 스택 및 강점·보완점 추출",
+    summary="이력서 PDF 또는 텍스트에서 기술 스택, 좌표 및 강점·보완점 추출",
 )
 async def extract_resume_info(
     file: UploadFile | None = File(default=None),
     text: str = Form(default=""),
 ) -> ResumeExtractResponse:
     raw_text = text.strip()
+    pdf_file_id = ""
+    pdf_anchors: list[PdfTextAnchor] = []
 
     if file is not None and file.filename:
         if not file.filename.lower().endswith(".pdf"):
@@ -43,9 +110,9 @@ async def extract_resume_info(
             )
         file_bytes = await file.read()
         try:
-            reader = PdfReader(io.BytesIO(file_bytes))
-            pages = [page.extract_text() or "" for page in reader.pages]
-            raw_text = "\n".join(pages).strip()
+            raw_text, pdf_anchors = _extract_pdf_text_and_anchors(file_bytes)
+            pdf_file_id = f"{uuid4()}.pdf"
+            (UPLOAD_DIR / pdf_file_id).write_bytes(file_bytes)
         except Exception as exc:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -91,12 +158,15 @@ async def extract_resume_info(
         )
         parsed: ResumeExtractResponse = response.output_parsed
         parsed.extracted_text = raw_text[:15000]
+        parsed.pdf_file_id = pdf_file_id
+        parsed.pdf_anchors = pdf_anchors
         return parsed
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=f"AI 이력서 분석 중 오류가 발생했습니다: {exc}",
         ) from exc
+
 
 @router.post(
     "",

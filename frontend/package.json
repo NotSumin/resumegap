@@ -15,6 +15,7 @@
     "docx-preview": "^0.4.1",
     "lucide-react": "^1.87.0",
     "mammoth": "^1.13.1",
+    "pdfjs-dist": "^6.5.438",
     "pizzip": "^3.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

@@ -26,13 +26,7 @@ function NavLayout({ children, toast }) {
       <header className="sticky top-0 z-40 bg-[#FBFDFB]/95 backdrop-blur-md border-b border-[#D7E2D8] print:hidden">
         <div className="max-w-7xl mx-auto px-4 md:px-6 h-16 flex justify-between items-center gap-4">
           <Link to="/resume-builder" className="flex items-center gap-2.5 font-extrabold text-xl text-[#162419] shrink-0">
-            <span className="p-2 bg-[#2F6F44] text-white rounded-xl shadow-xs">
-              <Hand className="w-4 h-4 -rotate-12" />
-            </span>
-            <span className="tracking-tight">
-              good <span className="text-[#2F6F44]">vibe</span>
-              <span className="hidden sm:inline text-[#546657] text-xs font-bold ml-1.5">AI 커리어 코치</span>
-            </span>
+            <img src="/logo.png" alt="Logo" width="200" height="100" />
           </Link>
 
           <nav className="flex items-center gap-1 bg-[#E2EBE3] p-1 rounded-xl overflow-x-auto max-w-full">
