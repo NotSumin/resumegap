@@ -1,18 +1,30 @@
 import io
 import json
 import os
-from typing import Any
+from typing import Any, Literal
 
-from fastapi import HTTPException
-from google import genai
-from google.genai import types
-from openpyxl import load_workbook
 from docx import Document
+from fastapi import HTTPException
+from openai import OpenAI
+from openpyxl import load_workbook
+from pydantic import BaseModel
 
 from app.schemas import CoverLetterParseResponse, CoverLetterProofreadResponse
 
 ALLOWED_EXTENSIONS = (".xlsx", ".docx", ".txt")
 MAX_FILE_BYTES = 10 * 1024 * 1024  # 10MB
+
+
+class ProofreadCorrection(BaseModel):
+    category: Literal["맞춤법", "띄어쓰기", "문장 표현"]
+    original: str
+    suggestion: str
+    reason: str
+
+
+class LLMProofreadPayload(BaseModel):
+    corrections: list[ProofreadCorrection]
+    polished_text: str
 
 
 def extract_text_from_file(filename: str, raw_bytes: bytes) -> str:
@@ -47,7 +59,7 @@ def extract_text_from_file(filename: str, raw_bytes: bytes) -> str:
 
     if lower_name.endswith(".xlsx"):
         wb = load_workbook(io.BytesIO(raw_bytes), data_only=True)
-        parts = []
+        parts: list[str] = []
         for sheet in wb.worksheets:
             sheet_lines: list[str] = []
             for row in sheet.iter_rows(values_only=True):
@@ -61,28 +73,31 @@ def extract_text_from_file(filename: str, raw_bytes: bytes) -> str:
     raise HTTPException(status_code=400, detail="처리할 수 없는 파일입니다.")
 
 
-def _get_genai_client() -> genai.Client:
-    api_key = os.getenv("GEMINI_API_KEY")
+def _get_openai_client() -> OpenAI:
+    api_key = os.getenv("OPENAI_API_KEY")
     if not api_key:
-        raise HTTPException(status_code=500, detail="GEMINI_API_KEY 환경변수가 설정되지 않았습니다.")
-    return genai.Client(api_key=api_key)
+        raise HTTPException(status_code=500, detail="OPENAI_API_KEY 환경변수가 설정되지 않았습니다.")
+    return OpenAI(api_key=api_key)
 
 
 def _generate_structured_json(prompt: str, response_schema: Any) -> dict[str, Any]:
-    client = _get_genai_client()
-    model_name = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
-    response = client.models.generate_content(
+    client = _get_openai_client()
+    model_name = os.getenv("OPENAI_MODEL", "gpt-6-luna")
+    response = client.responses.parse(
         model=model_name,
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            response_schema=response_schema,
-            temperature=0.2,
-        ),
+        input=prompt,
+        text_format=response_schema,
     )
-    if not response.text:
-        raise HTTPException(status_code=502, detail="LLM 응답이 비어 있습니다.")
-    return json.loads(response.text)
+    parsed_obj = response.output_parsed
+    if parsed_obj is None:
+        if not response.output_text:
+            raise HTTPException(status_code=502, detail="LLM 응답이 비어 있습니다.")
+        return json.loads(response.output_text)
+    if isinstance(parsed_obj, BaseModel):
+        return parsed_obj.model_dump()
+    if isinstance(parsed_obj, dict):
+        return parsed_obj
+    return dict(parsed_obj)
 
 
 def classify_cover_letter_text(extracted_text: str) -> CoverLetterParseResponse:
@@ -126,12 +141,8 @@ def proofread_cover_letter_section(
 {content}
 """.strip()
 
-    class LLMProofreadPayload(BaseModel):
-        corrections: list[dict[str, str]]
-        polished_text: str
-
     raw = _generate_structured_json(prompt, LLMProofreadPayload)
-    polished = raw.get("polished_text", content).strip()
+    polished = str(raw.get("polished_text") or content).strip()
     with_spaces = len(polished)
     without_spaces = len("".join(polished.split()))
     within_limit = (with_spaces <= max_length) if max_length is not None else None

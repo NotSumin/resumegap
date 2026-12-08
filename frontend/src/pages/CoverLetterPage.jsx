@@ -1,15 +1,55 @@
 import { useState } from 'react';
-import * as XLSX from 'xlsx';
-import mammoth from 'mammoth';
 import { Plus, Trash2, Copy, Check, UploadCloud, Star, Lightbulb, Printer } from 'lucide-react';
 import { useCareer } from '../App';
 import CoverLetterCoachSidebar from './CoverLetterCoachSidebar';
 import CoverLetterPreviewModal from './CoverLetterPreviewModal';
 import { OPTIONAL_PRESETS, WRITING_HINTS } from './coverLetterHints';
 
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000';
+
+const inferSectionKey = (questionText = '') => {
+  if (questionText.includes('지원 동기')) return 'motivation';
+  if (questionText.includes('직무 경험') || questionText.includes('역량')) return 'experience';
+  if (questionText.includes('성장과정')) return 'growth';
+  return 'custom';
+};
+
+const normalizeExtraSections = (parsed) => {
+  const rawExtras =
+    parsed.extra_sections ??
+    parsed.extraSections ??
+    parsed.additional_sections ??
+    [];
+
+  if (Array.isArray(rawExtras)) {
+    return rawExtras
+      .map((sec, idx) => {
+        if (typeof sec === 'string') {
+          return { title: `추가 문항 ${idx + 1}`, content: sec };
+        }
+        const title = String(sec.title ?? sec.question ?? sec.label ?? `추가 문항 ${idx + 1}`).trim();
+        const content = String(sec.content ?? sec.text ?? sec.body ?? '').trim();
+        return { title: title || `추가 문항 ${idx + 1}`, content };
+      })
+      .filter((sec) => sec.content.length > 0);
+  }
+
+  if (rawExtras && typeof rawExtras === 'object') {
+    return Object.entries(rawExtras)
+      .map(([title, content], idx) => ({
+        title: String(title || `추가 문항 ${idx + 1}`).trim(),
+        content: String(content ?? '').trim(),
+      }))
+      .filter((sec) => sec.content.length > 0);
+  }
+
+  return [];
+};
+
 export default function CoverLetterPage() {
   const { sharedData, showToast } = useCareer();
   const [uploadedFile, setUploadedFile] = useState('');
+  const [isParsing, setIsParsing] = useState(false);
   const [copiedId, setCopiedId] = useState(null);
   const [openHintId, setOpenHintId] = useState(null);
   const [isCoaching, setIsCoaching] = useState(false);
@@ -48,45 +88,89 @@ export default function CoverLetterPage() {
     const file = e.target.files?.[0];
     if (!file) return;
     setUploadedFile(file.name);
+    setIsParsing(true);
 
-    let extractedAnswers = [];
-    if (file.name.endsWith('.xlsx') || file.name.endsWith('.xls') || file.name.endsWith('.csv')) {
-      const buffer = await file.arrayBuffer();
-      const workbook = XLSX.read(buffer, { type: 'array' });
-      const targetSheetName =
-        workbook.SheetNames.find((name) => name.includes('자기소개') || name.includes('자소서')) ||
-        workbook.SheetNames[1] ||
-        workbook.SheetNames[0];
-      const rows = XLSX.utils.sheet_to_json(workbook.Sheets[targetSheetName], { header: 1, defval: '' });
-      rows.forEach((row) => {
-        row.forEach((cell) => {
-          const text = String(cell).trim();
-          const isQuestionHeader =
-            /^[1-9]\.\s/.test(text) || text.includes('서술하여 주십시오') || text.includes('이력서 및 자기소개서');
-          if (text.length >= 50 && !isQuestionHeader) extractedAnswers.push(text);
-        });
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+
+      const res = await fetch(`${API_BASE_URL}/api/cover-letter/parse`, {
+        method: 'POST',
+        body: formData,
       });
-    } else if (file.name.endsWith('.docx')) {
-      const buffer = await file.arrayBuffer();
-      const res = await mammoth.extractRawText({ arrayBuffer: buffer });
-      extractedAnswers = res.value.split(/\n{2,}/).map((p) => p.trim()).filter((p) => p.length >= 30);
-    } else if (file.name.endsWith('.txt')) {
-      const text = await file.text();
-      extractedAnswers = text.split(/\n{2,}/).map((p) => p.trim()).filter((p) => p.length >= 30);
-    }
 
-    if (extractedAnswers.length === 0) {
-      if (showToast) showToast('자기소개서 시트에서 본문 내용을 찾지 못했습니다.');
-      return;
-    }
+      if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(errText || `HTTP ${res.status}`);
+      }
 
-    setItems((prev) =>
-      prev.map((item, idx) => ({
-        ...item,
-        content: extractedAnswers[idx] ? extractedAnswers[idx].slice(0, item.limit) : item.content,
-      }))
-    );
-    if (showToast) showToast(`'자기소개서' 시트에서 ${extractedAnswers.length}개 문항 본문을 불러왔습니다.`);
+      const data = await res.json();
+      const parsed = data.data || data.sections || data;
+
+      const motivationText =
+        parsed.motivation ?? parsed.Motivation ?? parsed['지원 동기'] ?? '';
+      const experienceText =
+        parsed.experience ?? parsed.Experience ?? parsed['직무 경험 및 역량'] ?? '';
+      const growthText =
+        parsed.growth ?? parsed.Growth ?? parsed['성장과정'] ?? '';
+
+      const extraSections = normalizeExtraSections(parsed);
+      let firstAddedId = null;
+
+      setItems((prev) => {
+        const baseItems = prev.filter((item) => item.isRequired);
+        const updatedRequired = baseItems.map((item) => {
+          if (item.question.includes('지원 동기')) {
+            return {
+              ...item,
+              content: motivationText ? String(motivationText).slice(0, item.limit) : item.content,
+            };
+          }
+          if (item.question.includes('직무 경험') || item.question.includes('역량')) {
+            return {
+              ...item,
+              content: experienceText ? String(experienceText).slice(0, item.limit) : item.content,
+            };
+          }
+          if (item.question.includes('성장과정')) {
+            return {
+              ...item,
+              content: growthText ? String(growthText).slice(0, item.limit) : item.content,
+            };
+          }
+          return item;
+        });
+
+        const addedItems = extraSections.map((sec, idx) => {
+          const id = Date.now() + idx + 1;
+          if (idx === 0) firstAddedId = id;
+          return {
+            id,
+            isRequired: false,
+            question: sec.title,
+            limit: 800,
+            content: sec.content.slice(0, 800),
+          };
+        });
+
+        return [...updatedRequired, ...addedItems];
+      });
+
+      if (firstAddedId) {
+        setActiveId(firstAddedId);
+      }
+
+      if (showToast) {
+        const extraMsg = extraSections.length > 0 ? ` (추가 항목 ${extraSections.length}개 자동 반영)` : '';
+        showToast(`'${file.name}' 분석 및 문항 분류가 완료되었습니다.${extraMsg}`);
+      }
+    } catch (err) {
+      console.error('파일 파싱 오류:', err);
+      if (showToast) showToast(`파일 분석에 실패했습니다: ${err.message}`);
+    } finally {
+      setIsParsing(false);
+      e.target.value = '';
+    }
   };
 
   const handleAddItem = (presetTitle = '') => {
@@ -112,55 +196,87 @@ export default function CoverLetterPage() {
     setTimeout(() => setCopiedId(null), 2000);
   };
 
-  const handleRunCoaching = () => {
-    if (!activeItem || !activeItem.content.trim()) return;
-    setIsCoaching(true);
+  const normalizeEdits = (payload, originalText) => {
+    const rawList =
+      payload.edits ||
+      payload.corrections ||
+      payload.suggestions ||
+      [];
 
-    setTimeout(() => {
-      const original = activeItem.content.trim();
-      const edits = [];
-
-      if (original.includes('역활')) {
-        edits.push({
-          id: 'spell-role',
-          type: 'replace',
-          category: '맞춤법 교정',
-          before: '역활',
-          after: '역할',
-          reason: '"역활"은 잘못된 표기이므로 표준어인 "역할"로 바로잡았습니다.',
+    if (Array.isArray(rawList) && rawList.length > 0) {
+      return rawList.map((item, index) => {
+        const before = item.before ?? item.original ?? '';
+        const after = item.after ?? item.suggestion ?? item.polished ?? '';
+        const type = item.type || (before ? 'replace' : 'append');
+        return {
+          id: item.id || `edit-${index}`,
+          type,
+          category: item.category || item.rule || '문장 교정',
+          before,
+          after,
+          reason: item.reason || item.explanation || 'AI가 문맥과 맞춤법을 검토해 제안한 수정안입니다.',
           applied: false,
-        });
-      }
-      if (original.includes('할수있습니다') || original.includes('할수있도록')) {
-        const targetWord = original.includes('할수있습니다') ? '할수있습니다' : '할수있도록';
-        const fixedWord = targetWord === '할수있습니다' ? '할 수 있습니다' : '할 수 있도록';
-        edits.push({
-          id: 'spell-space',
-          type: 'replace',
-          category: '띄어쓰기 교정',
-          before: targetWord,
-          after: fixedWord,
-          reason: '의존명사 "수"는 앞말과 띄어 쓰는 것이 올바른 맞춤법입니다.',
-          applied: false,
-        });
-      }
-
-      edits.push({
-        id: 'enhance-conclusion',
-        type: 'append',
-        category: '결론부 실행력 문장 보강',
-        before: '',
-        after: '특히 현장의 문제를 데이터로 분석하고 끝까지 해결해 온 실무 역량을 바탕으로 입사 후 즉각적인 성과 창출에 기여하겠습니다.',
-        reason: '추상적인 포부 대신 입사 후 현업에 바로 기여할 수 있는 구체적 실행 의지를 덧붙여 설득력을 높였습니다.',
-        applied: false,
+        };
       });
+    }
+
+    const polished = payload.polished_text || payload.corrected_text || payload.result || '';
+    if (polished && polished.trim() && polished.trim() !== originalText.trim()) {
+      return [
+        {
+          id: 'polished-full',
+          type: 'full_replace',
+          category: 'AI 문장 다듬기',
+          before: originalText,
+          after: polished.trim(),
+          reason: '입력한 문항 전체를 자연스럽고 명확한 표현으로 다듬었습니다.',
+          applied: false,
+        },
+      ];
+    }
+
+    return [];
+  };
+
+  const handleRunCoaching = async () => {
+    if (!activeItem || !activeItem.content.trim() || isCoaching) return;
+    setIsCoaching(true);
+    setCoachResult(null);
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/cover-letter/proofread`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          section_key: inferSectionKey(activeItem.question),
+          section_title: activeItem.question,
+          content: activeItem.content,
+        }),
+      });
+
+      if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(errText || `HTTP ${res.status}`);
+      }
+
+      const data = await res.json();
+      const payload = data.data || data;
+      const edits = normalizeEdits(payload, activeItem.content);
 
       setCoachResult({
         targetId: activeItem.id,
         edits,
       });
+
+      if (edits.length === 0 && showToast) {
+        showToast('추가로 수정할 제안이 없습니다.');
+      }
+    } catch (err) {
+      console.error('맞춤법 코칭 오류:', err);
+      if (showToast) showToast(`코칭 요청에 실패했습니다: ${err.message}`);
+    } finally {
       setIsCoaching(false);
-    }, 450);
+    }
   };
 
   const handleApplySingleEdit = (targetId, edit) => {
@@ -168,7 +284,9 @@ export default function CoverLetterPage() {
       prev.map((item) => {
         if (item.id !== targetId) return item;
         let updated = item.content;
-        if (edit.type === 'replace' && edit.before) {
+        if (edit.type === 'full_replace') {
+          updated = edit.after;
+        } else if (edit.type === 'replace' && edit.before) {
           updated = updated.replaceAll(edit.before, edit.after);
         } else if (edit.type === 'append') {
           const spacer = updated.trim() ? ' ' : '';
@@ -193,6 +311,7 @@ export default function CoverLetterPage() {
     if (!coachResult) return;
     coachResult.edits.filter((e) => !e.applied).forEach((edit) => handleApplySingleEdit(targetId, edit));
   };
+
   return (
     <div className="max-w-7xl mx-auto space-y-6 pb-16">
       <div className="flex flex-wrap justify-between items-center gap-4 print:hidden">
@@ -222,18 +341,28 @@ export default function CoverLetterPage() {
                 </div>
                 <div>
                   <p className="text-xs font-extrabold text-[#162419]">
-                    {uploadedFile ? `✅ 첨부된 파일: ${uploadedFile}` : '기존 자기소개서 파일 첨부하기 (.xlsx, .docx, .txt)'}
+                    {isParsing
+                      ? `⏳ 파일 분석 중: ${uploadedFile}`
+                      : uploadedFile
+                        ? `✅ 첨부된 파일: ${uploadedFile}`
+                        : '기존 자기소개서 파일 첨부하기 (.xlsx, .docx, .txt)'}
                   </p>
                   <p className="text-[11px] text-[#2f6f44] mt-0.5">
-                    엑셀·워드 파일을 첨부하면 작성된 자소서 본문을 읽어 아래 항목 화면에 자동 출력합니다
+                    엑셀·워드 파일을 첨부하면 AI가 지원 동기·직무 경험·성장과정으로 분류해 자동 출력합니다
                   </p>
                 </div>
               </div>
               <span className="px-3.5 py-2 bg-white text-[#2f6f44] font-extrabold text-xs rounded-xl border border-[#b5d9be] shrink-0">
-                파일 첨부
+                {isParsing ? '분석 중...' : '파일 첨부'}
               </span>
             </div>
-            <input type="file" accept=".xlsx,.xls,.csv,.docx,.txt" onChange={handleFileUpload} className="hidden" />
+            <input
+              type="file"
+              accept=".xlsx,.xls,.csv,.docx,.txt"
+              disabled={isParsing}
+              onChange={handleFileUpload}
+              className="hidden"
+            />
           </label>
 
           {items.map((item, idx) => {
@@ -368,6 +497,7 @@ export default function CoverLetterPage() {
               </div>
             );
           })}
+
           <div className="bg-[#fbfdfb] p-5 rounded-2xl border border-dashed border-[#2f6f44] space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-extrabold text-[#162419] flex items-center gap-1.5">

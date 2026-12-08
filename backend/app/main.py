@@ -5,9 +5,7 @@ from uuid import UUID, uuid4
 from dotenv import load_dotenv
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from app.routers import cover_letter
 
-app.include_router(cover_letter.router)
 ROOT_DIR = Path(__file__).resolve().parents[2]
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 load_dotenv(ROOT_DIR / ".env", override=False)
@@ -20,6 +18,7 @@ from app.routers import (
     applications,
     auth,
     comparisons,
+    cover_letter,
     dashboard,
     documents,
     interviews,
@@ -83,6 +82,7 @@ app.include_router(documents.router, prefix="/api")
 app.include_router(interviews.router, prefix="/api")
 app.include_router(dashboard.router, prefix="/api")
 app.include_router(comparisons.router, prefix="/api")
+app.include_router(cover_letter.router)
 
 
 @app.get("/", tags=["root"])
