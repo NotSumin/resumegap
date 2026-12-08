@@ -1,9 +1,11 @@
 import { createContext, useContext, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Link, useLocation } from 'react-router-dom';
-import { FileText, PenTool, MessageSquareHeart, Hand, CheckCircle2 } from 'lucide-react';
+import { FileText, PenTool, MessageSquareHeart, Hand, CheckCircle2, Compass } from 'lucide-react';
 import './App.css';
 import ResumeBuilderPage from './pages/ResumeBuilderPage';
 import CoverLetterPage from './pages/CoverLetterPage';
+import AnalyzePage from './pages/AnalyzePage';
+import ReportPage from './pages/ReportPage';
 import InterviewPage from './pages/InterviewPage';
 
 const CareerContext = createContext();
@@ -15,7 +17,8 @@ function NavLayout({ children, toast }) {
   const menus = [
     { path: '/resume-builder', label: '1. 한글 이력서 작성', icon: FileText },
     { path: '/cover-letter', label: '2. 자소서 · 맞춤법 코칭', icon: PenTool },
-    { path: '/interview', label: '3. AI 실전 모의면접', icon: MessageSquareHeart },
+    { path: '/analyze', label: '3. 공고 매칭 · 갭 진단', icon: Compass },
+    { path: '/interview', label: '4. AI 실전 모의면접', icon: MessageSquareHeart },
   ];
 
   return (
@@ -90,6 +93,8 @@ export default function App() {
             <Route path="/" element={<Navigate to="/resume-builder" replace />} />
             <Route path="/resume-builder" element={<ResumeBuilderPage />} />
             <Route path="/cover-letter" element={<CoverLetterPage />} />
+            <Route path="/analyze" element={<AnalyzePage />} />
+            <Route path="/report/:id" element={<ReportPage />} />
             <Route path="/interview" element={<InterviewPage />} />
           </Routes>
         </NavLayout>
