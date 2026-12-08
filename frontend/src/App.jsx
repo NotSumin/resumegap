@@ -1,8 +1,8 @@
-import { lazy, Suspense, createContext, useContext, useState, useEffect } from 'react';
+import { lazy, Suspense, useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Link, useLocation, useNavigate } from 'react-router-dom';
 import { FileText, PenTool, MessageSquareHeart, Hand, CheckCircle2, Compass, LogIn, UserCheck } from 'lucide-react';
 import './App.css';
-import { CareerContext } from './CareerContext.js';
+import { CareerContext, useCareer } from './CareerContext.js';
 import { apiRequest, clearSession, getAccessToken, saveSession } from './api.js';
 const AuthPage = lazy(() => import('./AuthPage.jsx'));
 const AccountRecoveryPage = lazy(() => import('./AccountRecoveryPage.jsx'));
@@ -15,8 +15,7 @@ import ReportPage from './pages/ReportPage';
 import InterviewPage from './pages/InterviewPage';
 import LoginModal from './components/LoginModal';
 
-const CareerContext = createContext();
-export const useCareer = () => useContext(CareerContext);
+export { useCareer };
 
 function NavLayout({ children, toast, user, onOpenLogin, onLogout }) {
   const location = useLocation();
@@ -148,7 +147,7 @@ function NavLayout({ children, toast, user, onOpenLogin, onLogout }) {
   );
 }
 
-export default function App() {
+function AppContent() {
   const navigate = useNavigate();
   const [toast, setToast] = useState('');
   const [user, setUser] = useState(null);
@@ -207,7 +206,6 @@ export default function App() {
 
   return (
     <CareerContext.Provider value={{ sharedData, setSharedData, showToast, user }}>
-      <BrowserRouter>
         <NavLayout
           toast={toast}
           user={user}
@@ -241,7 +239,14 @@ export default function App() {
             showToast(`${userData.name}님 환영합니다!`);
           }}
         />
-      </BrowserRouter>
     </CareerContext.Provider>
+  );
+}
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <AppContent />
+    </BrowserRouter>
   );
 }
