@@ -171,30 +171,38 @@ export default function InterviewPage({ user, onLogin }) {
     if (stage === 'main' || stage === 'follow_up') answerRef.current?.focus();
   }, [stage]);
 
-  const startInterview = async () => {
+  const startInterview = async (nextMode = mode) => {
     setLoading(true);
     setError('');
     setNotice('');
-    setInput('');
-    setInterview(null);
-    setMessages([]);
-    setAnswers([]);
-    setQuestionIndex(0);
     try {
       const session = await apiRequest('/interviews', {
         method: 'POST',
-        body: { mode, job_id: jobId, resume_id: resumeId },
+        body: { mode: nextMode, job_id: jobId, resume_id: resumeId },
       });
       if (!session.questions?.length) throw new Error('질문을 만들지 못했습니다. 다시 시작해 주세요.');
+      setMode(nextMode);
       setInterview(session);
+      setAnswers([]);
+      setQuestionIndex(0);
+      setInput('');
       setStage('main');
       setMessages([{ sender: 'ai', text: `안녕하세요. ${job?.title || resume?.headline || '지원 직무'} 면접을 시작하겠습니다. 답변은 편하게 작성해 주세요.\n\n${session.questions[0].prompt}`, kind: 'question' }]);
     } catch (requestError) {
-      setStage('setup');
       setError(requestError.message || '면접을 시작하지 못했습니다.');
     } finally {
       setLoading(false);
     }
+  };
+
+  const selectInterviewMode = (nextMode) => {
+    if (nextMode === mode) return;
+    if (stage === 'setup') {
+      setMode(nextMode);
+      return;
+    }
+    if (input.trim() && !window.confirm('입력 중인 답변은 아직 저장되지 않았습니다. 답변을 버리고 선택한 유형의 새 면접을 시작할까요? 이미 전송한 답변은 기존 연습 기록에 남습니다.')) return;
+    void startInterview(nextMode);
   };
 
   const attachResumeFile = async (event) => {
@@ -428,19 +436,25 @@ export default function InterviewPage({ user, onLogin }) {
             <h1 className="text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">실전처럼 묻고, 답변을 다듬어요</h1>
             <p className="mt-2 text-sm leading-6 text-slate-600">지원 직무에 맞춘 질문에 답하고, 꼬리 질문까지 연습한 뒤 구체적인 개선점을 확인하세요.</p>
           </div>
-          {stage !== 'setup' && <div className="flex gap-2"><button type="button" onClick={endInterview} disabled={stage === 'complete' || loading} className="inline-flex items-center gap-2 rounded-xl border border-white bg-white/90 px-4 py-2.5 text-sm font-bold text-slate-700 shadow-sm transition hover:bg-white disabled:opacity-50">면접 종료</button><button type="button" onClick={restart} className="inline-flex items-center gap-2 rounded-xl border border-white bg-white/90 px-4 py-2.5 text-sm font-bold text-slate-700 shadow-sm transition hover:bg-white"><RefreshCw className="h-4 w-4" /> 새 연습</button></div>}
+          {stage !== 'setup' && <div className="flex gap-2"><button type="button" onClick={endInterview} disabled={stage === 'complete' || loading} className="inline-flex items-center gap-2 rounded-xl border border-white bg-white/90 px-4 py-2.5 text-sm font-bold text-slate-700 shadow-sm transition hover:bg-white disabled:opacity-50">면접 종료</button>{!isMember && <button type="button" onClick={restart} className="inline-flex items-center gap-2 rounded-xl border border-white bg-white/90 px-4 py-2.5 text-sm font-bold text-slate-700 shadow-sm transition hover:bg-white"><RefreshCw className="h-4 w-4" /> 유형 바꿔 새 연습</button>}</div>}
         </div>
-        <div className="relative mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="relative mt-6">
+          <div className="mb-3">
+            <h2 className="text-sm font-extrabold text-slate-800">면접 유형 선택</h2>
+            <p className="mt-1 text-xs text-slate-500">원하는 유형을 고른 뒤 면접을 시작하세요. 진행 중 다른 유형을 고르면 같은 공고·이력서로 새 면접을 바로 시작합니다.</p>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           {MODES.map((item, index) => {
             const Icon = item.icon;
             const active = mode === item.id;
-            return <button key={item.id} type="button" disabled={stage !== 'setup' || loading} onClick={() => setMode(item.id)} aria-pressed={active} className={`rounded-2xl border p-4 text-left transition ${active ? 'border-emerald-500 bg-white shadow-md shadow-emerald-900/5 ring-2 ring-emerald-100' : 'border-white/80 bg-white/65 hover:border-emerald-200 hover:bg-white'} disabled:cursor-default`}>
+            return <button key={item.id} type="button" disabled={loading} onClick={() => selectInterviewMode(item.id)} aria-pressed={active} className={`rounded-2xl border p-4 text-left transition ${active ? 'border-emerald-500 bg-white shadow-md shadow-emerald-900/5 ring-2 ring-emerald-100' : 'border-white/80 bg-white/65 hover:border-emerald-200 hover:bg-white'} disabled:cursor-default disabled:opacity-60`}>
               <div className="flex items-center justify-between"><span className={`flex h-9 w-9 items-center justify-center rounded-xl ${active ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600'}`}><Icon className="h-4 w-4" /></span>{active && <Check className="h-4 w-4 text-emerald-700" />}</div>
               <p className="mt-3 text-sm font-extrabold text-slate-900">{index + 1}. {item.label}</p>
               <p className="mt-1 text-xs text-slate-600">{item.subtitle}</p>
               <p className="mt-2 text-[11px] font-medium text-slate-400">{item.detail}</p>
             </button>;
           })}
+          </div>
         </div>
       </section>
 
@@ -501,7 +515,7 @@ export default function InterviewPage({ user, onLogin }) {
                 </div>}
             </div>)}
             {loading && <div className="flex items-center gap-2 text-xs font-medium text-slate-400"><span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />답변을 정리하고 있어요…</div>}
-            {stage === 'complete' && <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5"><div className="flex items-center gap-2 text-emerald-900"><CheckCircle2 className="h-5 w-5" /><h3 className="font-extrabold">연습을 마쳤어요</h3></div><p className="mt-2 text-sm leading-6 text-emerald-900/80">질문별 코칭을 다시 읽고, 답변에서 본인 역할과 확인 가능한 결과가 드러나는지 살펴보세요. 연습 기록은 마이페이지에서 확인할 수 있습니다.</p><div className="mt-4 flex flex-wrap gap-2"><button type="button" onClick={restart} className="rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-800">다른 유형 연습</button><a href="/mypage" className="rounded-xl border border-emerald-200 bg-white px-4 py-2.5 text-sm font-bold text-emerald-900 hover:bg-emerald-100">저장 기록 보기</a></div></div>}
+            {stage === 'complete' && <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5"><div className="flex items-center gap-2 text-emerald-900"><CheckCircle2 className="h-5 w-5" /><h3 className="font-extrabold">연습을 마쳤어요</h3></div><p className="mt-2 text-sm leading-6 text-emerald-900/80">질문별 코칭을 다시 읽고, 답변에서 본인 역할과 확인 가능한 결과가 드러나는지 살펴보세요. 연습 기록은 마이페이지에서 확인할 수 있습니다.</p><div className="mt-4 flex flex-wrap gap-2"><button type="button" onClick={restart} className="rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-800">다른 유형 선택</button><a href="/mypage" className="rounded-xl border border-emerald-200 bg-white px-4 py-2.5 text-sm font-bold text-emerald-900 hover:bg-emerald-100">저장 기록 보기</a></div></div>}
           </div>
           {stage !== 'complete' && <form onSubmit={handleSend} className="border-t border-slate-100 bg-white p-4 sm:p-5"><label htmlFor="interview-answer" className="mb-2 block text-xs font-bold text-slate-600">{stage === 'follow_up' ? '꼬리 질문 답변' : '내 답변'}</label><div className="flex items-end gap-2"><textarea id="interview-answer" ref={answerRef} rows={3} maxLength={5000} disabled={loading} value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} placeholder={stage === 'follow_up' ? '본인이 맡은 역할과 결과를 구체적으로 덧붙여 보세요. (Enter 전송 · Shift+Enter 줄바꿈)' : '답변을 입력해 주세요. 상황, 행동, 결과를 구체적으로 적으면 더 도움이 돼요. (Enter 전송 · Shift+Enter 줄바꿈)'} className="min-h-[82px] flex-1 resize-y rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm leading-6 text-slate-800 outline-none transition focus:border-emerald-500 focus:bg-white disabled:opacity-60" /><button type="submit" disabled={!input.trim() || loading} className="inline-flex h-11 shrink-0 items-center gap-2 rounded-xl bg-emerald-700 px-4 text-sm font-bold text-white transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-45"><Send className="h-4 w-4" /><span className="hidden sm:inline">{stage === 'follow_up' ? '답변 마치기' : '답변 전송'}</span></button></div><div className="mt-2 flex items-center justify-between text-[11px] text-slate-400"><span>{stage === 'follow_up' ? '후속 답변을 마치면 피드백과 다음 질문이 나옵니다.' : '답변을 전송하면 이어서 꼬리 질문이 나옵니다.'}</span><span>{input.length} / 5,000</span></div>{stage === 'follow_up' && <button type="button" disabled={loading} onClick={() => void skipFollowUp()} className="mt-2 text-xs font-semibold text-slate-500 underline decoration-slate-300 underline-offset-4 hover:text-slate-800 disabled:opacity-50">꼬리 질문 건너뛰고 피드백 보기</button>}</form>}
         </div>

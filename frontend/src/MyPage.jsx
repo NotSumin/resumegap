@@ -37,6 +37,31 @@ function SectionHeading({ eyebrow, title, description, action }) {
   )
 }
 
+function DocumentPreviewModal({ title, subtitle, onClose, children }) {
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') onClose()
+    }
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('keydown', closeOnEscape)
+      document.body.style.overflow = previousOverflow
+    }
+  }, [onClose])
+
+  return <div className="document-preview-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
+    <section className="document-preview-dialog" role="dialog" aria-modal="true" aria-label={`${title} 문서 미리보기`}>
+      <header className="document-preview-header">
+        <div><span className="eyebrow">DOCUMENT PREVIEW</span><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div>
+        <button className="document-preview-close" type="button" onClick={onClose} aria-label="미리보기 닫기">×</button>
+      </header>
+      <div className="document-preview-body">{children}</div>
+    </section>
+  </div>
+}
+
 function ResourceError({ error, onRetry }) {
   if (!error) return null
   return <div className="resource-error"><Icon name="alert" size={17} /><span>{error}</span>{onRetry && <button type="button" onClick={onRetry}>다시 불러오기</button>}</div>
@@ -102,12 +127,11 @@ function ResumeDetails({ resume }) {
     ['교육', sections.training || []],
     ['활동', sections.activities || []],
   ].filter(([, entries]) => entries.length > 0)
-  if (!resume.summary && !resume.content && groups.length === 0) return null
+  if (!resume.summary && !resume.content && groups.length === 0 && !resume.skills?.length) return <div className="document-preview-empty">아직 등록된 이력서 내용이 없습니다.</div>
 
-  return <details className="resume-details">
-    <summary>이력서 내용 보기</summary>
-    <div className="resume-detail-body">
+  return <div className="resume-detail-body">
       {resume.summary && <section><h4>요약</h4><p>{resume.summary}</p></section>}
+      {resume.skills?.length > 0 && <section><h4>핵심 기술</h4><div className="skill-chips">{resume.skills.map((skill) => <span key={skill}>{skill}</span>)}</div></section>}
       {groups.map(([label, entries]) => <section key={label}>
         <h4>{label}</h4>
         <div className="resume-detail-list">{entries.map((entry, index) => {
@@ -129,8 +153,7 @@ function ResumeDetails({ resume }) {
         })}</div>
       </section>)}
       {resume.content && <section><h4>이력서 원문</h4><p className="resume-original-content">{resume.content}</p></section>}
-    </div>
-  </details>
+  </div>
 }
 
 function ResumeCreateForm({ onCancel, onCreate }) {
@@ -200,6 +223,7 @@ function ResumeCreateForm({ onCancel, onCreate }) {
 
 function ResumeCard({ resume, onSave, onDownload, downloading, notify }) {
   const [editing, setEditing] = useState(false)
+  const [previewing, setPreviewing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [form, setForm] = useState({ name: resume.name, headline: resume.headline || '', summary: resume.summary || '', content: resume.content || '', skills: (resume.skills || []).join(', ') })
   const change = (event) => setForm((current) => ({ ...current, [event.target.name]: event.target.value }))
@@ -220,12 +244,13 @@ function ResumeCard({ resume, onSave, onDownload, downloading, notify }) {
     }
   }
 
-  return <article className="resume-card" key={resume.id}>
+  return <>
+  <article className="resume-card" key={resume.id}>
     <div className="resume-card-top"><span className="resume-document-icon"><Icon name="file" size={23} /></span><span className="resume-tag">이력서</span></div>
     <h3>{resume.name}</h3><p className="resume-headline">{resume.headline || resume.summary || '제목이 등록되지 않았습니다.'}</p>
     {resume.file_name && <p className="resume-filename">원본 파일 · {resume.file_name}</p>}
     {resume.skills?.length > 0 ? <div className="skill-chips">{resume.skills.slice(0, 5).map((skill) => <span key={skill}>{skill}</span>)}{resume.skills.length > 5 && <span>+{resume.skills.length - 5}</span>}</div> : <div className="resume-no-skills">등록된 기술 정보가 없습니다.</div>}
-    <ResumeDetails resume={resume} />
+    <button className="document-preview-button" type="button" onClick={() => setPreviewing(true)}><Icon name="file" size={16} /> 이력서 전체 보기</button>
     <div className="resume-card-footer"><span>{resume.sections?.experience?.length || 0}개 경력 · {resume.sections?.projects?.length || 0}개 프로젝트</span><div><button className="button button-outline button-small" type="button" onClick={() => onDownload(resume, 'pdf')} disabled={downloading.startsWith(resume.id)}>{downloading === `${resume.id}-pdf` ? '준비 중...' : 'PDF'}</button><button className="button button-outline button-small" type="button" onClick={() => onDownload(resume, 'docx')} disabled={downloading.startsWith(resume.id)}>{downloading === `${resume.id}-docx` ? '준비 중...' : 'Word'}</button></div></div>
     {editing ? <form className="resume-editor" onSubmit={submit}>
       <label className="field-label">이름<input name="name" value={form.name} onChange={change} maxLength={100} required /></label>
@@ -236,6 +261,8 @@ function ResumeCard({ resume, onSave, onDownload, downloading, notify }) {
       <div className="form-actions"><button className="button button-quiet button-small" type="button" onClick={() => setEditing(false)}>취소</button><button className="button button-primary button-small" type="submit" disabled={saving}>{saving ? '저장 중...' : '이력서 저장'}</button></div>
     </form> : <button className="resume-edit-link" type="button" onClick={() => { setForm({ name: resume.name, headline: resume.headline || '', summary: resume.summary || '', content: resume.content || '', skills: (resume.skills || []).join(', ') }); setEditing(true) }}>이력서 수정 <Icon name="chevron" size={14} /></button>}
   </article>
+  {previewing && <DocumentPreviewModal title={resume.name} subtitle={resume.headline || '이력서'} onClose={() => setPreviewing(false)}><ResumeDetails resume={resume} /></DocumentPreviewModal>}
+  </>
 }
 
 function ResumesView({ resumes, error, onRetry, onSave, onCreate, notify }) {
@@ -262,8 +289,9 @@ function ResumesView({ resumes, error, onRetry, onSave, onCreate, notify }) {
 
 function DocumentItem({ document, onSave, notify }) {
   const [editing, setEditing] = useState(false)
+  const [previewing, setPreviewing] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [content, setContent] = useState(document.content)
+  const [content, setContent] = useState(document.content || '')
   const [reason, setReason] = useState(document.revision_reason || '')
   const [revisions, setRevisions] = useState(null)
   const [loadingRevisions, setLoadingRevisions] = useState(false)
@@ -294,17 +322,24 @@ function DocumentItem({ document, onSave, notify }) {
     }
   }
 
-  return <details className="document-card">
-    <summary><span className="document-icon"><Icon name="edit" size={19} /></span><span className="document-summary"><b>{document.title}</b><small>{document.kind === 'cover_letter' ? '자기소개서' : document.kind === 'resume_note' ? '이력서 메모' : '문서'}{document.revision_reason ? ` · ${document.revision_reason}` : ''}</small></span><span className="document-date">{dateLabel(document.updated_at)}</span><Icon name="chevron" size={17} /></summary>
+  const kindLabel = document.kind === 'cover_letter' ? '자기소개서' : document.kind === 'resume_note' ? '이력서 메모' : '기타 문서'
+  return <>
+  <details className="document-card">
+    <summary><span className="document-icon"><Icon name="edit" size={19} /></span><span className="document-summary"><span className="document-title-line"><b>{document.title}</b><em className="document-kind-tag">{kindLabel}</em></span><small>{document.revision_reason ? `수정 메모 · ${document.revision_reason}` : '저장된 문서'}</small><small className="document-excerpt">{shortText(document.content, 150) || '저장된 내용이 없습니다.'}</small></span><span className="document-date">{dateLabel(document.updated_at)}</span><Icon name="chevron" size={17} /></summary>
     <div className="document-detail">
       {editing ? <form className="document-editor" onSubmit={save}>
         <label className="field-label">수정 내용<textarea value={content} onChange={(event) => setContent(event.target.value)} maxLength={20000} rows={9} required /></label>
         <label className="field-label">수정 이유<input value={reason} onChange={(event) => setReason(event.target.value)} maxLength={2000} placeholder="예: 지원 직무에 맞춰 프로젝트 경험을 강조" /></label>
         <div className="form-actions"><button className="button button-quiet button-small" type="button" onClick={() => { setContent(document.content); setReason(document.revision_reason || ''); setEditing(false) }}>취소</button><button className="button button-primary button-small" type="submit" disabled={saving}>{saving ? '저장 중...' : '수정 저장'}</button></div>
-      </form> : <div className="document-content"><div><h4>현재 내용</h4><p>{document.content}</p></div>{document.original_content !== document.content && <div><h4>원문</h4><p>{document.original_content}</p></div>}<div className="document-actions"><button className="button button-outline button-small" type="button" onClick={() => { setContent(document.content); setReason(document.revision_reason || ''); setEditing(true) }}>문서 수정</button><button className="button button-quiet button-small" type="button" onClick={toggleRevisions}>{loadingRevisions ? '불러오는 중...' : revisions ? '수정 이력 닫기' : '수정 이력 보기'}</button></div></div>}
+      </form> : <div className="document-content"><div><h4>현재 내용</h4><p>{document.content}</p></div>{document.original_content !== document.content && <div><h4>원문</h4><p>{document.original_content}</p></div>}<div className="document-actions"><button className="button button-primary button-small" type="button" onClick={() => setPreviewing(true)}>전체 화면으로 보기</button><button className="button button-outline button-small" type="button" onClick={() => { setContent(document.content); setReason(document.revision_reason || ''); setEditing(true) }}>문서 수정</button><button className="button button-quiet button-small" type="button" onClick={toggleRevisions}>{loadingRevisions ? '불러오는 중...' : revisions ? '수정 이력 닫기' : '수정 이력 보기'}</button></div></div>}
       {revisions && <div className="revision-list"><h4>수정 기록 {revisions.length}건</h4>{revisions.length ? revisions.map((revision) => <article className="revision-item" key={revision.id}><div><b>{dateLabel(revision.created_at)}</b><span>{revision.reason || '수정 이유 미입력'}</span></div><p><strong>이전 내용</strong> · {shortText(revision.previous_content, 240)}</p><p><strong>수정본</strong> · {shortText(revision.content, 420)}</p></article>) : <p className="revision-empty">아직 수정 이력이 없습니다.</p>}</div>}
     </div>
   </details>
+  {previewing && <DocumentPreviewModal title={document.title} subtitle={document.kind === 'cover_letter' ? '자기소개서' : document.kind === 'resume_note' ? '이력서 메모' : '문서'} onClose={() => setPreviewing(false)}>
+    <div className="document-reading-paper"><h3>현재 내용</h3><pre>{document.content}</pre></div>
+    {document.original_content !== document.content && <div className="document-reading-paper document-reading-original"><h3>원문</h3><pre>{document.original_content}</pre></div>}
+  </DocumentPreviewModal>}
+  </>
 }
 
 function DocumentCreateForm({ onCreate, onCancel, notify }) {
@@ -343,11 +378,15 @@ function DocumentCreateForm({ onCreate, onCancel, notify }) {
 
 function DocumentsView({ documents, error, onRetry, onSave, onCreate, notify }) {
   const [adding, setAdding] = useState(false)
+  const [filter, setFilter] = useState('all')
+  const filters = [{ id: 'all', label: '전체' }, { id: 'cover_letter', label: '자기소개서' }, { id: 'resume_note', label: '이력서 메모' }, { id: 'other', label: '기타 문서' }]
+  const filteredDocuments = filter === 'all' ? documents : documents.filter((document) => document.kind === filter)
   return <>
     <SectionHeading eyebrow="MY DOCUMENTS" title="자소서와 문서" description="원문, 수정본, 수정 이유를 저장된 기록으로 확인하세요." action={<button className="button button-primary" type="button" onClick={() => setAdding((value) => !value)}><Icon name="plus" size={17} /> 문서 추가</button>} />
     <ResourceError error={error} onRetry={onRetry} />
     {adding && <DocumentCreateForm onCreate={onCreate} onCancel={() => setAdding(false)} notify={notify} />}
-    {documents.length ? <div className="document-list">{documents.map((document) => <DocumentItem document={document} key={document.id} onSave={onSave} notify={notify} />)}</div> : <div className="panel empty-state"><span className="empty-icon"><Icon name="edit" size={23} /></span><h3>저장된 문서가 없습니다</h3><p>자소서 초안을 저장하면 수정 이력과 함께 확인할 수 있습니다.</p></div>}
+    {documents.length > 0 && <div className="document-library-bar"><div><b>내 문서 보관함</b><span>총 {documents.length}개</span></div><div className="document-filter-list" role="group" aria-label="문서 종류 필터">{filters.map((item) => <button type="button" key={item.id} className={filter === item.id ? 'active' : ''} onClick={() => setFilter(item.id)}>{item.label}{item.id === 'all' ? ` ${documents.length}` : ` ${documents.filter((document) => document.kind === item.id).length}`}</button>)}</div></div>}
+    {documents.length ? filteredDocuments.length ? <div className="document-list">{filteredDocuments.map((document) => <DocumentItem document={document} key={document.id} onSave={onSave} notify={notify} />)}</div> : <div className="panel empty-state"><span className="empty-icon"><Icon name="edit" size={23} /></span><h3>이 종류로 저장된 문서가 없습니다</h3><p>다른 종류를 선택하거나 새 문서를 저장해 보세요.</p></div> : <div className="panel empty-state"><span className="empty-icon"><Icon name="edit" size={23} /></span><h3>저장된 문서가 없습니다</h3><p>자소서 초안을 저장하면 수정 이력과 함께 확인할 수 있습니다.</p><button className="button button-outline button-small" type="button" onClick={() => setAdding(true)}>첫 문서 저장</button></div>}
   </>
 }
 
