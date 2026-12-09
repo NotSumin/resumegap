@@ -304,19 +304,22 @@ export default function AnalyzePage() {
     return (
     <div className="space-y-10 pb-16">
       {/* 1. 웰컴 히어로 배너 */}
-      <section className="rounded-3xl bg-gradient-to-br from-amber-50 via-orange-50/70 to-stone-100 border border-amber-200/70 p-8 md:p-10 shadow-xs">
-        <div className="max-w-3xl space-y-4">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-amber-200 text-amber-700 text-xs font-bold shadow-2xs">
-            <HeartHandshake className="w-4 h-4 text-amber-500" />
-            <span>당신만의 1:1 AI 커리어 파트너</span>
+      <section className="relative overflow-hidden rounded-[28px] border border-emerald-100 bg-gradient-to-br from-[#f1fbf5] via-white to-[#f7f4ff] p-6 sm:p-8">
+        <div aria-hidden="true" className="pointer-events-none absolute -right-12 -top-24 h-72 w-72 rounded-full bg-emerald-100/70 blur-3xl" />
+        <div className="relative flex flex-wrap items-start justify-between gap-5">
+          <div className="max-w-none">
+            <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-white/90 px-3 py-1.5 text-xs font-bold text-emerald-800 shadow-sm">
+              <HeartHandshake className="w-4 h-4 text-emerald-700" />
+              <span>당신만의 1:1 AI 커리어 파트너</span>
+            </div>
+            <h1 className="text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">
+              내 이력서의 <span className="text-emerald-700">강점과 보완점</span>을 먼저 살피고,{' '}
+              기업 맞춤형 합격 전략을 세워보세요
+            </h1>
+            <p className="mt-2 text-sm leading-6 text-slate-600 lg:whitespace-nowrap">
+              이력서 내용과 채용 공고 링크를 입력하면 공고 요구 조건별 충족 현황과 역량 보완 방법을 정리해 드립니다.
+            </p>
           </div>
-          <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight text-stone-900 leading-snug">
-            내 이력서의 <span className="text-amber-600">강점과 보완점</span>을 먼저 살피고,{' '}
-            기업 맞춤형 합격 전략을 세워보세요
-          </h1>
-          <p className="text-stone-600 text-sm md:text-base leading-relaxed">
-            이력서 내용과 채용 공고 링크를 입력하면 공고 요구 조건별 충족 현황과 역량 보완 방법을 정리해 드립니다.
-          </p>
         </div>
       </section>
 
@@ -497,14 +500,14 @@ export default function AnalyzePage() {
                   value={jobUrl}
                   onChange={(e) => setJobUrl(e.target.value)}
                   placeholder="채용 공고 링크(URL)를 붙여넣으세요 (예: https://saramin.co.kr...)"
-                  className="w-full pl-9 pr-3 py-2.5 bg-[#FAF8F5] border border-stone-200 rounded-xl text-xs text-stone-700 outline-none focus:bg-white focus:border-amber-500"
+                  className="w-full pl-9 pr-3 py-3.5 bg-[#FAF8F5] border border-stone-200 rounded-xl text-xs text-stone-700 outline-none focus:bg-white focus:border-amber-500"
                 />
               </div>
               <button
                 type="button"
                 disabled={isFetchingJob}
                 onClick={handleAnalyzeJobUrl}
-                className="px-4 py-2.5 bg-stone-800 hover:bg-stone-900 disabled:bg-stone-400 text-white text-xs font-bold rounded-xl transition shrink-0 cursor-pointer flex items-center gap-1.5"
+                className="px-4 py-3.5 bg-stone-800 hover:bg-stone-900 disabled:bg-stone-400 text-white text-xs font-bold rounded-xl transition shrink-0 cursor-pointer flex items-center gap-1.5"
               >
                 {isFetchingJob && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 <span>{isFetchingJob ? 'AI 분석 중...' : '공고 분석'}</span>
@@ -526,35 +529,35 @@ export default function AnalyzePage() {
                 <div className="bg-[#FAF8F5] rounded-xl border border-stone-200/80 overflow-hidden">
                   <div className="p-4 space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-stone-800 text-white text-[10px] font-bold">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-stone-800 text-white text-[11px] font-bold">
                         <FileText className="w-3 h-3" /> 실제 채용 공고 원문 기준
                       </span>
                       {sourceCheckedAt && (
-                        <span className="text-[11px] text-stone-500">공고 확인일: {sourceCheckedAt}</span>
+                        <span className="text-xs text-stone-500">공고 확인일: {sourceCheckedAt}</span>
                       )}
                     </div>
 
-                    <div className="flex items-center gap-1.5 text-xs font-extrabold text-stone-900">
+                    <div className="flex items-center gap-1.5 text-base font-extrabold text-stone-900">
                       <Target className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                       <span>{companyName} · {jobTitle}</span>
                     </div>
 
                     {/* 접힌 상태에서도 항상 보이는 4가지 핵심 요약 박스 */}
-                    <div className="grid grid-cols-2 gap-2 text-[11px]">
+                    <div className="grid grid-cols-2 gap-2 text-sm">
                       <div className="bg-white px-2.5 py-1.5 rounded-lg border border-stone-200/70">
-                        <span className="font-bold text-stone-500 block text-[10px]">모집 분야</span>
+                        <span className="font-bold text-stone-500 block text-xs">모집 분야</span>
                         <span className="font-semibold text-stone-800">{jobField || '공고 미기재'}</span>
                       </div>
                       <div className="bg-white px-2.5 py-1.5 rounded-lg border border-stone-200/70">
-                        <span className="font-bold text-stone-500 block text-[10px]">지역</span>
+                        <span className="font-bold text-stone-500 block text-xs">지역</span>
                         <span className="font-semibold text-stone-800">{jobLocation || '공고 미기재'}</span>
                       </div>
                       <div className="bg-white px-2.5 py-1.5 rounded-lg border border-stone-200/70">
-                        <span className="font-bold text-stone-500 block text-[10px]">필요 경력</span>
+                        <span className="font-bold text-stone-500 block text-xs">필요 경력</span>
                         <span className="font-semibold text-stone-800">{requiredExperience || '공고 미기재'}</span>
                       </div>
                       <div className="bg-white px-2.5 py-1.5 rounded-lg border border-stone-200/70">
-                        <span className="font-bold text-stone-500 block text-[10px]">필요 자격증</span>
+                        <span className="font-bold text-stone-500 block text-xs">필요 자격증</span>
                         <span className="font-semibold text-stone-800">
                           {requiredCertifications.length > 0 ? requiredCertifications.join(', ') : '필수 자격증 없음'}
                         </span>
@@ -567,19 +570,19 @@ export default function AnalyzePage() {
                         {requiredSkills.length > 0 && (
                           <div className="flex flex-wrap gap-1.5">
                             {requiredSkills.map((skill, idx) => (
-                              <span key={`req-${idx}`} className="px-2 py-0.5 rounded bg-rose-50 text-rose-600 border border-rose-200/70 text-[11px] font-semibold">
+                              <span key={`req-${idx}`} className="px-2 py-0.5 rounded bg-rose-50 text-rose-600 border border-rose-200/70 text-sm font-semibold">
                                 필수 · {skill}
                               </span>
                             ))}
                           </div>
                         )}
 
-                        <p className="text-xs text-stone-600 leading-relaxed">{jobSummary}</p>
+                        <p className="text-sm text-stone-600 leading-relaxed">{jobSummary}</p>
 
                         {preferredQualifications.length > 0 && (
                           <div className="flex flex-wrap gap-1.5">
                             {preferredQualifications.map((pref, idx) => (
-                              <span key={`pref-${idx}`} className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200/70 text-[11px] font-semibold">
+                              <span key={`pref-${idx}`} className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200/70 text-sm font-semibold">
                                 우대 · {pref}
                               </span>
                             ))}
@@ -587,13 +590,13 @@ export default function AnalyzePage() {
                         )}
 
                         {requiredQualifications.length > 0 && (
-                          <div className="text-[11px] text-stone-600">
+                          <div className="text-sm text-stone-600">
                             <span className="font-bold text-stone-700">기타 자격요건: </span>
                             {requiredQualifications.join(' · ')}
                           </div>
                         )}
                         {officialBenefits && (
-                          <div className="text-[11px] text-stone-600">
+                          <div className="text-sm text-stone-600">
                             <span className="font-bold text-stone-700">공고 내 명시 복지: </span>
                             {officialBenefits}
                           </div>
@@ -605,7 +608,7 @@ export default function AnalyzePage() {
                   <button
                     type="button"
                     onClick={() => toggleSection('official')}
-                    className="w-full py-2 px-4 border-t border-stone-200 !bg-stone-200/80 hover:!bg-stone-300/90 text-[11px] font-bold text-stone-700 flex items-center justify-center gap-1 transition cursor-pointer"
+                    className="w-full py-2 px-4 border-t border-stone-200 !bg-stone-200/80 hover:!bg-stone-300/90 text-xs font-bold text-stone-700 flex items-center justify-center gap-1 transition cursor-pointer"
                   >
                     <span>{openSections.official ? '접기' : '펼치기'}</span>
                     {openSections.official ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
@@ -617,17 +620,17 @@ export default function AnalyzePage() {
                   <div className="bg-blue-50/40 rounded-xl border border-blue-200/70 overflow-hidden">
                     <div className="p-4 space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-600 text-white text-[10px] font-bold">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-600 text-white text-[11px] font-bold">
                           <Globe className="w-3 h-3" /> 외부 사이트 기업 정보 (참고용)
                         </span>
-                        <div className="text-[11px] text-stone-500">
+                        <div className="text-xs text-stone-500">
                           {companyInfoSources.length > 0 && <span>출처: {companyInfoSources.join(', ')}</span>}
                           {companyInfoCheckedAt && <span> · 확인일: {companyInfoCheckedAt}</span>}
                         </div>
                       </div>
 
                       {/* 접힘 상태에서도 항상 상단에 보이는 핵심 2개 항목 */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
                         <div className="bg-white p-2 rounded-lg border border-stone-100">
                           <span className="font-bold text-stone-700 block">💰 연봉 · 성과급</span>
                           <span className="text-stone-600">{companyDetails.salary_and_bonus}</span>
@@ -642,7 +645,7 @@ export default function AnalyzePage() {
                       {openSections.external && (
                         <div className="pt-2 border-t border-blue-200/60 space-y-2.5">
                           {(companyInfoStatus === 'unknown' || companyInfoStatus === 'mismatch' || dataDiscrepancyNote) && (
-                            <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900 flex items-start gap-1.5">
+                            <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-1.5">
                               <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
                               <span>
                                 {dataDiscrepancyNote ||
@@ -653,7 +656,7 @@ export default function AnalyzePage() {
                             </div>
                           )}
 
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
                             <div className="bg-white p-2 rounded-lg border border-stone-100">
                               <span className="font-bold text-stone-700 block">🎁 복지 (외부 기준)</span>
                               <span className="text-stone-600">{companyDetails.external_benefits}</span>
@@ -673,7 +676,7 @@ export default function AnalyzePage() {
                           </div>
 
                           {companyDetails.recent_news?.length > 0 && (
-                            <div className="bg-white p-2.5 rounded-lg border border-stone-100 text-[11px] space-y-1">
+                            <div className="bg-white p-2.5 rounded-lg border border-stone-100 text-sm space-y-1">
                               <span className="font-bold text-stone-700 block">📰 관련 최신 뉴스</span>
                               <ul className="text-stone-600 space-y-0.5">
                                 {companyDetails.recent_news.map((news, idx) => (
@@ -689,7 +692,7 @@ export default function AnalyzePage() {
                     <button
                       type="button"
                       onClick={() => toggleSection('external')}
-                      className="w-full py-2 px-4 border-t border-blue-200/60 bg-blue-100/40 hover:bg-blue-100/70 text-[11px] font-bold text-blue-800 flex items-center justify-center gap-1 transition cursor-pointer"
+                      className="w-full py-2 px-4 border-t border-blue-200/60 bg-blue-100/40 hover:bg-blue-100/70 text-xs font-bold text-blue-800 flex items-center justify-center gap-1 transition cursor-pointer"
                     >
                       <span>{openSections.external ? '접기' : '펼치기'}</span>
                       {openSections.external ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
@@ -700,12 +703,12 @@ export default function AnalyzePage() {
                 {/* [구분 3] 요구 조건별 매칭 & 보완 전략 (접힘 상태: 본문 숨김) */}
                 <div className="rounded-xl bg-amber-50/70 border border-amber-200/80 overflow-hidden flex flex-col">
                   <div className="p-4 flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 text-xs font-extrabold text-amber-900">
+                    <div className="flex items-center gap-1.5 text-base font-extrabold text-amber-900">
                       <Compass className="w-4 h-4 text-amber-600" />
                       <span>요구 조건별 매칭 & 보완 전략</span>
                     </div>
                     {previewMatch && (
-                      <span className="px-2.5 py-0.5 rounded-full bg-white border border-amber-300 text-[11px] font-bold text-amber-800">
+                      <span className="px-2.5 py-0.5 rounded-full bg-white border border-amber-300 text-sm font-bold text-amber-800">
                         조건 일치도 (참고치): {previewMatch.match_score}%
                       </span>
                     )}
@@ -715,32 +718,32 @@ export default function AnalyzePage() {
                     <div className="px-4 pb-4 pt-2 border-t border-amber-200/70 space-y-3">
                       {previewMatch?.requirement_matches?.length > 0 && (
                         <div className="space-y-1.5 bg-white/80 p-3 rounded-lg border border-amber-200/60">
-                          <div className="flex items-center gap-1 text-[11px] font-bold text-stone-700 mb-1">
+                          <div className="flex items-center gap-1 text-sm font-bold text-stone-700 mb-1">
                             <CheckSquare className="w-3.5 h-3.5 text-amber-600" />
                             <span>요구 조건별 충족 현황</span>
                           </div>
                           {previewMatch.requirement_matches.map((item, idx) => {
                             const badge = STATUS_BADGE[item.status] || STATUS_BADGE.review;
                             return (
-                              <div key={idx} className="flex items-center justify-between gap-2 text-[11px] py-1 border-b border-stone-100 last:border-b-0">
+                              <div key={idx} className="flex items-center justify-between gap-2 text-sm py-1 border-b border-stone-100 last:border-b-0">
                                 <span className="text-stone-700 font-medium truncate">{item.criterion}</span>
                                 <span 
                                   style={badge.style}
-                                  className="px-2.5 py-0.5 rounded-lg border text-[11px] font-bold shrink-0"
+                                  className="px-2.5 py-0.5 rounded-lg border text-sm font-bold shrink-0"
                                 >
                                   {badge.label}
                                 </span>
                               </div>
                             );
                           })}
-                          <p className="text-[10px] text-stone-500 pt-1">
+                          <p className="text-[11px] text-stone-500 pt-1">
                             * 위 일치도는 이력서와 공고 조건 대조 결과로, 실제 서류 합격 확률을 보장하지 않는 참고 지표입니다.
                           </p>
                         </div>
                       )}
 
                       {jobStrategy && (
-                        <p className="text-xs text-stone-700 leading-relaxed">{jobStrategy}</p>
+                        <p className="text-sm text-stone-700 leading-relaxed">{jobStrategy}</p>
                       )}
                     </div>
                   )}
@@ -751,7 +754,7 @@ export default function AnalyzePage() {
                     onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#fde68a')}
                     onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#fef3c7')}
                     style={{ backgroundColor: '#fef3c7', borderColor: '#fde68a' }}
-                    className="w-full py-2 px-4 border-t text-[11px] font-bold text-amber-950 flex items-center justify-center gap-1 transition cursor-pointer mt-auto"
+                    className="w-full py-2 px-4 border-t text-xs font-bold text-amber-950 flex items-center justify-center gap-1 transition cursor-pointer mt-auto"
                   >
                     <span>{openSections.strategy ? '접기' : '펼치기'}</span>
                     {openSections.strategy ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
@@ -784,6 +787,25 @@ export default function AnalyzePage() {
       </div> */}
 
       {/* 로딩 모달 */}
+      {isFetchingJob && (
+        <div role="status" aria-live="polite" className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4 print:hidden">
+          <div className="bg-[#fbfdfb] w-full max-w-sm rounded-3xl border border-[#b5d9be] p-7 text-center shadow-2xl space-y-4">
+            <div className="w-14 h-14 rounded-2xl bg-[#e3f0e5] text-[#2f6f44] flex items-center justify-center mx-auto">
+              <Loader2 className="w-8 h-8 animate-spin" />
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="text-base font-black text-[#162419]">채용 공고를 분석하고 있습니다</h3>
+              <p className="text-xs text-[#546657] leading-relaxed">
+                공고 내용과 기업 정보를 확인하고 있습니다.
+              </p>
+            </div>
+            <div className="w-full bg-[#e3f0e5] h-1.5 rounded-full overflow-hidden">
+              <div className="bg-[#2f6f44] h-full w-2/3 animate-pulse rounded-full" />
+            </div>
+          </div>
+        </div>
+      )}
+
       {Boolean(loadingStep) && (
         <div className="fixed inset-0 z-50 bg-stone-900/40 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-md w-full p-7 shadow-xl space-y-6 border border-stone-100">

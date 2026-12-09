@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  FileText, PenTool,Target, MessageSquareHeart, ArrowRight, MessageCircle, Send, X,
+  FileText, PenTool, Target, MessageSquareHeart, ArrowRight, MessageCircle, Send, X,
   CheckCircle2, ChevronDown, ChevronUp, Award, Users, TrendingUp
 } from 'lucide-react';
 import HeroMotionStage from '../components/HeroMotionStage';
@@ -44,6 +44,15 @@ const SERVICES = [
     icon: MessageSquareHeart,
     image: '/images/step4.jpg',
   },
+  {
+    step: 'STEP 05',
+    title: 'AI 이력서 개선 피드백',
+    desc: '저장한 이력서를 채용 공고와 비교해 보완할 역량과 문장별 개선 방향을 확인합니다.',
+    cta: '이력서 피드백 받기',
+    path: '/resume-feedback',
+    icon: FileText,
+    image: '/images/step1.jpg',
+  },
 ];
 
 const USAGE_STEPS = [
@@ -66,6 +75,11 @@ const USAGE_STEPS = [
     num: '4',
     title: 'AI 매칭 & 면접 준비',
     desc: '공고와의 역량 갭(Gap) 분석 리포트를 확인하고, 맞춤형 실전 모의면접으로 최종 합격을 준비합니다.',
+  },
+  {
+    num: '5',
+    title: '이력서 개선 피드백',
+    desc: '저장한 이력서를 채용 공고와 비교해 부족한 역량과 개선할 문장을 확인합니다.',
   },
 ];
 

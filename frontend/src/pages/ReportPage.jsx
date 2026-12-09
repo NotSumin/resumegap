@@ -55,19 +55,20 @@ function formatDate(isoStr) {
   return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
 }
 
-export default function ReportPage() {
-  const { id } = useParams();
+export default function ReportPage({ reportData, onReset }) {
+  const { id: routeId } = useParams();
   const location = useLocation();
+  const id = routeId || reportData?.analysis?.id;
 
-  const [analysis, setAnalysis] = useState(location.state?.analysis || null);
-  const [resume, setResume] = useState(location.state?.resume || null);
-  const [job, setJob] = useState(location.state?.job || null);
+  const [analysis, setAnalysis] = useState(reportData?.analysis || location.state?.analysis || null);
+  const [resume, setResume] = useState(reportData?.resume || location.state?.resume || null);
+  const [job, setJob] = useState(reportData?.job || location.state?.job || null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
   const [copiedIdx, setCopiedIdx] = useState(null);
   const [pdfPins, setPdfPins] = useState([]);
-  const pdfFileId = location.state?.pdfFileId || '';
-  const pdfAnchors = location.state?.pdfAnchors || [];
+  const pdfFileId = reportData?.pdfFileId || location.state?.pdfFileId || '';
+  const pdfAnchors = reportData?.pdfAnchors || location.state?.pdfAnchors || [];
   const [isAnnotating, setIsAnnotating] = useState(false);
   const [annotationError, setAnnotationError] = useState('');
 
@@ -78,7 +79,7 @@ export default function ReportPage() {
       setLoading(true);
       setErrorMsg('');
       try {
-        let currentAnalysis = location.state?.analysis;
+        let currentAnalysis = reportData?.analysis || location.state?.analysis;
         if (!currentAnalysis && id) {
           currentAnalysis = await apiRequest(`/analyses/${id}`);
         }
@@ -125,7 +126,7 @@ export default function ReportPage() {
     return () => {
       isMounted = false;
     };
-  }, [id]);
+  }, [id, reportData]);
 
   const handleCopy = (text, idx) => {
     navigator.clipboard.writeText(text);
@@ -148,13 +149,24 @@ export default function ReportPage() {
         <AlertTriangle className="w-8 h-8 text-rose-500 mx-auto" />
         <h2 className="text-lg font-extrabold text-stone-900">리포트를 불러올 수 없습니다</h2>
         <p className="text-xs text-stone-600">{errorMsg || '요청하신 분석 결과가 존재하지 않습니다.'}</p>
-        <Link
-          to="/analyze"
-          className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-amber-500 text-white text-xs font-bold"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" />
-          <span>새로 분석하러 가기</span>
-        </Link>
+        {onReset ? (
+          <button
+            type="button"
+            onClick={onReset}
+            className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-amber-500 text-white text-xs font-bold"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>다시 분석하기</span>
+          </button>
+        ) : (
+          <Link
+            to="/analyze"
+            className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-amber-500 text-white text-xs font-bold"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>새로 분석하러 가기</span>
+          </Link>
+        )}
       </div>
     );
   }
@@ -170,10 +182,21 @@ export default function ReportPage() {
       <div className="bg-white rounded-3xl border border-stone-200/90 p-6 md:p-8 shadow-xs space-y-6">
         <div className="flex flex-wrap justify-between items-start gap-4 border-b border-stone-100 pb-5">
           <div className="space-y-1.5">
-            <Link to="/analyze" className="inline-flex items-center gap-1 text-xs font-bold text-stone-400 hover:text-amber-600 mb-1">
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>분석 조건 다시 설정하기</span>
-            </Link>
+            {onReset ? (
+              <button
+                type="button"
+                onClick={onReset}
+                className="inline-flex items-center gap-1 text-xs font-bold text-stone-400 hover:text-amber-600 mb-1"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>이력서 피드백 다시 시작하기</span>
+              </button>
+            ) : (
+              <Link to="/analyze" className="inline-flex items-center gap-1 text-xs font-bold text-stone-400 hover:text-amber-600 mb-1">
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>분석 조건 다시 설정하기</span>
+              </Link>
+            )}
             <div className="flex flex-wrap items-center gap-2">
               <span className="px-2.5 py-0.5 rounded-md bg-amber-100 text-amber-800 text-xs font-extrabold">
                 {job?.company || '기업 정보'}
