@@ -484,6 +484,11 @@ def insert_analysis(record: dict[str, Any], owner_id: str | None = None) -> None
     _insert("analyses", record)
 
 
+def list_analyses(owner_id: str | None = None) -> list[dict[str, Any]]:
+    # Show the most recently created analyses first in the member workspace.
+    return list(reversed(_list("analyses", owner_id)))
+
+
 def get_analysis(
     analysis_id: str, owner_id: str | None = None
 ) -> dict[str, Any] | None:

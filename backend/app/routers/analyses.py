@@ -101,6 +101,19 @@ def analyze_resume_match(
     )
 
 
+@router.get("", response_model=list[AnalysisResponse], summary="저장된 분석 결과 목록 조회")
+def list_analyses(
+    request: Request,
+    user: dict[str, str] | None = Depends(get_optional_user),
+) -> list[AnalysisResponse]:
+    records = (
+        database.list_analyses(user["id"])
+        if user
+        else guest_store.list_records("analyses", request.state.guest_id)
+    )
+    return [_analysis_response(record) for record in records]
+
+
 @router.get(
     "/{analysis_id}",
     response_model=AnalysisResponse,
