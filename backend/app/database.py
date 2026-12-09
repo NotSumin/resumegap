@@ -4,8 +4,10 @@ import json
 import os
 import sqlite3
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
+from uuid import uuid4
 
 
 _TABLE_FIELDS = {
@@ -120,6 +122,7 @@ _JSON_FIELDS = {
     "questions",
     "answers",
 }
+_TRASHABLE_TABLES = {"resumes", "jobs", "documents", "analyses", "interviews"}
 
 
 def _database_path() -> Path:
@@ -364,6 +367,99 @@ def initialize_database() -> None:
             )
             """
         )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS trash (
+                id TEXT PRIMARY KEY,
+                owner_id TEXT NOT NULL,
+                resource TEXT NOT NULL,
+                record_id TEXT NOT NULL,
+                payload_json TEXT NOT NULL,
+                deleted_at TEXT NOT NULL
+            )
+            """
+        )
+
+
+def move_to_trash(resource: str, record_id: str, owner_id: str) -> bool:
+    if resource not in _TRASHABLE_TABLES:
+        return False
+    owner_column = "owner_id" if resource in {"resumes", "jobs", "analyses"} else "user_id"
+    trash_id = str(uuid4())
+    now = datetime.now(timezone.utc).isoformat()
+    with _connect() as connection:
+        row = connection.execute(
+            f"SELECT * FROM {resource} WHERE id = ? AND {owner_column} = ?",
+            (record_id, owner_id),
+        ).fetchone()
+        record = _decode_row(resource, row)
+        if record is None:
+            return False
+        connection.execute(
+            "INSERT INTO trash (id, owner_id, resource, record_id, payload_json, deleted_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (trash_id, owner_id, resource, record_id, json.dumps(record, ensure_ascii=False), now),
+        )
+        connection.execute(
+            f"DELETE FROM {resource} WHERE id = ? AND {owner_column} = ?",
+            (record_id, owner_id),
+        )
+    return True
+
+
+def list_trash(owner_id: str) -> list[dict[str, Any]]:
+    with _connect() as connection:
+        rows = connection.execute(
+            "SELECT * FROM trash WHERE owner_id = ? ORDER BY deleted_at DESC",
+            (owner_id,),
+        ).fetchall()
+    return [
+        {
+            "id": row["id"],
+            "resource": row["resource"],
+            "record_id": row["record_id"],
+            "record": json.loads(row["payload_json"]),
+            "deleted_at": row["deleted_at"],
+        }
+        for row in rows
+    ]
+
+
+def restore_from_trash(trash_id: str, owner_id: str) -> bool:
+    with _connect() as connection:
+        row = connection.execute(
+            "SELECT * FROM trash WHERE id = ? AND owner_id = ?",
+            (trash_id, owner_id),
+        ).fetchone()
+        if row is None:
+            return False
+        resource = row["resource"]
+        if resource not in _TRASHABLE_TABLES:
+            return False
+        record = json.loads(row["payload_json"])
+        fields = _TABLE_FIELDS[resource]
+        connection.execute(
+            f"INSERT INTO {resource} ({', '.join(fields)}) VALUES ({', '.join('?' for _ in fields)})",
+            _encode_values(resource, record),
+        )
+        connection.execute("DELETE FROM trash WHERE id = ? AND owner_id = ?", (trash_id, owner_id))
+    return True
+
+
+def permanently_delete_from_trash(trash_id: str, owner_id: str) -> bool:
+    with _connect() as connection:
+        row = connection.execute(
+            "SELECT resource, record_id FROM trash WHERE id = ? AND owner_id = ?",
+            (trash_id, owner_id),
+        ).fetchone()
+        if row is None:
+            return False
+        if row["resource"] == "documents":
+            connection.execute(
+                "DELETE FROM document_revisions WHERE document_id = ? AND user_id = ?",
+                (row["record_id"], owner_id),
+            )
+        connection.execute("DELETE FROM trash WHERE id = ? AND owner_id = ?", (trash_id, owner_id))
+    return True
 
 
 def _encode_values(table: str, record: dict[str, Any]) -> tuple[Any, ...]:
@@ -462,6 +558,10 @@ def update_resume(
     return get_resume(resume_id, owner_id)
 
 
+def delete_resume(resume_id: str, owner_id: str) -> bool:
+    return move_to_trash("resumes", resume_id, owner_id)
+
+
 def insert_job(record: dict[str, Any], owner_id: str | None = None) -> None:
     record.setdefault("content", "")
     record.setdefault("required_qualifications", [])
@@ -479,6 +579,10 @@ def get_job(job_id: str, owner_id: str | None = None) -> dict[str, Any] | None:
     return _get("jobs", job_id, owner_id)
 
 
+def delete_job(job_id: str, owner_id: str) -> bool:
+    return move_to_trash("jobs", job_id, owner_id)
+
+
 def insert_analysis(record: dict[str, Any], owner_id: str | None = None) -> None:
     record["owner_id"] = owner_id
     _insert("analyses", record)
@@ -493,6 +597,10 @@ def get_analysis(
     analysis_id: str, owner_id: str | None = None
 ) -> dict[str, Any] | None:
     return _get("analyses", analysis_id, owner_id)
+
+
+def delete_analysis(analysis_id: str, owner_id: str) -> bool:
+    return move_to_trash("analyses", analysis_id, owner_id)
 
 
 def _ensure_column(
@@ -694,16 +802,7 @@ def update_document(
 
 
 def delete_document(document_id: str, user_id: str) -> bool:
-    with _connect() as connection:
-        connection.execute(
-            "DELETE FROM document_revisions WHERE document_id = ? AND user_id = ?",
-            (document_id, user_id),
-        )
-        cursor = connection.execute(
-            "DELETE FROM documents WHERE id = ? AND user_id = ?",
-            (document_id, user_id),
-        )
-    return cursor.rowcount > 0
+    return move_to_trash("documents", document_id, user_id)
 
 
 def insert_document_revision(record: dict[str, Any]) -> None:
@@ -780,12 +879,7 @@ def update_interview(
 
 
 def delete_interview(interview_id: str, user_id: str) -> bool:
-    with _connect() as connection:
-        cursor = connection.execute(
-            "DELETE FROM interviews WHERE id = ? AND user_id = ?",
-            (interview_id, user_id),
-        )
-    return cursor.rowcount > 0
+    return move_to_trash("interviews", interview_id, user_id)
 
 
 def public_usage_stats() -> dict[str, int]:

@@ -330,6 +330,11 @@ export default function ResumeBuilderPage() {
   const handleFileExtract = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > 10 * 1024 * 1024) {
+      showToast('이력서 파일은 10MB 이하로 첨부해 주세요.');
+      e.target.value = '';
+      return;
+    }
     setExtractingFileName(file.name);
     setIsExtracting(true);
     setDiagnosis(null);

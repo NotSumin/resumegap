@@ -9,7 +9,7 @@ from app.schemas import (
 from app.services.matching import MatchingService, analyze_match
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from openai import OpenAI
 from typing import Literal
 from pydantic import BaseModel, Field
@@ -159,6 +159,22 @@ def get_analysis(
             detail="분석 결과를 찾을 수 없습니다.",
         )
     return _analysis_response(record)
+
+
+@router.delete("/{analysis_id}", status_code=status.HTTP_204_NO_CONTENT, summary="분석 결과 삭제")
+def delete_analysis(
+    analysis_id: str,
+    request: Request,
+    user: dict[str, str] | None = Depends(get_optional_user),
+) -> Response:
+    deleted = (
+        database.delete_analysis(analysis_id, user["id"])
+        if user
+        else guest_store.delete("analyses", request.state.guest_id, analysis_id)
+    )
+    if not deleted:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="분석 결과를 찾을 수 없습니다.")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 class PdfAnchorInput(BaseModel):

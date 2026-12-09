@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Award, Bot, BriefcaseBusiness, Check, CheckCircle2, ChevronRight, CircleHelp, Clock3, FileText, MessageCircle, Mic2, RefreshCw, Send, Sparkles, Target, UserRound, X } from 'lucide-react';
+import { ArrowRight, Award, Bot, BriefcaseBusiness, Check, CheckCircle2, ChevronDown, CircleHelp, Clock3, FileText, MessageCircle, Mic2, Send, Sparkles, Target, UserRound, X } from 'lucide-react';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfjsWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { apiRequest, apiUpload } from '../api.js';
@@ -15,6 +15,33 @@ const MODES = [
 ];
 
 const STAR_LABELS = { situation: '상황', task: '과제', action: '행동', result: '결과' };
+
+function QuestionListChatbot({ expanded, onToggle, mode, job, resume, questions, loading, notice }) {
+  const modeLabel = MODES.find((item) => item.id === mode)?.label || MODES[0].label;
+  const questionList = questions?.length ? questions : (QUESTION_BANK[mode] || []);
+  const promptFor = (item) => typeof item === 'string' ? item : item.prompt;
+  const isPersonalized = Boolean(job && resume);
+
+  return <section className={`overflow-hidden rounded-2xl border shadow-sm transition-colors ${expanded ? 'border-emerald-200 bg-white' : 'border-slate-200 bg-white'}`}>
+    <button type="button" onClick={onToggle} aria-expanded={expanded} className="flex w-full items-center gap-3 p-3.5 text-left transition hover:bg-emerald-50/60">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-700 text-white"><Bot className="h-5 w-5" /></span>
+      <span className="min-w-0 flex-1"><b className="block text-xs font-extrabold text-slate-900">질문 전용 목록</b><small className="mt-1 block text-[10px] text-slate-500">{expanded ? '질문 도우미 접기' : 'AI 질문 도우미 열기'}</small></span>
+      <ChevronDown className={`h-4 w-4 shrink-0 text-emerald-700 transition-transform ${expanded ? 'rotate-180' : ''}`} />
+    </button>
+    {expanded && <div className="border-t border-emerald-100 bg-[#f8fbf9] p-3.5">
+      <div className="flex gap-2.5">
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-700 text-white"><Bot className="h-4 w-4" /></span>
+        <div className="min-w-0 flex-1 rounded-2xl rounded-tl-md border border-emerald-100 bg-white p-3">
+          <p className="text-[11px] font-bold text-slate-800">{isPersonalized ? `${job.company} · ${job.title}와 선택한 이력서 기준 질문이에요.` : `${modeLabel}에서 자주 확인하는 질문 예시를 모았어요.`}</p>
+          <p className="mt-1 text-[10px] leading-5 text-slate-500">{job && resume ? (loading ? '선택한 자료를 바탕으로 질문을 준비하고 있어요…' : notice || '실제 연습에서는 선택한 자료에 맞춘 질문이 이어집니다.') : '연습 조건을 설정하면 선택한 자료에 맞춰 질문 목록이 바뀝니다.'}</p>
+        </div>
+      </div>
+      <ol className="mt-3 max-h-[320px] space-y-2 overflow-y-auto pr-1">
+        {questionList.map((item, index) => <li key={`${mode}-${item.id || index}`} className="flex gap-2.5 rounded-xl border border-slate-100 bg-white p-2.5 text-[11px] leading-5 text-slate-700"><span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-[9px] font-extrabold text-emerald-800">{index + 1}</span><span>{promptFor(item)}</span></li>)}
+      </ol>
+    </div>}
+  </section>;
+}
 
 function formatDate(value) {
   if (!value) return '';
@@ -49,23 +76,27 @@ async function extractJobFileText(file) {
     for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
       const page = await document.getPage(pageNumber);
       const content = await page.getTextContent();
-      const lines = [];
+      const positionedItems = [];
       for (const item of content.items) {
         const value = (item.str || '').trim();
         if (!value) continue;
         const x = item.transform?.[4] || 0;
         const y = item.transform?.[5] || 0;
-        let line = lines.find((candidate) => Math.abs(candidate.y - y) < 4);
-        if (!line) {
-          line = { y, items: [] };
+        positionedItems.push({ x, y, value });
+      }
+      // Sort once, then group adjacent baselines. The former lines.find() scan
+      // compared every text item against every existing line on dense PDFs.
+      positionedItems.sort((left, right) => right.y - left.y || left.x - right.x);
+      const lines = [];
+      for (const item of positionedItems) {
+        let line = lines[lines.length - 1];
+        if (!line || Math.abs(line.y - item.y) >= 4) {
+          line = { y: item.y, items: [] };
           lines.push(line);
         }
-        line.items.push({ x, value });
+        line.items.push(item);
       }
-      pages.push(lines
-        .sort((left, right) => right.y - left.y)
-        .map((line) => line.items.sort((left, right) => left.x - right.x).map((item) => item.value).join(' '))
-        .join('\n'));
+      pages.push(lines.map((line) => line.items.map((item) => item.value).join(' ')).join('\n'));
     }
     return pages.join('\n').trim();
   }
@@ -111,7 +142,7 @@ export default function InterviewPage({ user, onLogin }) {
   const [jobDescription, setJobDescription] = useState('');
   const [questionPreview, setQuestionPreview] = useState(null);
   const [questionPreviewLoading, setQuestionPreviewLoading] = useState(false);
-  const [questionPreviewOpen, setQuestionPreviewOpen] = useState(true);
+  const [questionPreviewOpen, setQuestionPreviewOpen] = useState(false);
   const scrollRef = useRef(null);
   const answerRef = useRef(null);
 
@@ -127,7 +158,6 @@ export default function InterviewPage({ user, onLogin }) {
   const completedAnswers = useMemo(() => answers.filter((item) => item.feedback), [answers]);
   const roleCount = completedAnswers.filter((item) => item.feedback?.role_contribution_present).length;
   const resultCount = completedAnswers.filter((item) => item.feedback?.measurable_result_present).length;
-
   useEffect(() => {
     let active = true;
     Promise.all([apiRequest('/jobs'), apiRequest('/resumes')])
@@ -212,12 +242,12 @@ export default function InterviewPage({ user, onLogin }) {
     setAttachedResumeBusy(true);
     setError('');
     try {
+      if (file.size > 10 * 1024 * 1024) throw new Error('이력서 파일은 10MB 이하로 첨부해 주세요.');
       const extractedText = (await extractJobFileText(file)).slice(0, 20_000);
       if (!extractedText.trim()) {
         throw new Error('PDF에서 선택 가능한 글자를 찾지 못했습니다. 스캔 이미지 PDF라면 TXT나 텍스트형 PDF를 사용해 주세요.');
       }
       const formData = new FormData();
-      formData.append('file', file);
       formData.append('text', extractedText);
       const extracted = await apiUpload('/resumes/extract', formData);
       const saved = await apiRequest('/resumes', {
@@ -436,7 +466,7 @@ export default function InterviewPage({ user, onLogin }) {
             <h1 className="text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">실전처럼 묻고, 답변을 다듬어요</h1>
             <p className="mt-2 text-sm leading-6 text-slate-600">지원 직무에 맞춘 질문에 답하고, 꼬리 질문까지 연습한 뒤 구체적인 개선점을 확인하세요.</p>
           </div>
-          {stage !== 'setup' && <div className="flex gap-2"><button type="button" onClick={endInterview} disabled={stage === 'complete' || loading} className="inline-flex items-center gap-2 rounded-xl border border-white bg-white/90 px-4 py-2.5 text-sm font-bold text-slate-700 shadow-sm transition hover:bg-white disabled:opacity-50">면접 종료</button>{!isMember && <button type="button" onClick={restart} className="inline-flex items-center gap-2 rounded-xl border border-white bg-white/90 px-4 py-2.5 text-sm font-bold text-slate-700 shadow-sm transition hover:bg-white"><RefreshCw className="h-4 w-4" /> 유형 바꿔 새 연습</button>}</div>}
+          {stage !== 'setup' && <div className="flex flex-wrap gap-2"><button type="button" onClick={endInterview} disabled={stage === 'complete' || loading} className="inline-flex items-center gap-2 rounded-xl border border-white bg-white/90 px-4 py-2.5 text-sm font-bold text-slate-700 shadow-sm transition hover:bg-white disabled:opacity-50">면접 종료</button></div>}
         </div>
         <div className="relative mt-6">
           <div className="mb-3">
@@ -463,14 +493,14 @@ export default function InterviewPage({ user, onLogin }) {
 
       {stage === 'setup' && <section className="grid gap-5 lg:grid-cols-[1fr_340px]">
         <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
-          <div className="mb-5 flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700"><BriefcaseBusiness className="h-5 w-5" /></span><div><h2 className="text-lg font-extrabold text-slate-900">연습 조건 설정</h2><p className="text-xs text-slate-500">{isMember ? '저장된 공고와 이력서를 선택하거나 새 자료를 등록해 면접을 시작하세요.' : '비회원은 자료를 첨부해 이번 면접에서만 사용할 수 있고, 저장하려면 로그인해야 합니다.'}</p></div></div>
+          <div className="mb-5 flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700"><BriefcaseBusiness className="h-5 w-5" /></span><div><h2 className="text-lg font-extrabold text-slate-900">연습 조건 설정</h2><p className="text-xs text-slate-500">{isMember ? '마이페이지에서 저장한 공고와 이력서를 선택해 면접을 시작하세요.' : '비회원은 자료를 첨부해 이번 면접에서만 사용할 수 있고, 저장하려면 로그인해야 합니다.'}</p></div></div>
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block"><span className="mb-2 flex items-center gap-2 text-sm font-bold text-slate-700"><BriefcaseBusiness className="h-4 w-4 text-emerald-700" />채용 공고</span><select value={jobId} onChange={(event) => setJobId(event.target.value)} disabled={listsLoading} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-800 outline-none transition focus:border-emerald-500 focus:bg-white"><option value="">채용 공고 선택</option>{jobs.map((item) => <option key={item.id} value={item.id}>{item.company} · {item.title}</option>)}</select></label>
             <label className="block"><span className="mb-2 flex items-center gap-2 text-sm font-bold text-slate-700"><FileText className="h-4 w-4 text-emerald-700" />내 이력서</span><select value={resumeId} onChange={(event) => setResumeId(event.target.value)} disabled={listsLoading} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-800 outline-none transition focus:border-emerald-500 focus:bg-white"><option value="">이력서 선택</option>{resumes.map((item) => <option key={item.id} value={item.id}>{item.headline || item.name}</option>)}</select></label>
           </div>
-          {!listsLoading && jobs.length === 0 && <p className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900">{isMember ? '저장된 공고가 없습니다. 아래에서 PDF·DOCX·TXT를 첨부하고 확인 후 저장해 주세요.' : '저장된 공고가 없습니다. 비회원은 아래에서 파일을 첨부해 이번 면접에 임시로 사용할 수 있습니다. 공고를 저장하려면 로그인해 주세요.'}</p>}
+          {!listsLoading && jobs.length === 0 && <p className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900">{isMember ? <>저장된 공고가 없습니다. <Link to="/mypage" className="font-bold underline">마이페이지에서 공고를 등록해 주세요.</Link></> : '저장된 공고가 없습니다. 비회원은 아래에서 파일을 첨부해 이번 면접에 임시로 사용할 수 있습니다. 공고를 저장하려면 로그인해 주세요.'}</p>}
           {!isMember && <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2.5"><p className="text-xs leading-5 text-emerald-900">회원은 공고와 이력서를 저장해 다음에도 선택할 수 있습니다. 비회원 자료는 저장되지 않습니다.</p><button type="button" onClick={onLogin} className="shrink-0 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-800">로그인</button></div>}
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          {isMember ? <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-100 bg-emerald-50 px-4 py-3"><p className="text-xs leading-5 text-emerald-900">공고와 이력서 추가·삭제는 마이페이지에서 관리할 수 있습니다.</p><Link to="/mypage" className="rounded-lg bg-white px-3 py-2 text-xs font-bold text-emerald-800 ring-1 ring-emerald-200">마이페이지에서 자료 관리</Link></div> : <div className="mt-4 grid gap-3 sm:grid-cols-2">
             <section className="order-2 rounded-2xl border border-slate-200 bg-slate-50 p-4">
               <h3 className="text-sm font-extrabold text-slate-800">새 이력서 PDF 첨부</h3>
               <p className="mt-1 text-xs leading-5 text-slate-500">{isMember ? '첨부하면 기술과 본문을 읽어 회원 자료에 저장하고, 선택란에 연결합니다.' : '첨부해 이번 면접에서 사용할 수 있습니다. 비회원 자료는 저장되지 않습니다.'}</p>
@@ -484,23 +514,13 @@ export default function InterviewPage({ user, onLogin }) {
               <textarea value={jobDescription} onChange={(event) => setJobDescription(event.target.value)} maxLength={5000} rows={2} placeholder="공고 내용을 붙여 넣거나 아래 파일을 첨부하세요." className="w-full resize-y rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs leading-5" />
               <div className="flex flex-wrap items-center justify-between gap-2"><label className="cursor-pointer rounded-lg bg-white px-3 py-2 text-xs font-semibold text-slate-700 ring-1 ring-slate-200">{jobParsingBusy ? '공고 읽는 중…' : jobAttachment?.name || 'PDF · DOCX · TXT 첨부'}<input type="file" accept=".pdf,.docx,.txt,application/pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" className="sr-only" disabled={jobParsingBusy || attachedJobBusy} onChange={(event) => void parseJobAttachment(event)} /></label><button type="submit" disabled={attachedJobBusy || jobParsingBusy} className="rounded-lg bg-slate-800 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">{attachedJobBusy ? (isMember ? '공고 저장 중…' : '공고 불러오는 중…') : jobParsingBusy ? '공고 읽는 중…' : isMember ? '확인 후 저장' : '첨부해 사용'}</button></div>
             </form>
-          </div>
+          </div>}
           <div className="mt-6 flex min-h-14 flex-wrap items-center gap-3 border-t border-slate-100 pt-5">{jobId && resumeId ? <button type="button" onClick={() => void startInterview()} disabled={loading || listsLoading} className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-700 px-6 py-3 text-sm font-extrabold text-white shadow-sm transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50">{loading ? '질문 준비 중…' : '면접 시작'}<ArrowRight className="h-4 w-4" /></button> : <span className="text-xs text-slate-500">공고와 이력서를 모두 선택하면 아래에 면접 시작 버튼이 나타납니다.</span>}<span className="text-xs text-slate-500">사용자가 종료할 때까지 질문이 이어지고 답변은 자동 저장됩니다.</span></div>
         </div>
-        <aside className="rounded-3xl border border-slate-200 bg-[#f6f8fb] p-5 sm:p-6"><h3 className="flex items-center gap-2 font-extrabold text-slate-900"><Clock3 className="h-4 w-4 text-emerald-700" />진행 방식</h3><ol className="mt-4 space-y-4">{[['질문에 답하기', '선택한 공고와 이력서의 내용을 바탕으로 답해요.'], ['꼬리 질문 받기', '답변에 따라 역할·기술 판단·근거를 더 확인해요.'], ['계속 이어가기', '직접 면접 종료를 누를 때까지 질문과 코칭이 이어져요.']].map(([title, text], index) => <li key={title} className="flex gap-3"><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-xs font-black text-emerald-700 shadow-sm">{index + 1}</span><div><p className="text-sm font-bold text-slate-800">{title}</p><p className="mt-0.5 text-xs leading-5 text-slate-500">{text}</p></div></li>)}</ol><p className="mt-5 rounded-xl bg-white p-3 text-[11px] leading-5 text-slate-500">답변을 저장하고 경험의 근거, 본인 역할, 결과를 점검합니다.</p></aside>
-      </section>}
-
-      {stage === 'setup' && <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div><h2 className="text-lg font-extrabold text-slate-900">면접 질문 목록</h2><p className="mt-1 text-xs leading-5 text-slate-500">{job && resume ? '선택한 채용 공고와 이력서에 맞춘 질문 예시입니다.' : '자료 없이도 볼 수 있는 일반 질문 예시입니다. 저장 자료를 고르면 맞춤 질문 목록으로 바뀝니다.'}</p></div>
-          <div className="flex gap-2"><Link to={`/interview/questions?mode=${mode}`} className="rounded-xl bg-emerald-700 px-3 py-2 text-xs font-bold text-white">질문 전용 페이지</Link><button type="button" onClick={() => setQuestionPreviewOpen((value) => !value)} aria-expanded={questionPreviewOpen} className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700">{questionPreviewOpen ? '목록 접기' : '목록 보기'}</button></div>
-        </div>
-        {questionPreviewOpen && <>
-          <p role="status" className="mt-3 text-xs text-emerald-800">{job && resume ? questionPreviewLoading ? '선택 자료에 맞춘 질문을 불러오는 중…' : selectedPreviewQuestions ? questionPreview.notice : '자료를 확인 중입니다.' : '자료가 없어도 일반 질문 예시를 볼 수 있습니다. 저장 자료를 고르면 해당 내용에 맞춘 질문으로 바뀝니다.'}</p>
-          <ol className="mt-4 grid gap-3 md:grid-cols-2">
-            {(selectedPreviewQuestions?.length ? selectedPreviewQuestions.map((item) => item.prompt) : QUESTION_BANK[mode]).map((prompt, index) => <li key={`${mode}-${index}`} className="flex gap-3 rounded-2xl bg-slate-50 p-4 text-sm leading-6 text-slate-700"><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-xs font-extrabold text-emerald-800">{index + 1}</span><span>{prompt}</span></li>)}
-          </ol>
-        </>}
+        <aside className="space-y-4">
+          <section className="rounded-3xl border border-slate-200 bg-[#f6f8fb] p-5 sm:p-6"><h3 className="flex items-center gap-2 font-extrabold text-slate-900"><Clock3 className="h-4 w-4 text-emerald-700" />진행 방식</h3><ol className="mt-4 space-y-4">{[['질문에 답하기', '선택한 공고와 이력서의 내용을 바탕으로 답해요.'], ['꼬리 질문 받기', '답변에 따라 역할·기술 판단·근거를 더 확인해요.'], ['계속 이어가기', '직접 면접 종료를 누를 때까지 질문과 코칭이 이어져요.']].map(([title, text], index) => <li key={title} className="flex gap-3"><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-xs font-black text-emerald-700 shadow-sm">{index + 1}</span><div><p className="text-sm font-bold text-slate-800">{title}</p><p className="mt-0.5 text-xs leading-5 text-slate-500">{text}</p></div></li>)}</ol><p className="mt-5 rounded-xl bg-white p-3 text-[11px] leading-5 text-slate-500">답변을 저장하고 경험의 근거, 본인 역할, 결과를 점검합니다.</p></section>
+          <QuestionListChatbot expanded={questionPreviewOpen} onToggle={() => setQuestionPreviewOpen((value) => !value)} mode={mode} job={job} resume={resume} questions={selectedPreviewQuestions?.length ? selectedPreviewQuestions : QUESTION_BANK[mode]} loading={questionPreviewLoading} notice={questionPreview?.key === questionPreviewKey ? questionPreview.notice : ''} />
+        </aside>
       </section>}
 
       {stage !== 'setup' && <section className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_310px]">
@@ -521,9 +541,10 @@ export default function InterviewPage({ user, onLogin }) {
         </div>
 
         <aside className="space-y-4">
+          <section className="rounded-3xl border border-slate-200 bg-[#f6f8fb] p-5 shadow-sm"><h2 className="flex items-center gap-2 text-sm font-extrabold text-slate-900"><Clock3 className="h-4 w-4 text-emerald-700" />진행 방식</h2><ol className="mt-4 space-y-4">{[['질문에 답하기', '선택한 공고와 이력서의 내용을 바탕으로 답해요.'], ['꼬리 질문 받기', '답변에 따라 역할·기술 판단·근거를 더 확인해요.'], ['계속 이어가기', '직접 면접 종료를 누를 때까지 질문과 코칭이 이어져요.']].map(([title, text], index) => <li key={title} className="flex gap-3"><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-xs font-black text-emerald-700 shadow-sm">{index + 1}</span><div><p className="text-sm font-bold text-slate-800">{title}</p><p className="mt-0.5 text-xs leading-5 text-slate-500">{text}</p></div></li>)}</ol><p className="mt-5 rounded-xl bg-white p-3 text-[11px] leading-5 text-slate-500">답변을 저장하고 경험의 근거, 본인 역할, 결과를 점검합니다.</p></section>
           <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="flex items-center gap-2 text-sm font-extrabold text-slate-900"><BriefcaseBusiness className="h-4 w-4 text-emerald-700" />이번 연습</h2><dl className="mt-4 space-y-3 text-xs"><div><dt className="text-slate-400">면접 유형</dt><dd className="mt-1 font-bold text-slate-800">{selectedMode.label}</dd></div><div><dt className="text-slate-400">채용 공고</dt><dd className="mt-1 font-bold text-slate-800">{job ? `${job.company} · ${job.title}` : '선택 안 함'}</dd></div><div><dt className="text-slate-400">이력서</dt><dd className="mt-1 font-bold text-slate-800">{resume?.headline || resume?.name || '선택 안 함'}</dd></div>{interview?.created_at && <div><dt className="text-slate-400">시작 시간</dt><dd className="mt-1 font-bold text-slate-800">{formatDate(interview.created_at)}</dd></div>}</dl></section>
           <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="flex items-center gap-2 text-sm font-extrabold text-slate-900"><Award className="h-4 w-4 text-emerald-700" />답변 점검</h2><p className="mt-1 text-xs text-slate-500">연습을 마친 답변 {completedAnswers.length}개</p><div className="mt-4 space-y-3">{[[`본인 역할 명확히 하기`, roleCount, '답변에서 내가 직접 한 행동을 보여 줬나요?'], [`결과와 근거 제시하기`, resultCount, '수치나 확인 가능한 변화가 있나요?']].map(([title, count, description]) => <div key={title} className="rounded-2xl bg-slate-50 p-3"><div className="flex items-center justify-between"><p className="text-xs font-bold text-slate-800">{title}</p><span className="text-[11px] font-bold text-emerald-700">{count} / {completedAnswers.length || 0}</span></div><p className="mt-1 text-[11px] leading-5 text-slate-500">{description}</p></div>)}</div></section>
-          {questions.length > 0 && <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="text-sm font-extrabold text-slate-900">질문 흐름</h2><div className="mt-3 space-y-1">{questions.map((question, index) => <div key={question.id} className={`flex items-start gap-2 rounded-xl px-2.5 py-2 text-xs ${index === questionIndex && stage !== 'complete' ? 'bg-emerald-50 font-bold text-emerald-900' : index < questionIndex || stage === 'complete' ? 'text-slate-500' : 'text-slate-400'}`}><span className="mt-0.5 w-5 shrink-0">{index < questionIndex || stage === 'complete' ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <span>{String(index + 1).padStart(2, '0')}</span>}</span><span className="line-clamp-2 leading-5">{question.prompt}</span><ChevronRight className="ml-auto mt-0.5 h-3.5 w-3.5 shrink-0 opacity-40" /></div>)}</div></section>}
+          <QuestionListChatbot expanded={questionPreviewOpen} onToggle={() => setQuestionPreviewOpen((value) => !value)} mode={mode} job={job} resume={resume} questions={questions.length ? questions : (selectedPreviewQuestions?.length ? selectedPreviewQuestions : QUESTION_BANK[mode])} loading={stage === 'setup' && questionPreviewLoading} notice={questionPreview?.key === questionPreviewKey ? questionPreview.notice : ''} />
           <p className="px-1 text-[11px] leading-5 text-slate-400">합격 가능성 점수 대신 답변 내용과 근거, 본인 기여를 구체적으로 점검합니다.</p>
         </aside>
       </section>}

@@ -127,6 +127,11 @@ export default function CoverLetterPage() {
   const handleFileUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > 10 * 1024 * 1024) {
+      setPageError('자소서 파일은 10MB 이하로 첨부해 주세요.');
+      e.target.value = '';
+      return;
+    }
     setUploadedFile(file.name);
     setIsParsing(true);
     setPageError('');
@@ -203,7 +208,7 @@ export default function CoverLetterPage() {
 
       if (showToast) {
         const extraMsg = extraSections.length > 0 ? ` (추가 항목 ${extraSections.length}개 자동 반영)` : '';
-        showToast(`'${file.name}' 분석 및 문항 분류가 완료되었습니다.${extraMsg}`);
+        showToast(`'${file.name}' 문서 읽기와 문항 분류가 완료되었습니다.${extraMsg}`);
       }
     } catch (err) {
       console.error('파일 파싱 오류:', err);
@@ -452,17 +457,17 @@ export default function CoverLetterPage() {
                         : '기존 자기소개서 파일 첨부하기 (.xlsx, .docx, .txt)'}
                   </p>
                   <p className="text-[11px] text-[#2f6f44] mt-0.5">
-                    엑셀·워드 파일을 첨부하면 AI가 지원 동기·직무 경험·성장과정으로 분류해 자동 출력합니다
+                    파일을 읽어 문항 제목이 확인되면 지원 동기·직무 경험·성장과정으로 바로 분류합니다
                   </p>
                 </div>
               </div>
               <span className="px-3.5 py-2 bg-white text-[#2f6f44] font-extrabold text-xs rounded-xl border border-[#b5d9be] shrink-0">
-                {isParsing ? '분석 중...' : '파일 첨부'}
+                {isParsing ? '파일 읽는 중...' : '파일 첨부'}
               </span>
             </div>
             <input
               type="file"
-              accept=".xlsx,.xls,.csv,.docx,.txt"
+              accept=".xlsx,.docx,.txt"
               disabled={isParsing}
               onChange={handleFileUpload}
               className="hidden"

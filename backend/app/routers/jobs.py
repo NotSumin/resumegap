@@ -7,7 +7,7 @@ from typing import Literal
 from uuid import uuid4
 
 from dotenv import load_dotenv
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile, status
 from openai import OpenAI
 from pydantic import BaseModel, Field, HttpUrl
 
@@ -440,3 +440,19 @@ def get_job(
             detail="채용 공고를 찾을 수 없습니다.",
         )
     return _job_response(record)
+
+
+@router.delete("/{job_id}", status_code=status.HTTP_204_NO_CONTENT, summary="채용 공고 삭제")
+def delete_job(
+    job_id: str,
+    request: Request,
+    user: dict[str, str] | None = Depends(get_optional_user),
+) -> Response:
+    deleted = (
+        database.delete_job(job_id, user["id"])
+        if user
+        else guest_store.delete("jobs", request.state.guest_id, job_id)
+    )
+    if not deleted:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="채용 공고를 찾을 수 없습니다.")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
