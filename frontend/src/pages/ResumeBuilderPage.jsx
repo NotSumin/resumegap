@@ -2,7 +2,8 @@ import { useState, useEffect, useRef } from 'react';
 import {
   FileText, Save, FolderOpen, Plus, Trash2, Printer, Sparkles,
   CheckCircle2, AlertCircle, User, GraduationCap, Briefcase, Award, X,
-  Upload, Wand2, ArrowUpRight, Camera, Shield, Laptop, Compass, RefreshCw, Loader2
+  Upload, Wand2, ArrowUpRight, Camera, Shield, Laptop, Compass, RefreshCw, Loader2,
+  ChevronDown, ChevronUp
 } from 'lucide-react';
 import { useCareer } from '../App';
 import {
@@ -94,6 +95,19 @@ export default function ResumeBuilderPage() {
   const [appliedPatches, setAppliedPatches] = useState({});
   const [titleSuggestions, setTitleSuggestions] = useState([]);
   const [recommendedFilename, setRecommendedFilename] = useState('');
+  const [openSections, setOpenSections] = useState({
+    profile: true,
+    educations: false,
+    careers: false,
+    activities: false,
+    certificates: false,
+    military: false,
+    programSkills: false,
+  });
+
+  const toggleSection = (key) => {
+    setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
 
   const loadSavedList = async () => {
     if (!user) {
@@ -103,6 +117,10 @@ export default function ResumeBuilderPage() {
     const list = await fetchResumesApi(userId);
     setSavedList(Array.isArray(list) ? list : []);
   };
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  }, []);
 
   useEffect(() => {
     loadSavedList();
@@ -247,11 +265,13 @@ export default function ResumeBuilderPage() {
             },
           };
         case 'add_education':
+          setOpenSections((s) => ({ ...s, educations: true }));
           return {
             ...prev,
             educations: [{ school: '한국대학교', major: '전공학과', period: '2019.03 ~ 2023.02', status: '졸업' }],
           };
         case 'add_career':
+          setOpenSections((s) => ({ ...s, careers: true }));
           return {
             ...prev,
             careers: [
@@ -264,12 +284,14 @@ export default function ResumeBuilderPage() {
             ],
           };
         case 'add_cert':
+          setOpenSections((s) => ({ ...s, certificates: true }));
           return {
             ...prev,
             certificates: [{ name: '직무 관련 자격증', date: '2024.06', number: '', issuer: '발행기관명' }],
           };
         case 'replace_summary':
         default:
+          setOpenSections((s) => ({ ...s, programSkills: true }));
           return {
             ...prev,
             summary: imp.patchText || prev.summary,
@@ -385,6 +407,7 @@ export default function ResumeBuilderPage() {
 
   const addArrayItem = (key, template) => {
     setForm((prev) => ({ ...prev, [key]: [...prev[key], template] }));
+    setOpenSections((prev) => ({ ...prev, [key]: true }));
   };
 
   const removeArrayItem = (key, idx) => {
@@ -437,93 +460,117 @@ export default function ResumeBuilderPage() {
 
       <input ref={fileInputRef} type="file" accept=".pdf,.hwp,.hwpx,.xlsx,.xls,.docx" onChange={handleFileExtract} className="hidden" />
       <input ref={photoInputRef} type="file" accept="image/*" onChange={handlePhotoUpload} className="hidden" />
-      <div className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] p-4 sm:p-5 shadow-xs space-y-3 print:hidden">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3 flex-1 min-w-[260px]">
-            <span className="p-2.5 bg-[#e3f0e5] text-[#2f6f44] rounded-xl shrink-0">
-              <FileText className="w-5 h-5" />
-            </span>
-            <div className="flex-1">
-              <span className="text-[10px] font-extrabold text-[#2f6f44] tracking-wider uppercase block">
-                STEP 01 · RESUME BUILDER {user ? `(${user.name}님 계정 연동)` : '(비로그인 상태 · 저장 기능은 회원 전용)'}
+
+      {/* 상단 헤더 + 카테고리별 3분할 카드 */}
+      <div className="space-y-4 print:hidden">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2">
+              <h1 className="text-2xl font-black text-[#162419]">한글 이력서 작성</h1>
+              <span className="px-2.5 py-0.5 rounded-full bg-[#e3f0e5] text-[#2f6f44] text-[11px] font-extrabold">
+                {user ? `${user.name}님 연동` : '비로그인 · 저장 회원전용'}
               </span>
-              <div className="flex items-center gap-2 mt-0.5">
-                <input
-                  type="text"
-                  value={form.title}
-                  onChange={(e) => setForm((prev) => ({ ...prev, title: e.target.value }))}
-                  placeholder="직무 기술 2개 + 정량적 성과가 담긴 이력서 타이틀"
-                  className="w-full max-w-md px-3 py-1.5 text-sm font-black text-[#162419] bg-[#f2f6f2] rounded-lg"
-                />
-                <button
-                  type="button"
-                  onClick={handleSuggestTitle}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 bg-[#e3f0e5] hover:bg-[#2f6f44] text-[#2f6f44] hover:text-white rounded-lg text-xs font-extrabold shrink-0 transition cursor-pointer"
-                >
-                  <Wand2 className="w-3.5 h-3.5" />
-                  <span>AI 타이틀 추천</span>
-                </button>
-              </div>
             </div>
+            <p className="text-xs text-[#546657] mt-1">
+              기존 이력서를 첨부하거나 항목을 입력하고, AI 교정 진단 및 A4 1페이지 출력을 진행하세요.
+            </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={isExtracting}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-[#f2f6f2] hover:bg-[#e3f0e5] text-[#162419] border border-[#d7e2d8] rounded-xl text-xs font-extrabold transition cursor-pointer"
-            >
-              <Upload className="w-4 h-4 text-[#2f6f44]" />
-              <span>{isExtracting ? '문서 내용 읽는 중...' : '이력서 첨부하기'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleOpenSavedModal}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
-                user ? 'bg-white hover:bg-[#e3f0e5] text-[#162419] border-[#b5d9be]' : 'bg-stone-100 text-stone-400 border-stone-200'
-              }`}
-            >
-              <FolderOpen className="w-4 h-4 text-[#2f6f44]" />
-              <span>내 이력서 {user ? `(${savedList.length})` : '(회원전용)'}</span>
-            </button>
-
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={handleSave}
               disabled={isSaving}
-              className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-extrabold shadow-xs transition cursor-pointer ${
-                user ? 'bg-[#2f6f44] hover:bg-[#245735] text-white' : 'bg-stone-300 text-stone-600 hover:bg-stone-400'
+              className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
+                user
+                  ? 'bg-white hover:bg-[#e3f0e5] text-[#162419] border-[#b5d9be]'
+                  : 'bg-white text-stone-500 border-stone-200 hover:bg-stone-50'
               }`}
             >
-              <Save className="w-4 h-4" />
+              <Save className="w-4 h-4 text-[#2f6f44]" />
               <span>{isSaving ? '저장 중...' : user ? '이력서 저장' : '이력서 저장 (회원전용)'}</span>
             </button>
 
             <button
               type="button"
-              onClick={handleDiagnose}
-              disabled={isDiagnosing}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#162419] hover:bg-[#2f6f44] text-white rounded-xl text-xs font-extrabold transition cursor-pointer"
-            >
-              <Sparkles className="w-4 h-4 text-[#f7d21e]" />
-              <span>{isDiagnosing ? '진단 중...' : 'AI 교정 진단'}</span>
-            </button>
-
-            <button
-              type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-white hover:bg-[#f2f6f2] text-[#162419] border border-[#d7e2d8] rounded-xl text-xs font-extrabold transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#2f6f44] hover:bg-[#245735] text-white rounded-xl text-xs font-extrabold shadow-xs transition cursor-pointer"
             >
               <Printer className="w-4 h-4" />
-              <span>PDF 저장/인쇄</span>
+              <span>PDF 저장 / 인쇄</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
+          <div className="lg:col-span-5 bg-[#fbfdfb] rounded-2xl border border-[#d7e2d8] p-4 flex flex-col justify-between gap-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-black text-[#162419] flex items-center gap-1.5">
+                <FileText className="w-4 h-4 text-[#2f6f44]" /> 이력서 제목
+              </span>
+              <button
+                type="button"
+                onClick={handleSuggestTitle}
+                className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#e3f0e5] hover:bg-[#2f6f44] text-[#2f6f44] hover:text-white rounded-lg text-[11px] font-extrabold transition cursor-pointer"
+              >
+                <Wand2 className="w-3 h-3" />
+                <span>AI 타이틀 추천</span>
+              </button>
+            </div>
+            <input
+              type="text"
+              value={form.title}
+              onChange={(e) => setForm((prev) => ({ ...prev, title: e.target.value }))}
+              placeholder="직무 기술 2개 + 정량적 성과가 담긴 이력서 타이틀"
+              className="w-full px-3 py-2 text-xs font-bold text-[#162419] bg-[#f2f6f2] rounded-xl"
+            />
+          </div>
+
+          <div className="lg:col-span-4 bg-[#f2f8f3] rounded-2xl border border-dashed border-[#86c297] p-4 flex flex-col justify-between gap-2.5">
+            <div>
+              <p className="text-xs font-black text-[#162419]">기존 이력서 불러오기</p>
+              <p className="text-[11px] text-[#546657] mt-0.5">PDF · 한글 · 엑셀 · 워드 자동 추출</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={isExtracting}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-white hover:bg-[#e3f0e5] text-[#162419] border border-[#b5d9be] rounded-xl text-xs font-extrabold transition cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5 text-[#2f6f44]" />
+                <span>{isExtracting ? '분석 중...' : '이력서 첨부'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleOpenSavedModal}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-white hover:bg-[#e3f0e5] text-[#162419] border border-[#d7e2d8] rounded-xl text-xs font-extrabold transition cursor-pointer"
+              >
+                <FolderOpen className="w-3.5 h-3.5 text-[#2f6f44]" />
+                <span>내 이력서 {user ? `(${savedList.length})` : ''}</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="lg:col-span-3 bg-[#fbfdfb] rounded-2xl border border-[#d7e2d8] p-4 flex flex-col justify-between gap-2.5">
+            <div>
+              <p className="text-xs font-black text-[#162419]">AI 문장 · 표기 교정</p>
+              <p className="text-[11px] text-[#546657] mt-0.5">오탈자 · 날짜 통일 · 누락 점검</p>
+            </div>
+            <button
+              type="button"
+              onClick={handleDiagnose}
+              disabled={isDiagnosing}
+              className="w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-[#162419] hover:bg-[#2f6f44] text-white rounded-xl text-xs font-extrabold transition cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#f7d21e]" />
+              <span>{isDiagnosing ? '진단 중...' : 'AI 교정 진단 실행'}</span>
             </button>
           </div>
         </div>
 
         {titleSuggestions.length > 0 && (
-          <div className="pt-2.5 border-t border-[#e3f0e5] space-y-2 text-xs">
+          <div className="bg-[#fbfdfb] rounded-2xl border border-[#b5d9be] p-3.5 space-y-2 text-xs">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-extrabold text-[#2f6f44]">추천 타이틀 클릭 적용:</span>
               {titleSuggestions.map((sug, i) => (
@@ -550,275 +597,421 @@ export default function ResumeBuilderPage() {
         )}
       </div>
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start print:block">
-        <div className="xl:col-span-6 space-y-5 print:hidden">
-          <section className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] p-6 space-y-4">
-            <div className="flex justify-between items-center">
-              <h2 className="text-sm font-black text-[#162419] flex items-center gap-2">
-                <User className="w-4 h-4 text-[#2f6f44]" /> 1. 기본 인적사항
-              </h2>
-              <span className="text-[11px] font-bold text-[#546657]">최근 6개월 내 3×4 증명사진 권장</span>
-            </div>
-
-            <div className="flex flex-col sm:flex-row gap-5 items-start">
-              <div className="shrink-0 mx-auto sm:mx-0">
-                <div
-                  onClick={() => photoInputRef.current?.click()}
-                  className="w-32 h-40 rounded-2xl border-2 border-dashed border-[#86c297] hover:border-[#2f6f44] bg-[#f2f6f2] hover:bg-[#e3f0e5] flex flex-col items-center justify-center overflow-hidden cursor-pointer relative group transition"
-                >
-                  {form.profile.photo ? (
-                    <>
-                      <img src={form.profile.photo} alt="증명사진" className="w-full h-full object-cover object-top" />
-                      <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center text-white text-[11px] font-extrabold gap-1 transition">
-                        <Camera className="w-4 h-4" />
-                        <span>사진 변경</span>
-                      </div>
-                    </>
-                  ) : (
-                    <div className="text-center p-2 space-y-1.5">
-                      <div className="w-9 h-9 rounded-full bg-white text-[#2f6f44] flex items-center justify-center mx-auto shadow-2xs">
-                        <Camera className="w-4 h-4" />
-                      </div>
-                      <p className="text-[11px] font-black text-[#162419]">증명사진 등록</p>
-                      <p className="text-[10px] text-[#546657] leading-tight">최근 6개월 내<br />(3×4 비율)</p>
-                    </div>
-                  )}
-                </div>
-                {form.profile.photo && (
-                  <button
-                    type="button"
-                    onClick={() => setForm((p) => ({ ...p, profile: { ...p.profile, photo: '' } }))}
-                    className="mt-1.5 w-full text-center text-[11px] font-bold text-rose-500 hover:underline cursor-pointer"
-                  >
-                    사진 삭제
-                  </button>
+        <div className="xl:col-span-6 space-y-3.5 print:hidden">
+          <section className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] overflow-hidden">
+            <button
+              type="button"
+              onClick={() => toggleSection('profile')}
+              className="w-full px-6 py-4 flex items-center justify-between text-left hover:bg-[#f2f6f2]/60 transition cursor-pointer"
+            >
+              <div className="flex items-center gap-2">
+                <User className="w-4 h-4 text-[#2f6f44]" />
+                <h2 className="text-sm font-black text-[#162419]">1. 기본 인적사항</h2>
+                {form.profile.name && (
+                  <span className="px-2 py-0.5 rounded-full bg-[#e3f0e5] text-[#2f6f44] text-[11px] font-bold">
+                    {form.profile.name}
+                  </span>
                 )}
               </div>
-
-              <div className="flex-1 w-full grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                <div>
-                  <label className="block font-bold text-[#546657] mb-1">성명 *</label>
-                  <input value={form.profile.name} onChange={(e) => setForm((p) => ({ ...p, profile: { ...p.profile, name: e.target.value } }))} placeholder="홍길동" className="w-full p-2.5" />
-                </div>
-                <div>
-                  <label className="block font-bold text-[#546657] mb-1">
-                    생년월일 {computedAge && <span className="text-[#2f6f44]">({computedAge})</span>}
-                  </label>
-                  <input value={form.profile.birth} onChange={(e) => setForm((p) => ({ ...p, profile: { ...p.profile, birth: e.target.value } }))} placeholder="1997.07.14" className="w-full p-2.5" />
-                </div>
-                <div>
-                  <label className="block font-bold text-[#546657] mb-1">지원 업체명</label>
-                  <input value={form.profile.targetCompany || ''} onChange={(e) => setForm((p) => ({ ...p, profile: { ...p.profile, targetCompany: e.target.value } }))} placeholder="예: 삼성전자 / (주)굿바이브" className="w-full p-2.5" />
-                </div>
-                <div>
-                  <label className="block font-bold text-[#546657] mb-1">지원 직무 / 분야</label>
-                  <input value={form.profile.targetRole} onChange={(e) => setForm((p) => ({ ...p, profile: { ...p.profile, targetRole: e.target.value } }))} placeholder="예: 서비스 기획 / 기구설계" className="w-full p-2.5" />
-                </div>
-                <div>
-                  <label className="block font-bold text-[#546657] mb-1">연락처</label>
-                  <input value={form.profile.phone} onChange={(e) => setForm((p) => ({ ...p, profile: { ...p.profile, phone: e.target.value } }))} placeholder="010-1234-5678" className="w-full p-2.5" />
-                </div>
-                <div>
-                  <label className="block font-bold text-[#546657] mb-1">이메일</label>
-                  <input value={form.profile.email} onChange={(e) => setForm((p) => ({ ...p, profile: { ...p.profile, email: e.target.value } }))} placeholder="example@email.com" className="w-full p-2.5" />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block font-bold text-[#546657] mb-1">거주지 주소</label>
-                  <input value={form.profile.address} onChange={(e) => setForm((p) => ({ ...p, profile: { ...p.profile, address: e.target.value } }))} placeholder="경기도 수원시 팔달구" className="w-full p-2.5" />
-                </div>
+              <div className="flex items-center gap-2 text-[#546657]">
+                <span className="hidden sm:inline text-[11px] font-bold">3×4 증명사진 · 연락처</span>
+                {openSections.profile ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
               </div>
-            </div>
-          </section>
-          <section className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] p-6 space-y-3">
-            <div className="flex justify-between items-center">
-              <div>
-                <h2 className="text-sm font-black text-[#162419] flex items-center gap-2">
-                  <GraduationCap className="w-4 h-4 text-[#2f6f44]" /> 2. 학력사항
-                </h2>
-                <p className="text-[11px] text-[#546657] mt-0.5">최종 학력(최근순)부터 고교 졸업 이상까지 YYYY.MM 형식으로 기재</p>
-              </div>
-              <button type="button" onClick={() => addArrayItem('educations', { school: '', major: '', period: '', status: '졸업' })} className="inline-flex items-center gap-1 text-xs font-extrabold text-[#2f6f44] hover:underline cursor-pointer">
-                <Plus className="w-3.5 h-3.5" /> 학력 추가
-              </button>
-            </div>
+            </button>
 
-            {form.educations.map((edu, idx) => (
-              <div key={idx} className="p-3.5 bg-[#f2f6f2] rounded-2xl border border-[#d7e2d8] space-y-2.5 text-xs">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <input value={edu.school} onChange={(e) => updateArrayItem('educations', idx, 'school', e.target.value)} placeholder="학교명 (정식 명칭, 예: 한국대학교)" className="p-2.5 bg-white" />
-                  <input value={edu.major} onChange={(e) => updateArrayItem('educations', idx, 'major', e.target.value)} placeholder="전공 (예: 기계제어공학과)" className="p-2.5 bg-white" />
-                  <input value={edu.period} onChange={(e) => updateArrayItem('educations', idx, 'period', e.target.value)} placeholder="재학기간 (예: 2020.03 ~ 2022.02)" className="p-2.5 bg-white" />
-                  <div className="flex gap-2">
-                    <select value={edu.status} onChange={(e) => updateArrayItem('educations', idx, 'status', e.target.value)} className="flex-1 p-2.5 bg-white">
-                      <option value="졸업">졸업</option>
-                      <option value="졸업예정">졸업예정</option>
-                      <option value="재학">재학</option>
-                      <option value="수료">수료</option>
-                    </select>
-                    <button type="button" onClick={() => removeArrayItem('educations', idx)} className="p-2.5 text-rose-500 hover:bg-rose-50 rounded-xl cursor-pointer">
-                      <Trash2 className="w-4 h-4" />
+            {openSections.profile && (
+              <div className="px-6 pb-6 pt-2 border-t border-[#e3f0e5] flex flex-col sm:flex-row gap-5 items-start">
+                <div className="shrink-0 mx-auto sm:mx-0">
+                  <div
+                    onClick={() => photoInputRef.current?.click()}
+                    className="w-32 h-40 rounded-2xl border-2 border-dashed border-[#86c297] hover:border-[#2f6f44] bg-[#f2f6f2] hover:bg-[#e3f0e5] flex flex-col items-center justify-center overflow-hidden cursor-pointer relative group transition"
+                  >
+                    {form.profile.photo ? (
+                      <>
+                        <img src={form.profile.photo} alt="증명사진" className="w-full h-full object-cover object-top" />
+                        <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center text-white text-[11px] font-extrabold gap-1 transition">
+                          <Camera className="w-4 h-4" />
+                          <span>사진 변경</span>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="text-center p-2 space-y-1.5">
+                        <div className="w-9 h-9 rounded-full bg-white text-[#2f6f44] flex items-center justify-center mx-auto shadow-2xs">
+                          <Camera className="w-4 h-4" />
+                        </div>
+                        <p className="text-[11px] font-black text-[#162419]">증명사진 등록</p>
+                        <p className="text-[10px] text-[#546657] leading-tight">최근 6개월 내<br />(3×4 비율)</p>
+                      </div>
+                    )}
+                  </div>
+                  {form.profile.photo && (
+                    <button
+                      type="button"
+                      onClick={() => setForm((p) => ({ ...p, profile: { ...p.profile, photo: '' } }))}
+                      className="mt-1.5 w-full text-center text-[11px] font-bold text-rose-500 hover:underline cursor-pointer"
+                    >
+                      사진 삭제
                     </button>
+                  )}
+                </div>
+
+                <div className="flex-1 min-w-0 w-full grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div className="min-w-0">
+                    <label className="block font-bold text-[#546657] mb-1">성명 *</label>
+                    <input value={form.profile.name} onChange={(e) => setForm((p) => ({ ...p, profile: { ...p.profile, name: e.target.value } }))} placeholder="홍길동" className="w-full min-w-0 p-2.5" />
+                  </div>
+                  <div className="min-w-0">
+                    <label className="block font-bold text-[#546657] mb-1">
+                      생년월일 {computedAge && <span className="text-[#2f6f44]">({computedAge})</span>}
+                    </label>
+                    <input value={form.profile.birth} onChange={(e) => setForm((p) => ({ ...p, profile: { ...p.profile, birth: e.target.value } }))} placeholder="1997.07.14" className="w-full min-w-0 p-2.5" />
+                  </div>
+                  <div className="min-w-0">
+                    <label className="block font-bold text-[#546657] mb-1">지원 업체명</label>
+                    <input value={form.profile.targetCompany || ''} onChange={(e) => setForm((p) => ({ ...p, profile: { ...p.profile, targetCompany: e.target.value } }))} placeholder="예: 삼성전자 / (주)굿바이브" className="w-full min-w-0 p-2.5" />
+                  </div>
+                  <div className="min-w-0">
+                    <label className="block font-bold text-[#546657] mb-1">지원 직무 / 분야</label>
+                    <input value={form.profile.targetRole} onChange={(e) => setForm((p) => ({ ...p, profile: { ...p.profile, targetRole: e.target.value } }))} placeholder="예: 서비스 기획 / 기구설계" className="w-full min-w-0 p-2.5" />
+                  </div>
+                  <div className="min-w-0">
+                    <label className="block font-bold text-[#546657] mb-1">연락처</label>
+                    <input value={form.profile.phone} onChange={(e) => setForm((p) => ({ ...p, profile: { ...p.profile, phone: e.target.value } }))} placeholder="010-1234-5678" className="w-full min-w-0 p-2.5" />
+                  </div>
+                  <div className="min-w-0">
+                    <label className="block font-bold text-[#546657] mb-1">이메일</label>
+                    <input value={form.profile.email} onChange={(e) => setForm((p) => ({ ...p, profile: { ...p.profile, email: e.target.value } }))} placeholder="example@email.com" className="w-full min-w-0 p-2.5" />
+                  </div>
+                  <div className="sm:col-span-2 min-w-0">
+                    <label className="block font-bold text-[#546657] mb-1">거주지 주소</label>
+                    <input value={form.profile.address} onChange={(e) => setForm((p) => ({ ...p, profile: { ...p.profile, address: e.target.value } }))} placeholder="경기도 수원시 팔달구" className="w-full min-w-0 p-2.5" />
                   </div>
                 </div>
               </div>
-            ))}
+            )}
           </section>
-
-          <section className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] p-6 space-y-3">
-            <div className="flex justify-between items-center">
-              <div>
-                <h2 className="text-sm font-black text-[#162419] flex items-center gap-2">
-                  <Briefcase className="w-4 h-4 text-[#2f6f44]" /> 3. 경력사항 (최근순 · 00년 00개월 표기)
-                </h2>
-                <p className="text-[11px] text-[#546657] mt-0.5">직무 무관 단기직은 제외하고, 신입은 인턴·프로젝트를 상세 기재</p>
+          <section className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] overflow-hidden">
+            <div
+              onClick={() => toggleSection('educations')}
+              className="px-6 py-4 flex items-center justify-between hover:bg-[#f2f6f2]/60 transition cursor-pointer"
+            >
+              <div className="flex items-center gap-2">
+                <GraduationCap className="w-4 h-4 text-[#2f6f44]" />
+                <h2 className="text-sm font-black text-[#162419]">2. 학력사항</h2>
+                <span className="px-2 py-0.5 rounded-full bg-[#e3f0e5] text-[#2f6f44] text-[11px] font-bold">
+                  {form.educations.filter((e) => e.school).length}건
+                </span>
               </div>
-              <button type="button" onClick={() => addArrayItem('careers', { company: '', role: '', period: '', duties: '' })} className="inline-flex items-center gap-1 text-xs font-extrabold text-[#2f6f44] hover:underline cursor-pointer">
-                <Plus className="w-3.5 h-3.5" /> 경력 추가
-              </button>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    addArrayItem('educations', { school: '', major: '', period: '', status: '졸업' });
+                  }}
+                  className="inline-flex items-center gap-1 text-xs font-extrabold text-[#2f6f44] hover:underline cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" /> 학력 추가
+                </button>
+                {openSections.educations ? <ChevronUp className="w-4 h-4 text-[#546657]" /> : <ChevronDown className="w-4 h-4 text-[#546657]" />}
+              </div>
             </div>
 
-            {form.careers.map((car, idx) => (
-              <div key={idx} className="p-3.5 bg-[#f2f6f2] rounded-2xl border border-[#d7e2d8] space-y-2.5 text-xs">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <input value={car.company} onChange={(e) => updateArrayItem('careers', idx, 'company', e.target.value)} placeholder="회사명 / 프로젝트명" className="p-2.5 bg-white" />
-                  <input value={car.role} onChange={(e) => updateArrayItem('careers', idx, 'role', e.target.value)} placeholder="직위 / 담당역할" className="p-2.5 bg-white" />
-                  <div className="flex gap-1.5">
-                    <input value={car.period} onChange={(e) => updateArrayItem('careers', idx, 'period', e.target.value)} placeholder="2020.01 ~ 2022.07" className="flex-1 p-2.5 bg-white" />
-                    <button type="button" onClick={() => removeArrayItem('careers', idx)} className="p-2.5 text-rose-500 hover:bg-rose-50 rounded-xl cursor-pointer">
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+            {openSections.educations && (
+              <div className="px-6 pb-6 pt-3 border-t border-[#e3f0e5] space-y-3">
+                <p className="text-[11px] text-[#546657]">최종 학력(최근순)부터 고교 졸업 이상까지 YYYY.MM 형식으로 기재</p>
+                {form.educations.map((edu, idx) => (
+                  <div key={idx} className="p-3.5 bg-[#f2f6f2] rounded-2xl border border-[#d7e2d8] space-y-2.5 text-xs">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <input value={edu.school} onChange={(e) => updateArrayItem('educations', idx, 'school', e.target.value)} placeholder="학교명 (정식 명칭, 예: 한국대학교)" className="w-full min-w-0 p-2.5 bg-white" />
+                      <input value={edu.major} onChange={(e) => updateArrayItem('educations', idx, 'major', e.target.value)} placeholder="전공 (예: 기계제어공학과)" className="w-full min-w-0 p-2.5 bg-white" />
+                      <input value={edu.period} onChange={(e) => updateArrayItem('educations', idx, 'period', e.target.value)} placeholder="재학기간 (예: 2020.03 ~ 2022.02)" className="w-full min-w-0 p-2.5 bg-white" />
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div className="relative flex-1 min-w-0">
+                          <select
+                            value={edu.status}
+                            onChange={(e) => updateArrayItem('educations', idx, 'status', e.target.value)}
+                            className="w-full min-w-0 p-2.5 pr-9 bg-white appearance-none cursor-pointer"
+                          >
+                            <option value="졸업">졸업</option>
+                            <option value="졸업예정">졸업예정</option>
+                            <option value="재학">재학</option>
+                            <option value="수료">수료</option>
+                          </select>
+                          <ChevronDown className="w-4 h-4 text-[#546657] pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2" />
+                        </div>
+                        <button type="button" onClick={() => removeArrayItem('educations', idx)} className="p-2 text-rose-500 hover:bg-rose-50 rounded-xl shrink-0 cursor-pointer" title="삭제">
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
                   </div>
-                </div>
-                <textarea rows={2} value={car.duties} onChange={(e) => updateArrayItem('careers', idx, 'duties', e.target.value)} placeholder="담당 업무 및 정량적 성과" className="w-full p-2.5 bg-white" />
+                ))}
               </div>
-            ))}
+            )}
           </section>
-          <section className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] p-6 space-y-3">
-            <div className="flex justify-between items-center">
-              <div>
-                <h2 className="text-sm font-black text-[#162419] flex items-center gap-2">
-                  <Compass className="w-4 h-4 text-[#2f6f44]" /> 4. 대외 활동 및 교육사항
-                </h2>
-                <p className="text-[11px] text-[#546657] mt-0.5">직무 교육 이수, 봉사활동, 경진대회, 사이드 프로젝트 등</p>
+          <section className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] overflow-hidden">
+            <div
+              onClick={() => toggleSection('careers')}
+              className="px-6 py-4 flex items-center justify-between hover:bg-[#f2f6f2]/60 transition cursor-pointer"
+            >
+              <div className="flex items-center gap-2">
+                <Briefcase className="w-4 h-4 text-[#2f6f44]" />
+                <h2 className="text-sm font-black text-[#162419]">3. 경력사항</h2>
+                <span className="px-2 py-0.5 rounded-full bg-[#e3f0e5] text-[#2f6f44] text-[11px] font-bold">
+                  {form.careers.filter((c) => c.company).length}건
+                </span>
               </div>
-              <button type="button" onClick={() => addArrayItem('activities', { period: '', title: '', content: '', org: '' })} className="inline-flex items-center gap-1 text-xs font-extrabold text-[#2f6f44] hover:underline cursor-pointer">
-                <Plus className="w-3.5 h-3.5" /> 활동/교육 추가
-              </button>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    addArrayItem('careers', { company: '', role: '', period: '', duties: '' });
+                  }}
+                  className="inline-flex items-center gap-1 text-xs font-extrabold text-[#2f6f44] hover:underline cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" /> 경력 추가
+                </button>
+                {openSections.careers ? <ChevronUp className="w-4 h-4 text-[#546657]" /> : <ChevronDown className="w-4 h-4 text-[#546657]" />}
+              </div>
             </div>
 
-            {form.activities.map((act, idx) => (
-              <div key={idx} className="p-3.5 bg-[#f2f6f2] rounded-2xl border border-[#d7e2d8] space-y-2 text-xs">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <input value={act.period} onChange={(e) => updateArrayItem('activities', idx, 'period', e.target.value)} placeholder="교육기간 (2023.03 ~ 2023.08)" className="p-2.5 bg-white" />
-                  <input value={act.title} onChange={(e) => updateArrayItem('activities', idx, 'title', e.target.value)} placeholder="교육명 / 대외활동명" className="p-2.5 bg-white" />
-                  <div className="flex gap-1.5">
-                    <input value={act.org} onChange={(e) => updateArrayItem('activities', idx, 'org', e.target.value)} placeholder="교육기관 / 주최처" className="flex-1 p-2.5 bg-white" />
-                    <button type="button" onClick={() => removeArrayItem('activities', idx)} className="p-2.5 text-rose-500 hover:bg-rose-50 rounded-xl cursor-pointer">
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-                <input value={act.content} onChange={(e) => updateArrayItem('activities', idx, 'content', e.target.value)} placeholder="교육 내용 및 주요 수행 역할" className="w-full p-2.5 bg-white" />
-              </div>
-            ))}
-          </section>
-
-          <section className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] p-6 space-y-3">
-            <div className="flex justify-between items-center">
-              <div>
-                <h2 className="text-sm font-black text-[#162419] flex items-center gap-2">
-                  <Award className="w-4 h-4 text-[#2f6f44]" /> 5. 자격증 및 수상경력
-                </h2>
-                <p className="text-[11px] text-[#546657] mt-0.5">직무 관련도 순서로 기입 (어학 자격증, 운전면허증 포함)</p>
-              </div>
-              <button type="button" onClick={() => addArrayItem('certificates', { name: '', date: '', number: '', issuer: '' })} className="inline-flex items-center gap-1 text-xs font-extrabold text-[#2f6f44] hover:underline cursor-pointer">
-                <Plus className="w-3.5 h-3.5" /> 자격증 추가
-              </button>
-            </div>
-
-            {form.certificates.map((cert, idx) => (
-              <div key={idx} className="p-3.5 bg-[#f2f6f2] rounded-2xl border border-[#d7e2d8] space-y-2 text-xs">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="block text-[11px] font-bold text-[#546657] mb-1">자격증명</label>
-                    <input value={cert.name} onChange={(e) => updateArrayItem('certificates', idx, 'name', e.target.value)} placeholder="예: 기계설계산업기사" className="w-full p-2.5 bg-white" />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold text-[#546657] mb-1">취득일</label>
-                    <input value={cert.date} onChange={(e) => updateArrayItem('certificates', idx, 'date', e.target.value)} placeholder="예: 2019.05" className="w-full p-2.5 bg-white" />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold text-[#546657] mb-1">자격증 번호</label>
-                    <input value={cert.number || ''} onChange={(e) => updateArrayItem('certificates', idx, 'number', e.target.value)} placeholder="예: 19201023201M" className="w-full p-2.5 bg-white" />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold text-[#546657] mb-1">발행기관</label>
-                    <div className="flex gap-1.5">
-                      <input value={cert.issuer} onChange={(e) => updateArrayItem('certificates', idx, 'issuer', e.target.value)} placeholder="예: 한국산업인력공단" className="flex-1 p-2.5 bg-white" />
-                      <button type="button" onClick={() => removeArrayItem('certificates', idx)} className="p-2.5 text-rose-500 hover:bg-rose-50 rounded-xl cursor-pointer">
+            {openSections.careers && (
+              <div className="px-6 pb-6 pt-3 border-t border-[#e3f0e5] space-y-3">
+                <p className="text-[11px] text-[#546657]">직무 무관 단기직은 제외하고, 신입은 인턴·프로젝트를 상세 기재</p>
+                {form.careers.map((car, idx) => (
+                  <div key={idx} className="p-3.5 bg-[#f2f6f2] rounded-2xl border border-[#d7e2d8] space-y-2.5 text-xs">
+                    <div className="flex items-center gap-2">
+                      <div className="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <input value={car.company} onChange={(e) => updateArrayItem('careers', idx, 'company', e.target.value)} placeholder="회사명 / 프로젝트명" className="w-full min-w-0 p-2.5 bg-white" />
+                        <input value={car.role} onChange={(e) => updateArrayItem('careers', idx, 'role', e.target.value)} placeholder="직위 / 담당역할" className="w-full min-w-0 p-2.5 bg-white" />
+                        <input value={car.period} onChange={(e) => updateArrayItem('careers', idx, 'period', e.target.value)} placeholder="2020.01 ~ 2022.07" className="w-full min-w-0 p-2.5 bg-white" />
+                      </div>
+                      <button type="button" onClick={() => removeArrayItem('careers', idx)} className="p-2 text-rose-500 hover:bg-rose-50 rounded-xl shrink-0 cursor-pointer" title="삭제">
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
+                    <textarea rows={2} value={car.duties} onChange={(e) => updateArrayItem('careers', idx, 'duties', e.target.value)} placeholder="담당 업무 및 정량적 성과" className="w-full min-w-0 p-2.5 bg-white" />
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] overflow-hidden">
+            <div
+              onClick={() => toggleSection('activities')}
+              className="px-6 py-4 flex items-center justify-between hover:bg-[#f2f6f2]/60 transition cursor-pointer"
+            >
+              <div className="flex items-center gap-2">
+                <Compass className="w-4 h-4 text-[#2f6f44]" />
+                <h2 className="text-sm font-black text-[#162419]">4. 대외 활동 및 교육사항</h2>
+                <span className="px-2 py-0.5 rounded-full bg-[#e3f0e5] text-[#2f6f44] text-[11px] font-bold">
+                  {form.activities.filter((a) => a.title).length}건
+                </span>
+              </div>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    addArrayItem('activities', { period: '', title: '', content: '', org: '' });
+                  }}
+                  className="inline-flex items-center gap-1 text-xs font-extrabold text-[#2f6f44] hover:underline cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" /> 활동/교육 추가
+                </button>
+                {openSections.activities ? <ChevronUp className="w-4 h-4 text-[#546657]" /> : <ChevronDown className="w-4 h-4 text-[#546657]" />}
+              </div>
+            </div>
+
+            {openSections.activities && (
+              <div className="px-6 pb-6 pt-3 border-t border-[#e3f0e5] space-y-3">
+                <p className="text-[11px] text-[#546657]">직무 교육 이수, 봉사활동, 경진대회, 사이드 프로젝트 등</p>
+                {form.activities.map((act, idx) => (
+                  <div key={idx} className="p-3.5 bg-[#f2f6f2] rounded-2xl border border-[#d7e2d8] space-y-2 text-xs">
+                    <div className="flex items-center gap-2">
+                      <div className="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <input value={act.period} onChange={(e) => updateArrayItem('activities', idx, 'period', e.target.value)} placeholder="교육기간 (2023.03 ~ 2023.08)" className="w-full min-w-0 p-2.5 bg-white" />
+                        <input value={act.title} onChange={(e) => updateArrayItem('activities', idx, 'title', e.target.value)} placeholder="교육명 / 대외활동명" className="w-full min-w-0 p-2.5 bg-white" />
+                        <input value={act.org} onChange={(e) => updateArrayItem('activities', idx, 'org', e.target.value)} placeholder="교육기관 / 주최처" className="w-full min-w-0 p-2.5 bg-white" />
+                      </div>
+                      <button type="button" onClick={() => removeArrayItem('activities', idx)} className="p-2 text-rose-500 hover:bg-rose-50 rounded-xl shrink-0 cursor-pointer" title="삭제">
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <input value={act.content} onChange={(e) => updateArrayItem('activities', idx, 'content', e.target.value)} placeholder="교육 내용 및 주요 수행 역할" className="w-full min-w-0 p-2.5 bg-white" />
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+          <section className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] overflow-hidden">
+            <div
+              onClick={() => toggleSection('certificates')}
+              className="px-6 py-4 flex items-center justify-between hover:bg-[#f2f6f2]/60 transition cursor-pointer"
+            >
+              <div className="flex items-center gap-2">
+                <Award className="w-4 h-4 text-[#2f6f44]" />
+                <h2 className="text-sm font-black text-[#162419]">5. 자격증 및 수상경력</h2>
+                <span className="px-2 py-0.5 rounded-full bg-[#e3f0e5] text-[#2f6f44] text-[11px] font-bold">
+                  {form.certificates.filter((c) => c.name).length}건
+                </span>
+              </div>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    addArrayItem('certificates', { name: '', date: '', number: '', issuer: '' });
+                  }}
+                  className="inline-flex items-center gap-1 text-xs font-extrabold text-[#2f6f44] hover:underline cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" /> 자격증 추가
+                </button>
+                {openSections.certificates ? <ChevronUp className="w-4 h-4 text-[#546657]" /> : <ChevronDown className="w-4 h-4 text-[#546657]" />}
+              </div>
+            </div>
+
+            {openSections.certificates && (
+              <div className="px-6 pb-6 pt-3 border-t border-[#e3f0e5] space-y-3">
+                <p className="text-[11px] text-[#546657]">직무 관련도 순서로 기입 (어학 자격증, 운전면허증 포함)</p>
+                {form.certificates.map((cert, idx) => (
+                  <div key={idx} className="p-3.5 bg-[#f2f6f2] rounded-2xl border border-[#d7e2d8] space-y-2 text-xs">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div className="min-w-0">
+                        <label className="block text-[11px] font-bold text-[#546657] mb-1">자격증명</label>
+                        <input value={cert.name} onChange={(e) => updateArrayItem('certificates', idx, 'name', e.target.value)} placeholder="예: 기계설계산업기사" className="w-full min-w-0 p-2.5 bg-white" />
+                      </div>
+                      <div className="min-w-0">
+                        <label className="block text-[11px] font-bold text-[#546657] mb-1">취득일</label>
+                        <input value={cert.date} onChange={(e) => updateArrayItem('certificates', idx, 'date', e.target.value)} placeholder="예: 2019.05" className="w-full min-w-0 p-2.5 bg-white" />
+                      </div>
+                      <div className="min-w-0">
+                        <label className="block text-[11px] font-bold text-[#546657] mb-1">자격증 번호</label>
+                        <input value={cert.number || ''} onChange={(e) => updateArrayItem('certificates', idx, 'number', e.target.value)} placeholder="예: 19201023201M" className="w-full min-w-0 p-2.5 bg-white" />
+                      </div>
+                      <div className="min-w-0">
+                        <label className="block text-[11px] font-bold text-[#546657] mb-1">발행기관</label>
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <input value={cert.issuer} onChange={(e) => updateArrayItem('certificates', idx, 'issuer', e.target.value)} placeholder="예: 한국산업인력공단" className="flex-1 min-w-0 p-2.5 bg-white" />
+                          <button type="button" onClick={() => removeArrayItem('certificates', idx)} className="p-2 text-rose-500 hover:bg-rose-50 rounded-xl shrink-0 cursor-pointer" title="삭제">
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] overflow-hidden text-xs">
+            <button
+              type="button"
+              onClick={() => toggleSection('military')}
+              className="w-full px-6 py-4 flex items-center justify-between text-left hover:bg-[#f2f6f2]/60 transition cursor-pointer"
+            >
+              <div className="flex items-center gap-2">
+                <Shield className="w-4 h-4 text-[#2f6f44]" />
+                <h2 className="text-sm font-black text-[#162419]">6. 병역사항</h2>
+                <span className="px-2 py-0.5 rounded-full bg-[#e3f0e5] text-[#2f6f44] text-[11px] font-bold">
+                  {form.military.status}
+                </span>
+              </div>
+              {openSections.military ? <ChevronUp className="w-4 h-4 text-[#546657]" /> : <ChevronDown className="w-4 h-4 text-[#546657]" />}
+            </button>
+
+            {openSections.military && (
+              <div className="px-6 pb-6 pt-3 border-t border-[#e3f0e5]">
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                  <input value={form.military.period} onChange={(e) => setForm((p) => ({ ...p, military: { ...p.military, period: e.target.value } }))} placeholder="복무기간 (18.03~19.11)" className="col-span-2 w-full min-w-0 p-2.5" />
+                  <input value={form.military.branch} onChange={(e) => setForm((p) => ({ ...p, military: { ...p.military, branch: e.target.value } }))} placeholder="군별 (육군)" className="w-full min-w-0 p-2.5" />
+                  <input value={form.military.rank} onChange={(e) => setForm((p) => ({ ...p, military: { ...p.military, rank: e.target.value } }))} placeholder="계급 (병장)" className="w-full min-w-0 p-2.5" />
+                  <div className="relative w-full min-w-0">
+                    <select
+                      value={form.military.status}
+                      onChange={(e) => setForm((p) => ({ ...p, military: { ...p.military, status: e.target.value } }))}
+                      className="w-full min-w-0 p-2.5 pr-9 appearance-none cursor-pointer"
+                    >
+                      <option value="군필">군필</option>
+                      <option value="미필">미필</option>
+                      <option value="면제">면제</option>
+                      <option value="해당없음">해당없음</option>
+                    </select>
+                    <ChevronDown className="w-4 h-4 text-[#546657] pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2" />
                   </div>
                 </div>
               </div>
-            ))}
+            )}
           </section>
-          <section className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] p-6 space-y-3 text-xs">
-            <h2 className="text-sm font-black text-[#162419] flex items-center gap-2">
-              <Shield className="w-4 h-4 text-[#2f6f44]" /> 6. 병역사항
-            </h2>
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-              <input value={form.military.period} onChange={(e) => setForm((p) => ({ ...p, military: { ...p.military, period: e.target.value } }))} placeholder="복무기간 (18.03~19.11)" className="col-span-2 sm:col-span-2 p-2.5" />
-              <input value={form.military.branch} onChange={(e) => setForm((p) => ({ ...p, military: { ...p.military, branch: e.target.value } }))} placeholder="군별 (육군)" className="p-2.5" />
-              <input value={form.military.rank} onChange={(e) => setForm((p) => ({ ...p, military: { ...p.military, rank: e.target.value } }))} placeholder="계급 (병장)" className="p-2.5" />
-              <select value={form.military.status} onChange={(e) => setForm((p) => ({ ...p, military: { ...p.military, status: e.target.value } }))} className="p-2.5">
-                <option value="군필">군필</option>
-                <option value="미필">미필</option>
-                <option value="면제">면제</option>
-                <option value="해당없음">해당없음</option>
-              </select>
-            </div>
-          </section>
-
-          <section className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] p-6 space-y-3 text-xs">
-            <div className="flex justify-between items-center">
-              <div>
-                <h2 className="text-sm font-black text-[#162419] flex items-center gap-2">
-                  <Laptop className="w-4 h-4 text-[#2f6f44]" /> 7. 프로그램 활용 능력 &amp; 핵심요약
-                </h2>
-                <p className="text-[11px] text-[#546657] mt-0.5">프로그램 추가 후 [요약 재생성]을 누르면 보유 툴이 반영된 요약이 생성됩니다</p>
+          <section className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] overflow-hidden text-xs">
+            <div
+              onClick={() => toggleSection('programSkills')}
+              className="px-6 py-4 flex items-center justify-between hover:bg-[#f2f6f2]/60 transition cursor-pointer"
+            >
+              <div className="flex items-center gap-2">
+                <Laptop className="w-4 h-4 text-[#2f6f44]" />
+                <h2 className="text-sm font-black text-[#162419]">7. 프로그램 활용 능력 &amp; 핵심요약</h2>
+                <span className="px-2 py-0.5 rounded-full bg-[#e3f0e5] text-[#2f6f44] text-[11px] font-bold">
+                  {form.programSkills.filter((p) => p.name).length}개
+                </span>
               </div>
-              <button type="button" onClick={() => addArrayItem('programSkills', { name: '', level: '중' })} className="inline-flex items-center gap-1 text-xs font-extrabold text-[#2f6f44] hover:underline cursor-pointer">
-                <Plus className="w-3.5 h-3.5" /> 프로그램 추가
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {form.programSkills.map((prog, idx) => (
-                <div key={idx} className="flex gap-1.5 items-center bg-[#f2f6f2] p-2 rounded-xl border border-[#d7e2d8]">
-                  <input value={prog.name} onChange={(e) => updateArrayItem('programSkills', idx, 'name', e.target.value)} placeholder="프로그램명 (예: AutoCAD, Excel)" className="flex-1 p-2 bg-white" />
-                  <select value={prog.level} onChange={(e) => updateArrayItem('programSkills', idx, 'level', e.target.value)} className="w-16 p-2 bg-white font-bold text-center">
-                    <option value="상">상</option>
-                    <option value="중">중</option>
-                    <option value="하">하</option>
-                  </select>
-                  <button type="button" onClick={() => removeArrayItem('programSkills', idx)} className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg cursor-pointer">
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              ))}
-            </div>
-
-            <div className="pt-2 space-y-1.5">
-              <div className="flex justify-between items-center">
-                <label className="block font-bold text-[#546657]">핵심 역량 요약</label>
-                <button type="button" onClick={handleRegenerateSummary} className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#e3f0e5] hover:bg-[#2f6f44] text-[#2f6f44] hover:text-white rounded-lg text-[11px] font-extrabold transition cursor-pointer">
-                  <RefreshCw className="w-3 h-3" />
-                  <span>프로그램 반영 요약 재생성</span>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    addArrayItem('programSkills', { name: '', level: '중' });
+                  }}
+                  className="inline-flex items-center gap-1 text-xs font-extrabold text-[#2f6f44] hover:underline cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" /> 프로그램 추가
                 </button>
+                {openSections.programSkills ? <ChevronUp className="w-4 h-4 text-[#546657]" /> : <ChevronDown className="w-4 h-4 text-[#546657]" />}
               </div>
-              <textarea rows={3} value={form.summary} onChange={(e) => setForm((p) => ({ ...p, summary: e.target.value }))} placeholder="직무 기술 2가지와 정량적 성과가 드러나도록 핵심 역량을 요약하세요." className="w-full p-2.5" />
             </div>
+
+            {openSections.programSkills && (
+              <div className="px-6 pb-6 pt-3 border-t border-[#e3f0e5] space-y-3">
+                <p className="text-[11px] text-[#546657]">프로그램 추가 후 [요약 재생성]을 누르면 보유 툴이 반영된 요약이 생성됩니다</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {form.programSkills.map((prog, idx) => (
+                    <div key={idx} className="flex items-center gap-1.5 min-w-0 bg-[#f2f6f2] p-2 rounded-xl border border-[#d7e2d8]">
+                      <input value={prog.name} onChange={(e) => updateArrayItem('programSkills', idx, 'name', e.target.value)} placeholder="프로그램명 (예: AutoCAD)" className="flex-1 min-w-0 p-2 bg-white" />
+                      <div className="relative w-16 shrink-0">
+                        <select
+                          value={prog.level}
+                          onChange={(e) => updateArrayItem('programSkills', idx, 'level', e.target.value)}
+                          className="w-full p-2 pr-6 bg-white font-bold text-center appearance-none cursor-pointer"
+                        >
+                          <option value="상">상</option>
+                          <option value="중">중</option>
+                          <option value="하">하</option>
+                        </select>
+                        <ChevronDown className="w-3.5 h-3.5 text-[#546657] pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" />
+                      </div>
+                      <button type="button" onClick={() => removeArrayItem('programSkills', idx)} className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg shrink-0 cursor-pointer" title="삭제">
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="pt-2 space-y-1.5">
+                  <div className="flex justify-between items-center">
+                    <label className="block font-bold text-[#546657]">핵심 역량 요약</label>
+                    <button type="button" onClick={handleRegenerateSummary} className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#e3f0e5] hover:bg-[#2f6f44] text-[#2f6f44] hover:text-white rounded-lg text-[11px] font-extrabold transition cursor-pointer">
+                      <RefreshCw className="w-3 h-3" />
+                      <span>프로그램 반영 요약 재생성</span>
+                    </button>
+                  </div>
+                  <textarea rows={3} value={form.summary} onChange={(e) => setForm((p) => ({ ...p, summary: e.target.value }))} placeholder="직무 기술 2가지와 정량적 성과가 드러나도록 핵심 역량을 요약하세요." className="w-full min-w-0 p-2.5" />
+                </div>
+              </div>
+            )}
           </section>
         </div>
         <div className="xl:col-span-6 space-y-5 print:w-full print:space-y-0">
@@ -925,6 +1118,7 @@ export default function ResumeBuilderPage() {
                 </tbody>
               </table>
             </div>
+
             <div className="space-y-1">
               <h3 className="text-xs font-black text-[#141517]">■ 학력사항</h3>
               <table className="w-full border-collapse border border-stone-400 text-[11px] text-center">
@@ -950,7 +1144,6 @@ export default function ResumeBuilderPage() {
                 </tbody>
               </table>
             </div>
-
             <div className="space-y-1">
               <h3 className="text-xs font-black text-[#141517]">■ 경력사항</h3>
               <table className="w-full border-collapse border border-stone-400 text-[11px]">
@@ -976,6 +1169,7 @@ export default function ResumeBuilderPage() {
                 </tbody>
               </table>
             </div>
+
             <div className="space-y-1">
               <h3 className="text-xs font-black text-[#141517]">■ 대외 활동 및 교육사항</h3>
               <table className="w-full border-collapse border border-stone-400 text-[11px] text-center">
@@ -999,7 +1193,6 @@ export default function ResumeBuilderPage() {
                 </tbody>
               </table>
             </div>
-
             <div className="space-y-1">
               <h3 className="text-xs font-black text-[#141517]">■ 자격증 및 수상경력</h3>
               <table className="w-full border-collapse border border-stone-400 text-[11px] text-center">
