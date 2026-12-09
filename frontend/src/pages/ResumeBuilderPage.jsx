@@ -308,6 +308,11 @@ export default function ResumeBuilderPage() {
   const handleFileExtract = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > 10 * 1024 * 1024) {
+      showToast('이력서 파일은 10MB 이하로 첨부해 주세요.');
+      e.target.value = '';
+      return;
+    }
     setExtractingFileName(file.name);
     setIsExtracting(true);
     setDiagnosis(null);
@@ -470,7 +475,7 @@ export default function ResumeBuilderPage() {
               className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-[#f2f6f2] hover:bg-[#e3f0e5] text-[#162419] border border-[#d7e2d8] rounded-xl text-xs font-extrabold transition cursor-pointer"
             >
               <Upload className="w-4 h-4 text-[#2f6f44]" />
-              <span>{isExtracting ? '이력서 분석 중...' : '이력서 첨부하기'}</span>
+              <span>{isExtracting ? '문서 내용 읽는 중...' : '이력서 첨부하기'}</span>
             </button>
 
             <button

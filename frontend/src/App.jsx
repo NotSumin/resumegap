@@ -1,4 +1,4 @@
-import { lazy, Suspense, createContext, useContext, useState, useEffect } from 'react';
+import { lazy, Suspense, useState, useEffect, useLayoutEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   FileText, PenTool, Target, MessageSquareHeart, Hand,
@@ -9,14 +9,14 @@ import { CareerContext, useCareer } from './CareerContext.js';
 export { useCareer };
 import { apiRequest, clearSession, getAccessToken, saveSession } from './api.js';
 const MyPage = lazy(() => import('./MyPage.jsx'));
-import LoginModal from './components/LoginModal.jsx';
-import HomePage from './pages/HomePage';
-import ResumeBuilderPage from './pages/ResumeBuilderPage';
-import CoverLetterPage from './pages/CoverLetterPage';
-import AnalyzePage from './pages/AnalyzePage';
-import ReportPage from './pages/ReportPage';
-import InterviewPage from './pages/InterviewPage';
-import InterviewQuestionsPage from './pages/InterviewQuestionsPage';
+const LoginModal = lazy(() => import('./components/LoginModal.jsx'));
+const HomePage = lazy(() => import('./pages/HomePage.jsx'));
+const ResumeBuilderPage = lazy(() => import('./pages/ResumeBuilderPage.jsx'));
+const CoverLetterPage = lazy(() => import('./pages/CoverLetterPage.jsx'));
+const AnalyzePage = lazy(() => import('./pages/AnalyzePage.jsx'));
+const ReportPage = lazy(() => import('./pages/ReportPage.jsx'));
+const InterviewPage = lazy(() => import('./pages/InterviewPage.jsx'));
+const InterviewQuestionsPage = lazy(() => import('./pages/InterviewQuestionsPage.jsx'));
 
 
 function NavLayout({ children, toast, user, onOpenLogin, onLogout }) {
@@ -159,11 +159,17 @@ function NavLayout({ children, toast, user, onOpenLogin, onLogout }) {
   );
 }
 
-export default function App() {
+function AppContent() {
+  const navigate = useNavigate();
+  const location = useLocation();
   const [toast, setToast] = useState('');
   const [user, setUser] = useState(null);
-  const [authLoading, setAuthLoading] = useState(false);
+  const [authLoading, setAuthLoading] = useState(() => Boolean(getAccessToken()));
   const [isLoginOpen, setIsLoginOpen] = useState(false);
+
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+  }, [location.pathname]);
 
   const [sharedData, setSharedData] = useState({
     candidateName: '',
@@ -178,21 +184,20 @@ export default function App() {
   };
 
   useEffect(() => {
-    let active = true;
-    if (!getAccessToken()) return () => { active = false; };
-    apiRequest('/auth/me')
+    const controller = new AbortController();
+    if (!getAccessToken()) return () => controller.abort();
+    apiRequest('/auth/me', { signal: controller.signal })
       .then((profile) => {
-        if (!active) return;
         setUser(profile);
         setSharedData((prev) => ({ ...prev, candidateName: profile.name }));
       })
       .catch((error) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         clearSession();
         showToast(error.message || '로그인 정보를 확인하지 못했습니다.');
       })
-      .finally(() => { if (active) setAuthLoading(false); });
-    return () => { active = false; };
+      .finally(() => { if (!controller.signal.aborted) setAuthLoading(false); });
+    return () => controller.abort();
   }, []);
 
   const handleAuthenticated = (session, remember = false) => {
@@ -218,15 +223,11 @@ export default function App() {
 
   return (
     <CareerContext.Provider value={{ sharedData, setSharedData, showToast, user }}>
-      <BrowserRouter>
-        <NavLayout
+      <NavLayout
           toast={toast}
           user={user}
           onOpenLogin={() => setIsLoginOpen(true)}
-          onLogout={() => {
-            setUser(null);
-            showToast('로그아웃 되었습니다.');
-          }}
+          onLogout={handleLogout}
         >
           <Suspense fallback={<div className="account-loading">화면을 불러오는 중…</div>}>
           <Routes>
@@ -241,22 +242,23 @@ export default function App() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
           </Suspense>
-        </NavLayout>
+      </NavLayout>
 
-        <LoginModal
-          isOpen={isLoginOpen}
-          onClose={() => setIsLoginOpen(false)}
-          onAuthenticated={(userData) => {
-            const rawName =
-              typeof userData === 'string'
-                ? userData
-                : userData?.name || userData?.username || userData?.userId || userData?.id || userData?.email?.split('@')[0] || '회원';
-            setUser({ ...(typeof userData === 'object' ? userData : {}), name: rawName });
-            setSharedData((prev) => ({ ...prev, candidateName: rawName }));
-            showToast(`${rawName}님 환영합니다!`);
-          }}
-        />
-      </BrowserRouter>
+        <Suspense fallback={isLoginOpen ? <div className="fixed inset-0 z-50 bg-black/30" aria-label="로그인 화면을 불러오는 중" /> : null}>
+          <LoginModal
+            isOpen={isLoginOpen}
+            onClose={() => setIsLoginOpen(false)}
+            onAuthenticated={handleAuthenticated}
+          />
+        </Suspense>
     </CareerContext.Provider>
+  );
+}
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <AppContent />
+    </BrowserRouter>
   );
 }

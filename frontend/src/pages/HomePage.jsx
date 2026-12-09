@@ -72,15 +72,15 @@ const USAGE_STEPS = [
 const FAQS = [
   {
     q: '기존에 작성해 둔 엑셀(.xlsx)이나 워드(.docx) 이력서도 바로 불러올 수 있나요?',
-    a: '네, 가능합니다. 1단계 [한글 이력서 작성] 메뉴에서 기존 파일을 업로드하면 인적사항, 학력, 경력, 자격증 표 구조를 자동으로 인식해 입력란에 채워주며, 보유하신 자사양식(.docx)에 그대로 삽입해 다운로드할 수 있습니다.',
+    a: '네, 불러올 수 있어요. [한글 이력서 작성]에서 엑셀(.xlsx)이나 워드(.docx) 파일을 첨부해 주세요. 확인 가능한 인적사항과 학력·경력·자격 정보가 입력란에 채워지고, 내용을 확인한 뒤 작성 화면에서 이어서 수정하시면 됩니다.',
   },
   {
     q: '자기소개서 작성 시 어떤 항목부터 써야 할지 막막할 때는 어떻게 하나요?',
-    a: '필수 3대 항목(지원 동기, 직무 경험 및 역량, 성장과정)마다 제공되는 [작성 힌트] 버튼을 누르면 핵심 키워드와 바로 활용할 수 있는 추천 도입 문구를 확인하고 클릭 한 번으로 본문에 추가할 수 있습니다.',
+    a: '처음부터 문장을 완성하려고 하지 않으셔도 괜찮아요. 자소서 코칭 화면에서 지원 동기·직무 경험·성장과정 중 하나를 고르고 [작성 힌트]를 눌러 보세요. 질문에 답하듯 경험을 정리할 수 있고, 마음에 드는 제안은 본문에 추가해 다듬을 수 있습니다.',
   },
   {
     q: 'AI가 고쳐준 자소서 문장을 제가 원하는 부분만 골라서 반영할 수 있나요?',
-    a: '네. 백엔드가 찾은 맞춤법·띄어쓰기 항목을 고친 이유와 함께 보여주고, 원하는 교정만 선택해 본문에 반영할 수 있습니다. 실제 경력과 문맥은 적용 전에 확인해 주세요.',
+    a: '네, 원하는 문장만 골라 반영할 수 있어요. 교정 결과에서 제안과 수정 이유를 확인한 다음 필요한 항목만 적용해 주세요. 경험이나 수치처럼 사실에 관한 내용은 제출 전에 직접 확인하시는 게 좋습니다.',
   },
 ];
 
@@ -193,44 +193,66 @@ export default function HomePage({ onOpenLogin, onLogin }) {
       <HeroMotionStage />
 
       <div ref={contentRef} className="max-w-7xl mx-auto px-4 md:px-6 space-y-24 pt-20 scroll-mt-16">
-      <div className="max-w-7xl mx-auto px-4 md:px-6 space-y-24 pt-20">
-        {/* 핵심 성과 지표 배너 */}
+        {/* 준비 기록과 사용 가이드를 하나의 블록으로 안내 */}
         <RevealOnScroll>
-          <section className="max-w-6xl mx-auto">
-            <div className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] p-8 md:p-10 shadow-xs">
-              <div className="text-center mb-8">
-                <span className="text-xs font-extrabold text-[#2f6f44] tracking-widest uppercase">PROVEN PERFORMANCE</span>
-                <h2 className="text-xl md:text-2xl font-black text-[#162419] mt-1">
-                  굿바이브에 저장된 준비 기록
-                </h2>
-              </div>
+          <section className="max-w-6xl mx-auto rounded-3xl border border-[#d7e2d8] bg-[#fbfdfb] p-6 shadow-xs md:p-9">
+            <div className="text-center">
+              <span className="text-xs font-extrabold text-[#2f6f44] tracking-widest uppercase">PROVEN PERFORMANCE</span>
+              <h2 className="mt-1 text-xl font-black text-[#162419] md:text-2xl">
+                굿바이브에 저장된 준비 기록
+              </h2>
+            </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-center divide-y md:divide-y-0 md:divide-x divide-[#e3f0e5]">
+            <div className="mt-7 grid grid-cols-1 md:grid-cols-3 gap-5 text-center divide-y md:divide-y-0 md:divide-x divide-[#e3f0e5]">
                 <div className="pt-4 md:pt-0 space-y-1">
                   <div className="inline-flex p-2.5 bg-[#e3f0e5] text-[#2f6f44] rounded-xl mb-1">
                     <Users className="w-5 h-5" />
                   </div>
-                  <p className="text-3xl md:text-4xl font-black text-[#162419]">{stats?.analyses == null ? '—' : `${stats.analyses.toLocaleString()}건`}</p>
+                  <p className={`text-3xl md:text-4xl font-black ${stats?.analyses > 0 ? 'text-[#2f6f44]' : 'text-[#162419]'}`}>{stats?.analyses == null ? '—' : `${stats.analyses.toLocaleString()}건`}</p>
                   <p className="text-xs font-bold text-[#546657]">저장된 이력서 · 공고 분석</p>
                 </div>
                 <div className="pt-4 md:pt-0 space-y-1">
                   <div className="inline-flex p-2.5 bg-[#e3f0e5] text-[#2f6f44] rounded-xl mb-1">
                     <Award className="w-5 h-5" />
                   </div>
-                  <p className="text-3xl md:text-4xl font-black text-[#2f6f44]">{stats?.companies == null ? '—' : `${stats.companies.toLocaleString()}곳`}</p>
+                  <p className={`text-3xl md:text-4xl font-black ${stats?.companies > 0 ? 'text-[#2f6f44]' : 'text-[#162419]'}`}>{stats?.companies == null ? '—' : `${stats.companies.toLocaleString()}곳`}</p>
                   <p className="text-xs font-bold text-[#546657]">등록된 채용 기업</p>
                 </div>
                 <div className="pt-4 md:pt-0 space-y-1">
                   <div className="inline-flex p-2.5 bg-[#e3f0e5] text-[#2f6f44] rounded-xl mb-1">
                     <TrendingUp className="w-5 h-5" />
                   </div>
-                  <p className="text-3xl md:text-4xl font-black text-[#162419]">{stats?.interviews == null ? '—' : `${stats.interviews.toLocaleString()}회`}</p>
+                  <p className={`text-3xl md:text-4xl font-black ${stats?.interviews > 0 ? 'text-[#2f6f44]' : 'text-[#162419]'}`}>{stats?.interviews == null ? '—' : `${stats.interviews.toLocaleString()}회`}</p>
                   <p className="text-xs font-bold text-[#546657]">저장된 면접 연습</p>
                 </div>
+            </div>
+
+            <div className="mt-8 border-t border-[#e3f0e5] pt-7 md:mt-9 md:pt-8">
+              <div className="text-center space-y-1.5">
+                <span className="text-[10px] font-extrabold tracking-[0.16em] text-[#2f6f44]">HOW TO USE</span>
+                <h3 className="mt-1 text-xl font-black text-[#162419] md:text-2xl">굿바이브 4단계 사용 가이드</h3>
+                <p className="mx-auto max-w-2xl text-xs leading-relaxed text-[#546657]">
+                  이력서부터 자소서, 공고 진단, 면접 준비까지 순서대로 이어가 보세요.
+                </p>
+              </div>
+
+              <div className="usage-step-flow relative mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 lg:gap-3">
+                <span className="usage-step-connector" aria-hidden="true" />
+                {USAGE_STEPS.map((step, index) => (
+                  <div key={step.num} className="relative z-10 flex flex-col items-center">
+                    <span className="relative z-20 flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-[#2f6f44] bg-white text-sm font-black text-[#2f6f44] shadow-sm">
+                      {step.num}
+                    </span>
+                    <div className="mt-2 flex min-h-[126px] w-full flex-col items-center rounded-xl border border-[#e3f0e5] bg-white px-3 py-3 text-center">
+                      <h4 className="text-[13px] font-black text-[#162419]">{step.title}</h4>
+                      <p className="mt-1.5 line-clamp-3 text-[11px] leading-relaxed text-[#546657]">{step.desc}</p>
+                    </div>
+                    {index < USAGE_STEPS.length - 1 && <ArrowRight aria-hidden="true" strokeWidth={1.7} className="usage-step-arrow absolute -right-[12px] top-[14px] z-30 hidden h-[13px] w-[13px] text-[#2f6f44] lg:block" />}
+                  </div>
+                ))}
               </div>
             </div>
           </section>
-
         </RevealOnScroll>
         {/* WHAT WE DO: 진입 시 배경 다크 전환 + 카드 순차 리빌 */}
         <section ref={servicesSectionRef} className="max-w-6xl mx-auto space-y-8 py-6">
@@ -260,80 +282,22 @@ export default function HomePage({ onOpenLogin, onLogin }) {
             </div>
           </RevealOnScroll>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <Link
-              to="/resume-builder"
-              className="group bg-[#fbfdfb] p-7 rounded-3xl border border-[#d7e2d8] hover:border-[#2f6f44] shadow-xs hover:shadow-md transition flex flex-col justify-between space-y-6"
-            >
-              <div className="space-y-3">
-                <div className="w-12 h-12 bg-[#e3f0e5] group-hover:bg-[#2f6f44] text-[#2f6f44] group-hover:text-white rounded-2xl flex items-center justify-center transition">
-                  <FileText className="w-6 h-6" />
-                </div>
-                <span className="text-[11px] font-extrabold text-[#2f6f44] block">STEP 01</span>
-                <h3 className="text-lg font-black text-[#162419]">맞춤형 한글 이력서 빌더</h3>
-                <p className="text-xs text-[#546657] leading-relaxed">
-                  기존 엑셀·워드 파일을 자동 인식하고, 보유한 기업 양식(.docx)에 데이터를 그대로 삽입해 즉시 출력합니다.
-                </p>
-              </div>
-              <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#2f6f44]">
-                이력서 작성 시작하기 <ArrowRight className="w-3.5 h-3.5" />
-              </span>
-            </Link>
-
-            <Link
-              to="/cover-letter"
-              className="group bg-[#fbfdfb] p-7 rounded-3xl border border-[#d7e2d8] hover:border-[#2f6f44] shadow-xs hover:shadow-md transition flex flex-col justify-between space-y-6"
-            >
-              <div className="space-y-3">
-                <div className="w-12 h-12 bg-[#e3f0e5] group-hover:bg-[#2f6f44] text-[#2f6f44] group-hover:text-white rounded-2xl flex items-center justify-center transition">
-                  <PenTool className="w-6 h-6" />
-                </div>
-                <span className="text-[11px] font-extrabold text-[#2f6f44] block">STEP 02</span>
-                <h3 className="text-lg font-black text-[#162419]">자소서 · 맞춤법 부분 코칭</h3>
-                <p className="text-xs text-[#546657] leading-relaxed">
-                  필수 3대 항목 작성 힌트와 함께 맞춤법·문장 교정 제안을 확인하고, 원하는 항목만 골라 본문에 적용합니다.
-                </p>
-              </div>
-              <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#2f6f44]">
-                자소서 코칭 받기 <ArrowRight className="w-3.5 h-3.5" />
-              </span>
-            </Link>
-
-            <Link
-              to="/interview"
-              className="group bg-[#fbfdfb] p-7 rounded-3xl border border-[#d7e2d8] hover:border-[#2f6f44] shadow-xs hover:shadow-md transition flex flex-col justify-between space-y-6"
-            >
-              <div className="space-y-3">
-                <div className="w-12 h-12 bg-[#e3f0e5] group-hover:bg-[#2f6f44] text-[#2f6f44] group-hover:text-white rounded-2xl flex items-center justify-center transition">
-                  <MessageSquareHeart className="w-6 h-6" />
-                </div>
-                <span className="text-[11px] font-extrabold text-[#2f6f44] block">STEP 03</span>
-                <h3 className="text-lg font-black text-[#162419]">AI 실전 모의면접</h3>
-                <p className="text-xs text-[#546657] leading-relaxed">
-                  작성한 이력서와 자기소개서를 기반으로 예상 압박 질문을 생성하고 실시간 답변 피드백을 제공합니다.
-                </p>
-              </div>
-              <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#2f6f44]">
-                모의면접 시작하기 <ArrowRight className="w-3.5 h-3.5" />
-              </span>
-            </Link>
-          </div>
-          <div className="space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             {SERVICES.map((srv, idx) => {
               const Icon = srv.icon;
               return (
                 <RevealOnScroll key={srv.path} delay={idx * 90}>
                   <Link
                     to={srv.path}
-                    className={`group block rounded-2xl border p-2.5 shadow-xs hover:shadow-xl transition-all duration-500 ${
+                    className={`group block h-full rounded-2xl border p-2.5 shadow-xs hover:shadow-xl transition-all duration-500 ${
                       isDarkSection
                         ? 'bg-[#1a2b1f] hover:bg-[#223829] border-[#2f6f44]/50 hover:border-[#86c297]'
                         : 'bg-[#f4f7f4] hover:bg-[#eaf2eb] border-[#d7e2d8] hover:border-[#2f6f44]'
                     }`}
                   >
-                    <div className="flex flex-col md:flex-row items-stretch rounded-xl overflow-hidden bg-white border border-[#e3f0e5] md:h-44">
+                    <div className="flex flex-col lg:flex-row items-stretch rounded-xl overflow-hidden bg-white border border-[#e3f0e5] lg:h-56">
                       {/* 좌측 흰색 설명 카드 영역 */}
-                      <div className="md:w-5/12 p-4 sm:px-6 sm:py-4 flex flex-col justify-between bg-white">
+                      <div className="lg:w-5/12 p-4 sm:px-6 sm:py-4 flex flex-col justify-between bg-white">
                         <div className="space-y-1.5">
                           <div className="flex items-center gap-2">
                             <div className="w-8 h-8 bg-[#2f6f44] text-white rounded-lg flex items-center justify-center shrink-0">
@@ -358,10 +322,12 @@ export default function HomePage({ onOpenLogin, onLogin }) {
                       </div>
 
                       {/* 우측 와이드 썸네일 사진 영역 */}
-                      <div className="md:w-7/12 h-36 md:h-44 overflow-hidden bg-[#e3f0e5]">
+                      <div className="h-44 lg:h-auto lg:w-7/12 overflow-hidden bg-[#e3f0e5]">
                         <img
                           src={srv.image}
                           alt={srv.title}
+                          loading="lazy"
+                          decoding="async"
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                         />
                       </div>
@@ -372,58 +338,8 @@ export default function HomePage({ onOpenLogin, onLogin }) {
             })}
           </div>
         </section>
-        {/* 굿바이브 4단계 사용 가이드 */}
-        <RevealOnScroll>
-          <section className="max-w-6xl mx-auto space-y-10">
-            <div className="text-center space-y-2">
-              <span
-                className={`text-xs font-extrabold tracking-widest uppercase transition-colors duration-700 ${
-                  isDarkSection ? 'text-[#86c297]' : 'text-[#2f6f44]'
-                }`}
-              >
-                HOW TO USE
-              </span>
-              <h2
-                className={`text-2xl md:text-3xl font-black transition-colors duration-700 ${
-                  isDarkSection ? 'text-white' : 'text-[#162419]'
-                }`}
-              >
-                굿바이브 4단계 사용 가이드
-              </h2>
-              <p
-                className={`text-xs md:text-sm transition-colors duration-700 ${
-                  isDarkSection ? 'text-stone-300' : 'text-[#546657]'
-                }`}
-              >
-                이력서 작성 - 자소서 작성 - 기업진단 - AI 매칭 &amp; 면접 준비 순서대로 진행하면 합격을 완성할 수 있습니다.
-              </p>
-            </div>
-
-            <div className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] p-8 md:p-12 shadow-xs">
-              <div className="relative grid grid-cols-1 md:grid-cols-4 gap-8">
-                <div
-                  aria-hidden="true"
-                  className="hidden md:block absolute top-7 left-[12.5%] right-[12.5%] h-1 bg-[#2f6f44] rounded-full"
-                />
-
-                {USAGE_STEPS.map((st, idx) => (
-                  <RevealOnScroll key={st.num} delay={idx * 120}>
-                    <div className="relative z-10 flex flex-col items-center text-center space-y-3">
-                      <div className="w-14 h-14 rounded-full bg-white border-4 border-[#2f6f44] text-[#2f6f44] font-black text-lg flex items-center justify-center shadow-sm">
-                        {st.num}
-                      </div>
-                      <h3 className="text-base font-black text-[#162419] pt-1">{st.title}</h3>
-                      <p className="text-xs text-[#546657] leading-relaxed max-w-xs">{st.desc}</p>
-                    </div>
-                  </RevealOnScroll>
-                ))}
-              </div>
-            </div>
-          </section>
-        </RevealOnScroll>
-
         {/* FAQ */}
-          <section className="max-w-4xl mx-auto space-y-6">
+          <section className="max-w-4xl mx-auto space-y-6 rounded-3xl border border-[#d7e2d8] bg-[#fbfdfb] p-6 shadow-xs md:p-9">
             <div className="text-center space-y-1">
               <span className="text-xs font-extrabold text-[#2f6f44] tracking-widest uppercase">FAQ</span>
               <h2 className="text-2xl font-black text-[#162419]">자주 묻는 질문</h2>
@@ -475,7 +391,6 @@ export default function HomePage({ onOpenLogin, onLogin }) {
               </Link>
             </div>
           </section>
-      </div>
     </div>
 
       {/* 우측 하단 챗봇 */}
@@ -562,14 +477,8 @@ export default function HomePage({ onOpenLogin, onLogin }) {
               <X strokeWidth={2.5} className="w-7 h-7 text-white" />
             </div>
           ) : (
-            <div className="relative w-16 h-16 flex items-center justify-center drop-shadow-md">
-              <svg
-                viewBox="0 0 64 64"
-                className="w-16 h-16 text-[#2f6f44] group-hover:text-[#162419] fill-current transition-colors"
-                aria-hidden="true"
-              >
-                <path d="M32 6C17.088 6 5 16.745 5 30c0 13.255 12.088 24 27 24 4.86 0 9.42-1.14 13.36-3.14L59 58l-4.62-13.86C57.33 40.06 59 35.22 59 30 59 16.745 46.912 6 32 6z" />
-              </svg>
+            <div className="relative flex h-14 w-14 items-center justify-center rounded-full bg-[#07866a] text-white shadow-lg ring-4 ring-white/80 transition-colors group-hover:bg-[#067257]" aria-hidden="true">
+              <MessageCircle className="h-7 w-7 stroke-[2.4] text-white" />
             </div>
           )}
         </button>

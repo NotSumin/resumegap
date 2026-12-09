@@ -27,6 +27,7 @@ from app.routers import (
     jobs,
     resumes,
     stats,
+    trash,
 )
 
 
@@ -107,6 +108,7 @@ def read_root() -> dict[str, str]:
     }
 app.include_router(stats.router, prefix="/api")
 app.include_router(chat.router, prefix="/api")
+app.include_router(trash.router, prefix="/api")
 
 
 @app.get("/health", tags=["health"])

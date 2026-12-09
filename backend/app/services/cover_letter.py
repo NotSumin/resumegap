@@ -1,6 +1,7 @@
 import io
 import json
 import os
+import re
 from typing import Any, Literal
 
 from docx import Document
@@ -100,9 +101,64 @@ def _generate_structured_json(prompt: str, response_schema: Any) -> dict[str, An
     return dict(parsed_obj)
 
 
-def classify_cover_letter_text(extracted_text: str) -> CoverLetterParseResponse:
+def _classify_cover_letter_locally(extracted_text: str) -> CoverLetterParseResponse:
+    buckets = {"motivation": [], "experience": [], "growth": []}
+    extra_sections: list[dict[str, str]] = []
+    active: str | None = None
+    preamble: list[str] = []
+    recognized_headings = 0
+
+    def category_for(line: str) -> str | None:
+        heading = re.sub(r"^\s*(?:\d+[.)、]?\s*)", "", line).strip(" #[]【】(){}:：-•·")
+        if len(heading) > 70 or re.search(r"[.!?。]$", heading):
+            return None
+        if re.search(r"지원\s*(?:동기|이유)|입사\s*후\s*포부", heading):
+            return "motivation"
+        if re.search(r"직무\s*경험|역량|프로젝트|문제\s*해결|성과|협업|경력", heading):
+            return "experience"
+        if re.search(r"성장\s*(?:과정|배경)|장단점|성격|가치관", heading):
+            return "growth"
+        return None
+
+    for line in (part.strip() for part in extracted_text.splitlines()):
+        if not line:
+            continue
+        category = category_for(line)
+        if category:
+            active = category
+            recognized_headings += 1
+            inline_heading = re.match(r"^\s*(?:\d+[.)、]?\s*)?[^:：]{1,80}[:：]\s*(.+)$", line)
+            if inline_heading:
+                buckets[category].append(inline_heading.group(1).strip())
+            continue
+        if active:
+            buckets[active].append(line)
+        else:
+            preamble.append(line)
+
+    if not recognized_headings:
+        # Preserve unlabelled text exactly rather than guessing which prompt it answers.
+        extra_sections.append({"title": "첨부 원문 · 문항 확인 필요", "content": extracted_text.strip()[:20_000]})
+    else:
+        if preamble:
+            extra_sections.append({"title": "문항 미분류", "content": "\n".join(preamble)[:20_000]})
+
+    return CoverLetterParseResponse(
+        motivation="\n".join(buckets["motivation"])[:20_000],
+        experience="\n".join(buckets["experience"])[:20_000],
+        growth="\n".join(buckets["growth"])[:20_000],
+        extra_sections=extra_sections,
+    )
+
+
+def classify_cover_letter_text(
+    extracted_text: str, use_ai: bool = False
+) -> CoverLetterParseResponse:
     if not extracted_text.strip():
         raise HTTPException(status_code=422, detail="파일에서 추출된 본문 텍스트가 없습니다.")
+
+    if not use_ai:
+        return _classify_cover_letter_locally(extracted_text)
 
     prompt = f"""
 다음은 자기소개서 파일에서 추출한 텍스트입니다.

@@ -7,7 +7,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from dotenv import load_dotenv
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile, status
 from fastapi.responses import FileResponse
 from openai import OpenAI
 from pydantic import BaseModel, Field
@@ -24,6 +24,7 @@ router = APIRouter(prefix="/resumes", tags=["resumes"])
 
 UPLOAD_DIR = Path(__file__).resolve().parents[2] / "uploads"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+MAX_RESUME_FILE_BYTES = 10 * 1024 * 1024
 
 
 class PdfTextAnchor(BaseModel):
@@ -687,6 +688,7 @@ def get_uploaded_pdf(file_id: str) -> FileResponse:
 async def extract_resume_info(
     file: UploadFile | None = File(default=None),
     text: str = Form(default=""),
+    use_ai: bool = Form(default=False),
 ) -> ResumeExtractResponse:
     raw_text = text.strip()
     pdf_file_id = ""
@@ -703,7 +705,12 @@ async def extract_resume_info(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="PDF, 한글(hwp/hwpx), 엑셀(xlsx), 워드(docx) 파일만 업로드할 수 있습니다.",
             )
-        file_bytes = await file.read()
+        file_bytes = await file.read(MAX_RESUME_FILE_BYTES + 1)
+        if len(file_bytes) > MAX_RESUME_FILE_BYTES:
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail="이력서 파일은 10MB 이하로 첨부해 주세요.",
+            )
         try:
             if ext == ".pdf":
                 raw_text, pdf_anchors = _extract_pdf_text_and_anchors(file_bytes)
@@ -738,7 +745,9 @@ async def extract_resume_info(
     auto_summary = " ".join(summary_parts) if summary_parts else "첨부된 이력서에서 주요 학력·교육·경력·자격 사항을 추출했습니다."
 
     api_key = get_openai_api_key()
-    if not api_key:
+    # Local parsing is the fast default. AI extraction is opt-in so uploads do
+    # not block on a remote model request; users can still request it explicitly.
+    if not api_key or not use_ai:
         return ResumeExtractResponse(
             extracted_text=raw_text[:15000],
             pdf_file_id=pdf_file_id,
@@ -866,3 +875,19 @@ def update_resume(
     if record is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="이력서를 찾을 수 없습니다.")
     return _resume_response(record)
+
+
+@router.delete("/{resume_id}", status_code=status.HTTP_204_NO_CONTENT, summary="이력서 삭제")
+def delete_resume(
+    resume_id: str,
+    request: Request,
+    user: dict[str, str] | None = Depends(get_optional_user),
+) -> Response:
+    deleted = (
+        database.delete_resume(resume_id, user["id"])
+        if user
+        else guest_store.delete("resumes", request.state.guest_id, resume_id)
+    )
+    if not deleted:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="이력서를 찾을 수 없습니다.")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -2,6 +2,7 @@ const shapes = {
   grid: <><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></>,
   file: <><path d="M6 3.75h8l5 5v11.5A1.75 1.75 0 0 1 17.25 22h-11.5A1.75 1.75 0 0 1 4 20.25V6a2.25 2.25 0 0 1 2-2.25Z" /><path d="M14 4v5h5M8 13h8M8 17h8" /></>,
   briefcase: <><rect x="3" y="7" width="18" height="14" rx="2" /><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18M10 12v2h4v-2" /></>,
+  search: <><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 4.5 4.5" /></>,
   chart: <><path d="M4 19V5M4 19h17" /><path d="m7 15 4-4 3 2 5-6" /></>,
   edit: <><path d="m14 5 5 5M4 20l4.5-1 10.8-10.8a2.12 2.12 0 0 0-3-3L5.5 16 4 20Z" /><path d="M13 20h7" /></>,
   mic: <><rect x="9" y="2.5" width="6" height="12" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M9 21h6" /></>,
@@ -17,6 +18,8 @@ const shapes = {
   alert: <><path d="M12 3 2.8 19a1.3 1.3 0 0 0 1.1 2h16.2a1.3 1.3 0 0 0 1.1-2L12 3Z" /><path d="M12 9v4M12 17h.01" /></>,
   plus: <><path d="M12 5v14M5 12h14" /></>,
   download: <><path d="M12 3v12M7 10l5 5 5-5M4 20h16" /></>,
+  trash: <><path d="M4 7h16M10 11v6M14 11v6M5 7l1 14h12l1-14M9 7V4h6v3" /></>,
+  refresh: <><path d="M20 7v5h-5" /><path d="M4.8 9a7.5 7.5 0 0 1 12.8-2L20 12M4 17v-5h5" /><path d="M19.2 15a7.5 7.5 0 0 1-12.8 2L4 12" /></>,
   menu: <><path d="M4 6h16M4 12h16M4 18h16" /></>,
   chevron: <path d="m9 18 6-6-6-6" />,
 }

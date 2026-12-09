@@ -139,6 +139,11 @@ export default function AnalyzePage() {
   const handlePdfUpload = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > 10 * 1024 * 1024) {
+      setErrorMsg('이력서 파일은 10MB 이하로 첨부해 주세요.');
+      e.target.value = '';
+      return;
+    }
     setFileName(file.name);
     extractResumeFromSource({ file });
   };
@@ -367,7 +372,7 @@ export default function AnalyzePage() {
                       {fileName || 'PDF 이력서 파일을 선택하세요'}
                     </p>
                     <p className="text-xs text-stone-500 mt-0.5">
-                      {isExtractingResume ? 'PDF에서 기술 스택과 핵심 강점을 추출하고 있어요...' : '업로드 시 보유 기술 스택과 강점·보완점이 자동 추출됩니다'}
+                      {isExtractingResume ? 'PDF에서 텍스트와 기술 정보를 읽고 있어요...' : '업로드 시 보유 기술 스택과 강점·보완점이 추출됩니다'}
                     </p>
                   </div>
                   <input
