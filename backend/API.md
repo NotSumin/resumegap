@@ -225,11 +225,20 @@ Authorization: Bearer <access_token>
 
 ## 면접 연습
 
-- `POST /interviews/{id}/feedback`: 질문 ID와 답변을 받아 STAR 구성·역할·수치 근거에 대한 연습 피드백을 반환합니다. `OPENAI_API_KEY`가 있으면 AI 코칭을 사용하며, 키가 없으면 기본 기준 피드백을 반환합니다. 답변 저장은 `PATCH /interviews/{id}`로 합니다.
+- `POST /interviews/{id}/feedback`: 질문 ID와 답변을 받아 STAR 구성·역할·수치 근거 피드백을 반환합니다. `OPENAI_API_KEY`가 있으면 AI 코칭을 사용하며, 키가 없으면 기본 기준 피드백을 반환합니다. 답변 저장은 `PATCH /interviews/{id}`로 합니다.
+- `POST /interviews/question-preview`: 저장된 공고·이력서 ID가 있을 때 면접 세션을 만들지 않고 질문 미리보기를 반환합니다. 자료 없는 일반 질문 목록은 프론트엔드의 `/interview/questions`에서 볼 수 있습니다.
 
-- `POST /interviews`: 선택한 `job_id`, `resume_id`, `application_id`와 연습 모드(`star`, `competency`, `follow_up`)를 받아 질문 세션을 만듭니다. `OPENAI_API_KEY`가 있으면 AI 질문 생성, 없으면 기본 질문 생성을 사용합니다.
+- `POST /interviews`: 저장된 `job_id`, `resume_id`를 모두 요구하고 연습 모드(`star`, `competency`, `follow_up`)를 받아 면접 세션과 첫 질문을 만듭니다. 소유하지 않거나 저장되지 않은 데이터 ID는 거부합니다.
+- `POST /interviews/{id}/follow-up`: 답변을 바탕으로 다음 꼬리 질문을 만들고 사용된 방식(`ai` 또는 `rules`)을 반환합니다.
+- `POST /interviews/{id}/next-question`: 저장된 공고·이력서·기존 대화를 바탕으로 질문 하나를 이어서 생성하고 세션에 저장합니다. 사용자가 면접을 끝낼 때까지 반복해서 호출할 수 있습니다.
+- `POST /jobs/parse-attachment`: 공고 PDF/DOCX/TXT를 읽어 본문과 확인 가능한 회사명·직무명·URL을 자동 추출해 입력란 초안을 반환합니다. 추출한 정보는 사용자가 확인·수정한 뒤 저장합니다.
+- `POST /jobs/attach`: 회원은 공고를 계정에 저장합니다. 비회원의 면접 첨부는 현재 면접에서만 임시 사용되며 회원 공고 목록에는 저장되지 않습니다. 파일 텍스트 추출 한도는 10MB입니다.
+- `GET /jobs`: 회원은 저장 공고 목록을 받고, 비회원은 빈 목록을 받습니다. 비회원 임시 공고는 현재 작업에서 ID로만 사용합니다.
+- `POST /jobs`: 회원은 공고를 계정에 저장합니다. 비회원은 분석 등 현재 요청 흐름에 필요한 임시 레코드로만 사용할 수 있습니다.
+- `GET /resumes`: 회원은 저장 이력서 목록을 받고, 비회원은 빈 목록을 받습니다. 비회원 이력서 첨부는 현재 작업용으로만 임시 사용됩니다.
+- `POST /resumes`: 회원은 이력서를 계정에 저장합니다. 비회원 생성 데이터는 현재 분석·면접 작업에서만 사용하고 저장 목록에 노출하지 않습니다.
 - `GET /interviews`, `GET /interviews/{interview_id}`: 세션 목록 또는 한 건을 조회합니다. `?application_id=...`를 지정하면 같은 지원 건의 연습 기록을 모아 비교할 수 있습니다.
-- `PATCH /interviews/{interview_id}`: 질문 ID에 연결된 답변과 후속 답변을 저장합니다.
+- `PATCH /interviews/{interview_id}`: 질문 ID에 연결된 답변, 생성된 꼬리 질문, 후속 답변과 피드백을 저장합니다.
 - `DELETE /interviews/{interview_id}`: 연습 기록을 삭제합니다.
 
 답변 본문 예시:

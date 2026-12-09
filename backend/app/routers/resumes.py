@@ -7,7 +7,6 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Uplo
 from fastapi.responses import FileResponse
 from openai import OpenAI
 from pydantic import BaseModel, Field
-from pypdf import PdfReader
 
 from app import database, guest_store
 from app.auth import get_optional_user
@@ -128,6 +127,10 @@ def diagnose_resume(payload: ResumeDiagnosisRequest) -> ResumeDiagnosisResponse:
 
 
 def _extract_pdf_text_and_anchors(file_bytes: bytes) -> tuple[str, list[PdfTextAnchor]]:
+    try:
+        from pypdf import PdfReader
+    except ImportError as exc:
+        raise RuntimeError("PDF 처리 모듈이 없습니다. 백엔드에서 requirements.txt를 설치해 주세요.") from exc
     reader = PdfReader(io.BytesIO(file_bytes))
     pages_text: list[str] = []
     anchors: list[PdfTextAnchor] = []
@@ -185,6 +188,7 @@ def get_uploaded_pdf(file_id: str) -> FileResponse:
 async def extract_resume_info(
     file: UploadFile | None = File(default=None),
     text: str = Form(default=""),
+    user: dict[str, str] | None = Depends(get_optional_user),
 ) -> ResumeExtractResponse:
     raw_text = text.strip()
     pdf_file_id = ""
@@ -196,11 +200,18 @@ async def extract_resume_info(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="PDF 파일만 업로드할 수 있습니다.",
             )
-        file_bytes = await file.read()
+        file_bytes = await file.read(10 * 1024 * 1024 + 1)
+        if len(file_bytes) > 10 * 1024 * 1024:
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail="이력서 PDF는 10MB 이하로 첨부해 주세요.",
+            )
         try:
-            raw_text, pdf_anchors = _extract_pdf_text_and_anchors(file_bytes)
-            pdf_file_id = f"{uuid4()}.pdf"
-            (UPLOAD_DIR / pdf_file_id).write_bytes(file_bytes)
+            if not raw_text:
+                raw_text, pdf_anchors = _extract_pdf_text_and_anchors(file_bytes)
+            if user:
+                pdf_file_id = f"{uuid4()}.pdf"
+                (UPLOAD_DIR / pdf_file_id).write_bytes(file_bytes)
         except Exception as exc:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -291,14 +302,11 @@ def create_resume(
 
 @router.get("", response_model=list[ResumeResponse], summary="이력서 목록 조회")
 def list_resumes(
-    request: Request,
     user: dict[str, str] | None = Depends(get_optional_user),
 ) -> list[ResumeResponse]:
-    records = (
-        database.list_resumes(user["id"])
-        if user
-        else guest_store.list_records("resumes", request.state.guest_id)
-    )
+    # Guests can use temporary resume records in the current workflow, but
+    # persisted resume lists are member-only.
+    records = database.list_resumes(user["id"]) if user else []
     return [_resume_response(record) for record in records]
 
 
