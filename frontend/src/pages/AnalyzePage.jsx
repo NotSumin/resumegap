@@ -759,7 +759,7 @@ export default function AnalyzePage() {
       </div>
 
       {/* 3. 최종 매칭 리포트 생성 바 */}
-      <div className="bg-white border border-stone-200/90 rounded-2xl p-5 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
+      {/* <div className="bg-white border border-stone-200/90 rounded-2xl p-5 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
         <div className="flex items-center gap-3 text-sm text-stone-600">
           <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
             <Sparkles className="w-5 h-5" />
@@ -776,7 +776,7 @@ export default function AnalyzePage() {
           <span>최종 매칭 & 갭 리포트 보기</span>
           <ArrowRight className="w-4 h-4" />
         </button>
-      </div>
+      </div> */}
 
       {/* 로딩 모달 */}
       {Boolean(loadingStep) && (
