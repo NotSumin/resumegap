@@ -306,7 +306,7 @@ export default function ReportPage() {
 
         {pdfFileId ? (
           <AnnotatedPdfViewer
-            pdfUrl={`${API_BASE}/resumes/files/${pdfFileId}`}
+            pdfUrl={apiUrl(`/resumes/files/${pdfFileId}`)}
             pins={pdfPins}
           />
         ) : (

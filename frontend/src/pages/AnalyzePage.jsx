@@ -326,8 +326,9 @@ export default function AnalyzePage() {
       )}
 
       {/* 2. 2단 분할 핵심 분석 워크스페이스 */}
-      <div ref={workspaceRef} className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div ref={workspaceRef} className="w-full">
         {/* [좌측 패널] 내 이력서 등록 + 기술 스택 자동 추출 */}
+        {/*
         <section className="bg-white rounded-2xl border border-stone-200/90 shadow-xs overflow-hidden flex flex-col">
           <div className="p-5 border-b border-stone-100 flex justify-between items-center bg-stone-50/60">
             <div className="flex items-center gap-2.5">
@@ -405,7 +406,7 @@ export default function AnalyzePage() {
               </div>
             )}
 
-            {/* 보유 기술 스택 (자동 채움 + Enter로 추가/삭제) */}
+            // 보유 기술 스택 (자동 채움 + Enter로 추가/삭제) 
             <div className="p-4 bg-[#FAF8F5] rounded-xl border border-stone-200/80 space-y-2.5">
               <div className="flex justify-between items-center">
                 <label className="text-xs font-bold text-stone-700">보유 기술 스택 (Enter로 추가)</label>
@@ -439,7 +440,7 @@ export default function AnalyzePage() {
               </div>
             </div>
 
-            {/* AI 이력서 자체 진단: 강점 & 보완점 */}
+            // AI 이력서 자체 진단: 강점 & 보완점
             {(resumeStrengths.length > 0 || resumeWeaknesses.length > 0) && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                 <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200/80 space-y-2">
@@ -468,14 +469,15 @@ export default function AnalyzePage() {
             )}
           </div>
         </section>
+        */}
 
         {/* [우측 패널] 채용 공고 링크 분석 + 요구 조건 충족도 & 기업 분석 */}
-        <section className="bg-white rounded-2xl border border-stone-200/90 shadow-xs overflow-hidden flex flex-col">
+        <section className="bg-white rounded-2xl border border-stone-200/90 shadow-xs overflow-hidden flex flex-col w-full">
           <div className="p-5 border-b border-stone-100 flex justify-between items-center bg-stone-50/60">
             <div className="flex items-center gap-2.5">
-              <span className="w-6 h-6 rounded-full bg-amber-500 text-white text-xs font-bold flex items-center justify-center">
+              {/* <span className="w-6 h-6 rounded-full bg-amber-500 text-white text-xs font-bold flex items-center justify-center">
                 2
-              </span>
+              </span> */}
               <h2 className="font-bold text-stone-800">채용 공고 분석 & 조건 일치 진단</h2>
             </div>
           </div>

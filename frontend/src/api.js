@@ -58,7 +58,7 @@ export async function apiRequest(path, options = {}) {
   try {
     response = await fetch(apiUrl(path), {
       ...rest,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
       headers,
       credentials: 'include',
     })

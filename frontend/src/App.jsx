@@ -88,12 +88,7 @@ function NavLayout({ children, toast, user, onOpenLogin, onLogout }) {
           {/* 메인 줄: 좌측 로고 + 중앙 4대 네비게이션 + 우측(비로그인: 로그인 버튼 / 로그인: 마이페이지|로그아웃) */}
           <div className="flex justify-between items-center gap-4">
             <Link to="/" className="flex items-center gap-2.5 font-extrabold text-2xl text-[#162419] shrink-0">
-              <span className="p-2 bg-[#2F6F44] text-white rounded-xl shadow-xs">
-                <Hand className="w-5 h-5 -rotate-12" />
-              </span>
-              <span className="tracking-tight">
-                good <span className="text-[#2F6F44]">vibe</span>
-              </span>
+              <img src="/logo.png" alt="로고" width="200" height="100" />
             </Link>
 
             <nav className="flex items-center gap-5 xl:gap-8">
