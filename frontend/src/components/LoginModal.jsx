@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ArrowRight, Lock, Mail, UserRound, X } from 'lucide-react';
 import { apiRequest } from '../api.js';
 
-export default function LoginModal({ isOpen, onClose, onNavigate, onAuthenticated }) {
+export default function LoginModal({ isOpen, onClose, onAuthenticated }) {
   const [mode, setMode] = useState('login');
   const [form, setForm] = useState({ name: '', username: '', identifier: '', email: '', password: '' });
   const [remember, setRemember] = useState(false);
@@ -51,10 +51,6 @@ export default function LoginModal({ isOpen, onClose, onNavigate, onAuthenticate
           <button disabled={busy} type="submit" className="w-full py-3 bg-[#2f6f44] hover:bg-[#245735] disabled:opacity-60 text-white rounded-xl font-extrabold flex items-center justify-center gap-1.5">{busy ? '처리 중…' : mode === 'signup' ? '회원가입' : '로그인'} <ArrowRight className="w-4 h-4" /></button>
           <div className="flex justify-center gap-3 pt-2 border-t border-[#e3f0e5] text-[#546657] font-bold">
             <button type="button" onClick={() => { setMode(mode === 'login' ? 'signup' : 'login'); setError(''); }}> {mode === 'login' ? '회원가입' : '로그인'} </button>
-            <span aria-hidden="true">·</span>
-            <button type="button" onClick={() => { onClose(); onNavigate('/recover-account'); }}>아이디/비밀번호 찾기</button>
-            <span aria-hidden="true">·</span>
-            <button type="button" onClick={() => { onClose(); onNavigate('/login'); }}>로그인 페이지</button>
           </div>
         </form>
       </section>

@@ -26,6 +26,8 @@ frontend/dist-ssr
 .venv/
 backend/.venv/
 backend/.env
+backend/uploads/
+tmp/pdfs/
 backend/*.sqlite3
 __pycache__/
 *.py[cod]

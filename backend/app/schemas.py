@@ -449,15 +449,27 @@ class InterviewQuestion(BaseModel):
     follow_up_prompt: str
 
 
+class InterviewAnswerFeedback(BaseModel):
+    star_coverage: dict[str, bool] = Field(default_factory=dict)
+    role_contribution_present: bool = False
+    measurable_result_present: bool = False
+    job_relevance: str = "unclear"
+    clarity: str = "concise"
+    suggestions: list[str] = Field(default_factory=list, max_length=8)
+    notice: str = ""
+
+
 class InterviewAnswer(RequestModel):
     question_id: str = Field(min_length=1, max_length=100)
     answer: str = Field(default="", max_length=5_000)
     follow_up_answer: str = Field(default="", max_length=5_000)
+    follow_up_prompt: str | None = Field(default=None, max_length=500)
+    feedback: InterviewAnswerFeedback | None = None
 
 
 class InterviewCreate(RequestModel):
-    job_id: str | None = Field(default=None, min_length=1, max_length=100)
-    resume_id: str | None = Field(default=None, min_length=1, max_length=100)
+    job_id: str = Field(min_length=1, max_length=100)
+    resume_id: str = Field(min_length=1, max_length=100)
     application_id: str | None = Field(default=None, min_length=1, max_length=100)
     mode: InterviewMode = "competency"
 
