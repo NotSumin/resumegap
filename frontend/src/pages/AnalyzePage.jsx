@@ -165,11 +165,11 @@ export default function AnalyzePage() {
       const effectiveContent = resumeText.trim() || summary.trim();
       const data = await apiRequest('/jobs/parse-url', {
         method: 'POST',
-        body: JSON.stringify({
+        body: {
           url: jobUrl.trim(),
           resume_skills: skills,
           resume_summary: effectiveContent,
-        }),
+        },
       });
 
       const { job, analysis, source_checked_at, company_info_checked_at } = data;
@@ -218,7 +218,7 @@ export default function AnalyzePage() {
         });
         const matchResult = await apiRequest('/analyses', {
           method: 'POST',
-          body: JSON.stringify({ resume_id: tempResume.id, job_id: job.id }),
+          body: { resume_id: tempResume.id, job_id: job.id },
         });
         setPreviewMatch(matchResult);
       } else {
