@@ -475,7 +475,7 @@ class InterviewCreate(RequestModel):
 
 
 class InterviewUpdate(RequestModel):
-    answers: list[InterviewAnswer]
+    answers: list[InterviewAnswer] = Field(max_length=30)
 
 
 class InterviewResponse(BaseModel):

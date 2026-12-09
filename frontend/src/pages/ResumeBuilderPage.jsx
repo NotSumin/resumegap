@@ -1,570 +1,1129 @@
-import { useState, useRef, useEffect } from 'react';
-import { Sparkles, Plus, Trash2, UploadCloud, ChevronDown, ChevronUp, Eye, FileSpreadsheet, Camera } from 'lucide-react';
-import ResumePreviewModal from './ResumePreviewModal';
-import ResumeDiagnosticSidebar from './ResumeDiagnosticSidebar';
-import { apiRequest, apiUpload } from '../api.js';
-import { useCareer } from '../CareerContext.js';
+import { useState, useEffect, useRef } from 'react';
+import {
+  FileText, Save, FolderOpen, Plus, Trash2, Printer, Sparkles,
+  CheckCircle2, AlertCircle, User, GraduationCap, Briefcase, Award, X,
+  Upload, Wand2, ArrowUpRight, Camera, Shield, Laptop, Compass, RefreshCw, Loader2
+} from 'lucide-react';
+import { useCareer } from '../App';
+import {
+  saveResumeApi,
+  fetchResumesApi,
+  deleteResumeApi,
+  diagnoseResumeApi,
+  suggestResumeTitlesApi,
+  extractPdfResumeApi,
+} from '../api/resumeApi';
 
+const INITIAL_STATE = {
+  id: null,
+  title: '직무 역량과 성과 중심의 표준 이력서',
+  profile: {
+    name: '',
+    birth: '',
+    phone: '',
+    email: '',
+    address: '',
+    targetCompany: '',
+    targetRole: '',
+    photo: '',
+  },
+  educations: [{ school: '', major: '', period: '', status: '졸업' }],
+  careers: [{ company: '', role: '', period: '', duties: '' }],
+  activities: [{ period: '', title: '', content: '', org: '' }],
+  certificates: [{ name: '', date: '', number: '', issuer: '' }],
+  military: { period: '', branch: '', specialty: '', rank: '', status: '군필' },
+  programSkills: [
+    { name: '', level: '상' },
+    { name: '', level: '중' },
+  ],
+  summary: '',
+};
+
+function calcKoreanAge(birthStr) {
+  if (!birthStr) return '';
+  const m = birthStr.match(/((?:19|20)\d{2})[-./년]?\s*(\d{1,2})?[-./월]?\s*(\d{1,2})?/);
+  if (!m) return '';
+  const year = parseInt(m[1], 10);
+  const month = parseInt(m[2] || '1', 10);
+  const day = parseInt(m[3] || '1', 10);
+  const today = new Date();
+  let age = today.getFullYear() - year;
+  if (today.getMonth() + 1 < month || (today.getMonth() + 1 === month && today.getDate() < day)) {
+    age -= 1;
+  }
+  return age > 0 && age < 100 ? `만 ${age}세` : '';
+}
+
+function calcDurationText(periodStr) {
+  if (!periodStr) return '';
+  const dates = periodStr.match(/((?:19|20)\d{2})[./-]\s*(\d{1,2})/g);
+  if (!dates || dates.length === 0) return '';
+  const parseYm = (s) => {
+    const parts = s.match(/((?:19|20)\d{2})[./-]\s*(\d{1,2})/);
+    return parts ? parseInt(parts[1], 10) * 12 + parseInt(parts[2], 10) : null;
+  };
+  const start = parseYm(dates[0]);
+  let end = dates[1] ? parseYm(dates[1]) : null;
+  if (!end && /현재|재직|재학/.test(periodStr)) {
+    const now = new Date();
+    end = now.getFullYear() * 12 + (now.getMonth() + 1);
+  }
+  if (!start || !end || end < start) return '';
+  const diff = end - start + 1;
+  const yrs = Math.floor(diff / 12);
+  const mos = diff % 12;
+  const parts = [];
+  if (yrs > 0) parts.push(`${yrs}년`);
+  if (mos > 0) parts.push(`${mos}개월`);
+  return parts.length ? `(${parts.join(' ')})` : '';
+}
 export default function ResumeBuilderPage() {
-  const { showToast } = useCareer();
-  const [uploadedFile, setUploadedFile] = useState('');
-  const [uploadedResumeContent, setUploadedResumeContent] = useState('');
-  const [isUploadingResume, setIsUploadingResume] = useState(false);
-  const [templateFile, setTemplateFile] = useState('');
-  const [templateBuffer, setTemplateBuffer] = useState(null);
-  const [filledDocBlob, setFilledDocBlob] = useState(null);
-  const [photoUrl, setPhotoUrl] = useState('');
-  const [isPreviewOpen, setIsPreviewOpen] = useState(false);
-  const [isFormal, setIsFormal] = useState(false);
-  const [originalSummary, setOriginalSummary] = useState('');
-  const [openSec, setOpenSec] = useState({ basic: true });
-  const [resumeId, setResumeId] = useState('');
+  const { user, showToast = () => {}, setSharedData = () => {} } = useCareer() || {};
+  const userId = user?.id || user?.username || user?.name || 'guest';
+  const fileInputRef = useRef(null);
+  const photoInputRef = useRef(null);
+
+  const [form, setForm] = useState(INITIAL_STATE);
+  const [savedList, setSavedList] = useState([]);
+  const [isLoadOpen, setIsLoadOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [isGeneratingTitles, setIsGeneratingTitles] = useState(false);
-  const [actionError, setActionError] = useState('');
-  const previewContainerRef = useRef(null);
+  const [isDiagnosing, setIsDiagnosing] = useState(false);
+  const [isExtracting, setIsExtracting] = useState(false);
+  const [extractingFileName, setExtractingFileName] = useState('');
+  const [diagnosis, setDiagnosis] = useState(null);
+  const [appliedPatches, setAppliedPatches] = useState({});
+  const [titleSuggestions, setTitleSuggestions] = useState([]);
+  const [recommendedFilename, setRecommendedFilename] = useState('');
 
-  const [profile, setProfile] = useState({
-    name: '', gender: '남성', birth: '', phone: '',
-    email: '', address: '', family: '',
-    position: '', salary: '회사내규에 따름',
-    resumeTitle: '실무 경험과 전문 자격으로 검증된 준비된 인재입니다',
-    summary: '',
-  });
-
-  const [aiTitles, setAiTitles] = useState([]);
-
-  const [educations, setEducations] = useState([]);
-  const [careers, setCareers] = useState([]);
-  const [trainings, setTrainings] = useState([]);
-  const [certificates, setCertificates] = useState([]);
-  const [skills, setSkills] = useState([]);
-
-  const handlePhotoUpload = (e) => {
-    const file = e.target.files?.[0];
-    if (file) setPhotoUrl(URL.createObjectURL(file));
-  };
-
-  const handleFileUpload = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploadedFile(file.name);
-    setUploadedResumeContent('');
-    setActionError('');
-    setIsUploadingResume(true);
-
-    let rows = [];
-    let rawText = '';
-    let extractedSummary = '';
-    let extractedSkills = [];
-
-    try {
-    const extension = file.name.split('.').pop()?.toLowerCase();
-    if (extension === 'pdf') {
-      const formData = new FormData();
-      formData.append('file', file);
-      const extraction = await apiUpload('/resumes/extract', formData);
-      rawText = extraction.extracted_text || '';
-      extractedSummary = extraction.summary || '';
-      extractedSkills = extraction.skills || [];
-    } else if (['xlsx', 'xls', 'csv'].includes(extension)) {
-      const XLSX = await import('xlsx');
-      const buffer = await file.arrayBuffer();
-      const workbook = XLSX.read(buffer, { type: 'array' });
-      const sheet = workbook.Sheets[workbook.SheetNames[0]];
-      rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
-      rawText = rows.map((r) => r.join(' ')).join('\n');
-    } else if (extension === 'docx') {
-      const { default: mammoth } = await import('mammoth');
-      const buffer = await file.arrayBuffer();
-      const result = await mammoth.extractRawText({ arrayBuffer: buffer });
-      rawText = result.value;
-    } else if (extension === 'txt') {
-      rawText = await file.text();
-    } else {
-      throw new Error('PDF, DOCX, XLSX, CSV 또는 TXT 이력서를 선택해 주세요. 구형 DOC 파일은 DOCX로 저장한 뒤 업로드해 주세요.');
+  const loadSavedList = async () => {
+    if (!user) {
+      setSavedList([]);
+      return;
     }
-    if (!rawText.trim()) throw new Error('파일에서 읽을 수 있는 이력서 내용을 찾지 못했습니다. 스캔 PDF라면 텍스트가 포함된 PDF로 다시 저장해 주세요.');
-    setUploadedResumeContent(rawText);
-
-    let foundName = '', foundPos = '', foundAddr = '', foundBirth = '', foundGender = '남성';
-    const nameFromText = rawText.match(/(?:성명|이름|name)\s*[:：]?\s*([가-힣]{2,4})/i);
-    const positionFromText = rawText.match(/(?:지원\s*분야|희망\s*직무|지원\s*직무)\s*[:：]?\s*([^\n,;]+)/);
-    foundName = nameFromText?.[1] || '';
-    foundPos = positionFromText?.[1]?.trim() || '';
-    const parsedEdus = [];
-    const parsedCareers = [];
-    const parsedCerts = [];
-
-    rows.forEach((row, rIdx) => {
-      const cleanRow = row.map((c) => String(c).replace(/\s+/g, ' ').trim());
-      cleanRow.forEach((cell, cIdx) => {
-        if ((cell.includes('성명') || cell === '한글') && !foundName) {
-          const nextCells = cleanRow.slice(cIdx + 1).filter((v) => v && v !== '한글' && v !== '영문');
-          if (nextCells[0] && /^[가-힣]{2,4}$/.test(nextCells[0])) foundName = nextCells[0];
-        }
-        if (cell.includes('지원분야') && !foundPos) {
-          const next = cleanRow.slice(cIdx + 1).find((v) => v);
-          if (next) foundPos = next;
-        }
-        if (cell.includes('주소') && !foundAddr) {
-          const next = cleanRow.slice(cIdx + 1).find((v) => v && v.length > 5);
-          if (next) foundAddr = next;
-        }
-        if (cell.includes('생년월일') && !foundBirth) {
-          const next = cleanRow.slice(cIdx + 1).find((v) => /[0-9]{4}/.test(v));
-          if (next) foundBirth = next;
-        }
-        if (cell === '성별') {
-          const next = cleanRow.slice(cIdx + 1).find((v) => v === '남' || v === '여' || v === '남성' || v === '여성');
-          if (next) foundGender = next.startsWith('여') ? '여성' : '남성';
-        }
-      });
-
-      const schoolCell = cleanRow.find((v) => /(고등학교|대학교|대학원|폴리텍)/.test(v));
-      if (schoolCell && !cleanRow.includes('학교명')) {
-        const idx = cleanRow.indexOf(schoolCell);
-        const rest = cleanRow.slice(idx + 1).filter((v) => v);
-        parsedEdus.push({
-          level: schoolCell.includes('고등학교') ? '고등학교' : schoolCell.includes('대학원') ? '대학원' : '대학교',
-          school: schoolCell,
-          major: rest[0] || '',
-          period: rest.filter((v) => /20[0-9]{2}/.test(v)).join(' ~ '),
-          status: '졸업',
-          gpa: '',
-        });
-      }
-
-      if (rIdx > 0 && rows[rIdx - 1].some((v) => String(v).includes('회사명'))) {
-        const vals = cleanRow.filter((v) => v && v !== '주요 경력사항');
-        if (vals[0] && !vals[0].includes('년')) {
-          parsedCareers.push({ company: vals[0], period: vals[1] || '', role: vals[2] || '', task: vals[3] || '', metric: '' });
-        }
-      }
-
-      if (cleanRow.some((v) => v === '자격증')) {
-        const idx = cleanRow.indexOf('자격증');
-        const vals = cleanRow.slice(idx + 1).filter((v) => v);
-        if (vals[0]) {
-          parsedCerts.push({ name: vals[0] || '', number: vals[1] || '', date: vals[2] || '' });
-        }
-      }
-    });
-
-    const phoneMatch = rawText.match(/01[0-9][-.\s]?\d{3,4}[-.\s]?\d{4}/);
-    const emailMatch = rawText.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
-
-    setProfile((prev) => ({
-      ...prev,
-      name: foundName || prev.name,
-      gender: foundGender,
-      birth: foundBirth || prev.birth,
-      phone: phoneMatch ? phoneMatch[0] : prev.phone,
-      email: emailMatch ? emailMatch[0] : prev.email,
-      address: foundAddr || prev.address,
-      position: foundPos || prev.position,
-      resumeTitle: foundPos ? `실무 역량과 전문 자격을 갖춘 ${foundPos} 지원자 ${foundName}` : prev.resumeTitle,
-      summary: extractedSummary || (foundPos ? `${foundPos} 분야의 이력서 내용을 불러왔습니다. 아래 원문을 확인하고 요약을 직접 보완해 주세요.` : rawText.trim().slice(0, 500)),
-    }));
-
-    if (extractedSkills.length) setSkills(extractedSkills.map((name) => ({ name, level: '중' })));
-
-    if (foundPos) {
-      setAiTitles([
-        `실무 역량과 전문 자격을 갖춘 ${foundPos} 전문가 ${foundName}`,
-        `현장 경험과 탄탄한 전공 지식으로 즉시 전력화가 가능한 ${foundName}입니다`,
-        `책임감과 실행력으로 ${foundPos} 분야의 혁신을 이끄는 인재`,
-      ]);
-    }
-    if (parsedEdus.length > 0) setEducations(parsedEdus);
-    if (parsedCareers.length > 0) setCareers(parsedCareers);
-    if (parsedCerts.length > 0) setCertificates(parsedCerts);
-    showToast?.('이력서 원문을 불러왔습니다. 추출 항목을 확인해 주세요.');
-    } catch (error) {
-      setActionError(error.message || '이력서를 불러오지 못했습니다.');
-    } finally {
-      setIsUploadingResume(false);
-    }
-  };
-  const buildFilledDocx = async (buffer) => {
-    if (!buffer) return null;
-    try {
-      const { default: PizZip } = await import('pizzip');
-      const zip = new PizZip(buffer);
-      let docXml = zip.file('word/document.xml').asText();
-      const replacements = [
-        { target: /김라민/g, value: profile.name },
-        { target: /KIM RA-MIN/g, value: profile.gender },
-        { target: /사무\(ex\.인사, 경영, 안전관[^<]*/g, value: profile.position },
-        { target: /90\.01\.01/g, value: profile.birth },
-        { target: /010\.000\.0000/g, value: profile.phone },
-        { target: /email@saramin\.co\.kr/g, value: profile.email },
-        { target: /서울 특별시 구로구 구로동 000번지/g, value: profile.address },
-        { target: /2000\.01-2010\.01/g, value: careers[0]?.period || '' },
-        { target: /\(주\)사람인에이치알/g, value: careers[0]?.company || '' },
-        { target: /사원 \/ 컨텐츠팀/g, value: careers[0]?.role || '' },
-        { target: /프론트엔드 개발, gitlab/g, value: careers[0]?.task || '' },
-      ];
-      replacements.forEach(({ target, value }) => {
-        if (value) docXml = docXml.replace(target, value);
-      });
-      zip.file('word/document.xml', docXml);
-      return zip.generate({
-        type: 'blob',
-        mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      });
-    } catch {
-      return null;
-    }
-  };
-
-  const handleTemplateUpload = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setTemplateFile(file.name);
-    if (file.name.endsWith('.docx')) {
-      const buffer = await file.arrayBuffer();
-      setTemplateBuffer(buffer);
-      setFilledDocBlob(await buildFilledDocx(buffer));
-    }
-  };
-
-  const openPreviewModal = async () => {
-    if (templateBuffer) setFilledDocBlob(await buildFilledDocx(templateBuffer));
-    setIsPreviewOpen(true);
+    const list = await fetchResumesApi(userId);
+    setSavedList(Array.isArray(list) ? list : []);
   };
 
   useEffect(() => {
-    if (!isPreviewOpen || !filledDocBlob || !previewContainerRef.current) return undefined;
-
-    const container = previewContainerRef.current;
-    container.innerHTML = '';
-    let cancelled = false;
-
-    const renderPreview = async () => {
-      try {
-        const { renderAsync } = await import('docx-preview');
-        if (!cancelled && container.isConnected) await renderAsync(filledDocBlob, container);
-      } catch {
-        if (!cancelled) container.textContent = '문서 미리보기를 불러오지 못했습니다.';
-      }
-    };
-
-    void renderPreview();
-    return () => { cancelled = true; };
-  }, [isPreviewOpen, filledDocBlob]);
-
-  const downloadFilledDocx = () => {
-    if (!filledDocBlob) return;
-    const url = URL.createObjectURL(filledDocBlob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `[작성완료]_${templateFile}`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const toggleFormalStyle = () => {
-    if (!isFormal) {
-      setOriginalSummary(profile.summary);
-      setProfile({ ...profile, summary: `${profile.position || '해당 직무'} 분야 실무 경력 및 핵심 자격 역량을 보유함.` });
-      setIsFormal(true);
-    } else {
-      setProfile({ ...profile, summary: originalSummary });
-      setIsFormal(false);
+    loadSavedList();
+    if (user?.name && !form.profile.name) {
+      setForm((prev) => ({
+        ...prev,
+        profile: { ...prev.profile, name: user.name },
+      }));
     }
-  };
+  }, [userId, user]);
 
-  const buildResumePayload = () => {
-    const filledCareers = careers.filter((item) => item.company.trim() && item.role.trim());
-    const filledEducation = educations.filter((item) => item.school.trim());
-    const filledCertificates = certificates.filter((item) => item.name.trim());
-    const filledTraining = trainings.filter((item) => item.course.trim());
-    const filledSkills = skills.map((item) => item.name.trim()).filter(Boolean);
-    const content = [
-      `이름: ${profile.name}`, `연락처: ${profile.phone}`, `이메일: ${profile.email}`,
-      `지원 분야: ${profile.position}`, `요약: ${profile.summary}`,
-      uploadedResumeContent ? `업로드 원문:\n${uploadedResumeContent}` : '',
-      ...filledCareers.map((item) => `경력: ${item.company} ${item.period} ${item.role} ${item.task} ${item.metric}`),
-      ...filledEducation.map((item) => `학력: ${item.school} ${item.major} ${item.period} ${item.status}`),
-    ].filter((item) => !item.endsWith(': ')).join('\n');
-    return {
-      name: profile.name.trim() || '지원자',
-      headline: profile.resumeTitle.trim() || profile.position.trim(),
-      summary: profile.summary.trim(),
-      content,
-      skills: filledSkills,
-      sections: {
-        education: filledEducation.map((item) => ({ school: item.school, degree: item.status || '', field_of_study: item.major || '', start_date: item.period || null })),
-        experience: filledCareers.map((item) => ({ company: item.company, role: item.role, start_date: item.period || null, description: item.task || '', achievements: item.metric ? [item.metric] : [] })),
-        projects: [],
-        certifications: filledCertificates.map((item) => ({ name: item.name, issuer: '', issued_at: item.date || null })),
-        training: filledTraining.map((item) => ({ name: item.course, institution: item.org || '', start_date: item.period || null, description: item.detail || '' })),
-        activities: [],
-      },
-    };
-  };
-
-  const generateTitles = async () => {
-    setIsGeneratingTitles(true);
-    setActionError('');
-    try {
-      const payload = buildResumePayload();
-      const result = await apiRequest('/resumes/suggest-title', {
-        method: 'POST',
-        body: { headline: payload.headline, summary: payload.summary, position: profile.position, skills: payload.skills, experiences: careers.map((item) => `${item.company} ${item.role}`).filter(Boolean) },
-      });
-      setAiTitles(result.suggestions || []);
-      if (!result.suggestions?.length) setActionError('추천 제목을 만들 자료가 부족합니다. 직무나 요약을 입력해 주세요.');
-    } catch (error) {
-      setActionError(error.message);
-    } finally {
-      setIsGeneratingTitles(false);
+  const handleSave = async () => {
+    if (!user) {
+      alert('회원 전용 기능입니다. 로그인 후 이용해 주세요.');
+      showToast('로그인 후 이력서를 저장할 수 있습니다.');
+      return;
     }
-  };
-
-  const saveResume = async () => {
+    if (!form.profile.name.trim()) {
+      showToast('성명을 먼저 입력해 주세요.');
+      return;
+    }
     setIsSaving(true);
-    setActionError('');
     try {
-      const payload = buildResumePayload();
-      const saved = await apiRequest(resumeId ? `/resumes/${encodeURIComponent(resumeId)}` : '/resumes', {
-        method: resumeId ? 'PATCH' : 'POST',
-        body: payload,
-      });
-      setResumeId(saved.id);
-      showToast?.('이력서를 서버에 저장했습니다.');
-    } catch (error) {
-      setActionError(error.message);
+      const saved = await saveResumeApi(userId, form);
+      setForm((prev) => ({ ...prev, id: saved.id }));
+      setSharedData((prev) => ({
+        ...prev,
+        candidateName: form.profile.name,
+        targetPosition: form.profile.targetRole,
+        projectDesc: form.careers.map((c) => `${c.company} (${c.role}): ${c.duties}`).join('\n'),
+      }));
+      await loadSavedList();
+      showToast(`'${form.title}' 이력서가 저장되었습니다!`);
     } finally {
       setIsSaving(false);
     }
   };
 
+  const handleOpenSavedModal = async () => {
+    if (!user) {
+      alert('회원 전용 기능입니다. 로그인 후 이용해 주세요.');
+      showToast('로그인 후 내 이력서를 불러올 수 있습니다.');
+      return;
+    }
+    await loadSavedList();
+    setIsLoadOpen(true);
+  };
+
+  const handleSelectSaved = (item) => {
+    setForm({
+      ...INITIAL_STATE,
+      ...item,
+      profile: { ...INITIAL_STATE.profile, ...(item.profile || {}) },
+      educations: item.educations?.length ? item.educations : INITIAL_STATE.educations,
+      careers: item.careers?.length ? item.careers : INITIAL_STATE.careers,
+      activities: item.activities?.length ? item.activities : INITIAL_STATE.activities,
+      certificates: item.certificates?.length
+        ? item.certificates.map((c) => ({ number: '', ...c }))
+        : INITIAL_STATE.certificates,
+      military: item.military || INITIAL_STATE.military,
+      programSkills: item.programSkills?.length ? item.programSkills : INITIAL_STATE.programSkills,
+    });
+    setIsLoadOpen(false);
+    showToast(`'${item.title}' 이력서를 불러왔습니다.`);
+  };
+
+  const handleDeleteSaved = async (e, id) => {
+    e.stopPropagation();
+    if (!window.confirm('저장된 이력서를 삭제하시겠습니까?')) return;
+    await deleteResumeApi(userId, id);
+    if (form.id === id) setForm((prev) => ({ ...prev, id: null }));
+    await loadSavedList();
+    showToast('삭제되었습니다.');
+  };
+
+  const handleSuggestTitle = async () => {
+    try {
+      const res = await suggestResumeTitlesApi(form);
+      setTitleSuggestions(res.suggestions || []);
+      setRecommendedFilename(res.recommended_filename || '');
+      showToast('직무 기술·성과 기반 타이틀과 권장 PDF 파일명을 생성했습니다.');
+    } catch {
+      showToast('제목 추천 중 오류가 발생했습니다.');
+    }
+  };
+  const handleDiagnose = async () => {
+    setIsDiagnosing(true);
+    setAppliedPatches({});
+    try {
+      const res = await diagnoseResumeApi(form);
+      setDiagnosis(res);
+      showToast('AI 이력서 정밀 진단이 완료되었습니다.');
+    } catch {
+      showToast('백엔드 진단 연결을 확인해 주세요.');
+    } finally {
+      setIsDiagnosing(false);
+    }
+  };
+
+  const handleApplyImprovement = (imp, idx) => {
+    const fixTypo = (str) =>
+      (str || '')
+        .replace(/고등학(?!교)/g, '고등학교')
+        .replace(/산업기(?!사)/g, '산업기사');
+
+    const normalizeDateStr = (str) =>
+      (str || '')
+        .replace(/(\d{2})년\s*(\d{1,2})월/g, (_, y, m) => `20${y}.${m.padStart(2, '0')}`)
+        .replace(/(?<!\d)(\d{2})\.(\d{2})(?!\.\d)/g, (_, y, m) => `${Number(y) > 30 ? '19' : '20'}${y}.${m}`);
+
+    setForm((prev) => {
+      switch (imp.actionType) {
+        case 'remove_rrn':
+          return {
+            ...prev,
+            profile: {
+              ...prev.profile,
+              birth: prev.profile.birth.replace(/-\s*[1-4]\d{6}/g, '').trim(),
+            },
+          };
+        case 'fix_typos':
+          return {
+            ...prev,
+            educations: prev.educations.map((e) => ({ ...e, school: fixTypo(e.school), major: fixTypo(e.major) })),
+            certificates: prev.certificates.map((c) => ({ ...c, name: fixTypo(c.name) })),
+          };
+        case 'normalize_dates':
+          return {
+            ...prev,
+            educations: prev.educations.map((e) => ({ ...e, period: normalizeDateStr(e.period) })),
+            careers: prev.careers.map((c) => ({ ...c, period: normalizeDateStr(c.period) })),
+            certificates: prev.certificates.map((c) => ({ ...c, date: normalizeDateStr(c.date) })),
+          };
+        case 'fill_profile':
+          return {
+            ...prev,
+            profile: {
+              ...prev.profile,
+              targetRole: prev.profile.targetRole || imp.patchText || '직무 분야 입력',
+              birth: prev.profile.birth || '1998.01.01',
+              address: prev.profile.address || '경기도 수원시 팔달구',
+            },
+          };
+        case 'add_education':
+          return {
+            ...prev,
+            educations: [{ school: '한국대학교', major: '전공학과', period: '2019.03 ~ 2023.02', status: '졸업' }],
+          };
+        case 'add_career':
+          return {
+            ...prev,
+            careers: [
+              {
+                company: '주요 프로젝트 / 인턴십',
+                role: '담당 역할',
+                period: '2024.01 ~ 2024.06',
+                duties: '핵심 문제 해결 및 정량적 성과(업무 효율 20% 개선) 달성',
+              },
+            ],
+          };
+        case 'add_cert':
+          return {
+            ...prev,
+            certificates: [{ name: '직무 관련 자격증', date: '2024.06', number: '', issuer: '발행기관명' }],
+          };
+        case 'replace_summary':
+        default:
+          return {
+            ...prev,
+            summary: imp.patchText || prev.summary,
+          };
+      }
+    });
+
+    setAppliedPatches((prev) => ({ ...prev, [idx]: true }));
+    showToast(`'${imp.title}' 내용이 이력서에 반영되었습니다!`);
+  };
+
+  const handleRegenerateSummary = () => {
+    const validProgs = (form.programSkills || []).filter((p) => p.name && p.name.trim());
+    const highProgs = validProgs.filter((p) => p.level === '상').map((p) => p.name.trim());
+    const allProgs = validProgs.map((p) => `${p.name.trim()}(${p.level})`);
+    const role = form.profile.targetRole?.trim() || '지원 직무';
+    const name = form.profile.name?.trim() || '지원자';
+    const mainCareer = (form.careers || []).find((c) => c.company && c.company.trim());
+
+    const sentences = [];
+    if (allProgs.length > 0) {
+      const highlight = highProgs.length > 0 ? highProgs.join(', ') : validProgs.slice(0, 2).map((p) => p.name.trim()).join(', ');
+      sentences.push(`${highlight} 등 실무 툴 활용 역량(${allProgs.join(', ')})을 보유한 ${role} 직무 인재 ${name}입니다.`);
+    } else {
+      sentences.push(`직무 전문성과 실행력을 갖춘 ${role} 분야 지원자 ${name}입니다.`);
+    }
+
+    if (mainCareer) {
+      sentences.push(`${mainCareer.company}에서 ${mainCareer.duties || mainCareer.role} 업무를 수행하며 실무 문제 해결 경험을 쌓았습니다.`);
+    }
+
+    setForm((prev) => ({ ...prev, summary: sentences.join(' ') }));
+    showToast('입력된 프로그램 활용 능력을 반영해 핵심 역량 요약을 재생성했습니다!');
+  };
+
+  const handleFileExtract = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setExtractingFileName(file.name);
+    setIsExtracting(true);
+    setDiagnosis(null);
+    setAppliedPatches({});
+    setTitleSuggestions([]);
+    setRecommendedFilename('');
+
+    try {
+      const res = await extractPdfResumeApi(file);
+      const extractedPrograms = res.skills?.length
+        ? res.skills.map((s) => ({ name: s, level: '중' }))
+        : INITIAL_STATE.programSkills;
+
+      setForm({
+        ...INITIAL_STATE,
+        id: null,
+        title: file.name.replace(/\.(pdf|hwp|hwpx|xlsx|xls|docx)$/i, '') || INITIAL_STATE.title,
+        profile: {
+          ...INITIAL_STATE.profile,
+          name: res.name || '',
+          birth: res.birth || '',
+          phone: res.phone || '',
+          email: res.email || '',
+          address: res.address || '',
+          targetRole: res.target_role || '',
+          photo: res.photo || '',
+        },
+        educations: res.educations?.length ? res.educations : INITIAL_STATE.educations,
+        careers: res.careers?.length ? res.careers : INITIAL_STATE.careers,
+        activities: res.activities?.length ? res.activities : INITIAL_STATE.activities,
+        certificates: res.certificates?.length
+          ? res.certificates.map((c) => ({ number: '', ...c }))
+          : INITIAL_STATE.certificates,
+        military: INITIAL_STATE.military,
+        programSkills: extractedPrograms,
+        summary: res.summary || '',
+      });
+      showToast('이력서 분석이 완료되어 내용이 반영되었습니다!');
+    } catch {
+      showToast('이력서 추출에 실패했습니다. 백엔드 서버 상태를 확인해 주세요.');
+    } finally {
+      setIsExtracting(false);
+      setExtractingFileName('');
+      e.target.value = '';
+    }
+  };
+
+  const handlePhotoUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      setForm((prev) => ({
+        ...prev,
+        profile: { ...prev.profile, photo: reader.result },
+      }));
+      showToast('증명사진이 등록되었습니다.');
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const updateArrayItem = (key, idx, field, val) => {
+    setForm((prev) => {
+      const copy = [...prev[key]];
+      copy[idx] = { ...copy[idx], [field]: val };
+      return { ...prev, [key]: copy };
+    });
+  };
+
+  const addArrayItem = (key, template) => {
+    setForm((prev) => ({ ...prev, [key]: [...prev[key], template] }));
+  };
+
+  const removeArrayItem = (key, idx) => {
+    setForm((prev) => ({
+      ...prev,
+      [key]: prev[key].length > 1 ? prev[key].filter((_, i) => i !== idx) : prev[key],
+    }));
+  };
+
+  const computedAge = calcKoreanAge(form.profile.birth);
   return (
-    <div className="max-w-7xl mx-auto space-y-6 pb-16">
-      <div className="flex flex-wrap justify-between items-center gap-4 print:hidden">
-        <div>
-          <h1 className="text-2xl font-extrabold text-[#162419]">맞춤형 이력서 빌더</h1>
-          <p className="text-xs text-[#546657] mt-1">왼쪽에서 이력서를 작성하고, 오른쪽에서 일반 진단과 문체·보완 제안을 적용하세요.</p>
+    <div className="space-y-6 pb-16 print:pb-0 print:space-y-0">
+      <style>{`
+        @media print {
+          @page { size: A4 portrait; margin: 8mm 10mm; }
+          body { background: #ffffff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+          header, nav, footer { display: none !important; }
+          #resume-a4-sheet {
+            width: 100% !important; max-width: 100% !important;
+            padding: 0 !important; margin: 0 !important;
+            border: none !important; box-shadow: none !important;
+            font-size: 10.5px !important; line-height: 1.3 !important;
+          }
+          #resume-a4-sheet h1 { font-size: 18px !important; margin-bottom: 2px !important; }
+          #resume-a4-sheet h3 { font-size: 11px !important; margin-bottom: 2px !important; }
+          #resume-a4-sheet table th,
+          #resume-a4-sheet table td { padding: 3px 5px !important; font-size: 10px !important; }
+        }
+      `}</style>
+
+      {isExtracting && (
+        <div className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4 print:hidden">
+          <div className="bg-[#fbfdfb] w-full max-w-sm rounded-3xl border border-[#b5d9be] p-7 text-center shadow-2xl space-y-4">
+            <div className="w-14 h-14 rounded-2xl bg-[#e3f0e5] text-[#2f6f44] flex items-center justify-center mx-auto">
+              <Loader2 className="w-8 h-8 animate-spin" />
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="text-base font-black text-[#162419]">이력서를 분석하고 있습니다</h3>
+              <p className="text-xs text-[#546657] leading-relaxed">
+                {extractingFileName ? `'${extractingFileName}' 문서에서 ` : '첨부된 문서에서 '}
+                인적사항·증명사진·학력·경력·자격증을 추출 중입니다.
+              </p>
+            </div>
+            <div className="w-full bg-[#e3f0e5] h-1.5 rounded-full overflow-hidden">
+              <div className="bg-[#2f6f44] h-full w-2/3 animate-pulse rounded-full" />
+            </div>
+          </div>
         </div>
-        <div className="flex gap-2">
-          <button type="button" onClick={saveResume} disabled={isSaving} className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-white border border-[#2f6f44] text-[#2f6f44] rounded-xl text-xs font-extrabold disabled:opacity-60">{isSaving ? '저장 중…' : resumeId ? '이력서 수정 저장' : '이력서 저장'}</button>
-          <button type="button" onClick={openPreviewModal} className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-[#2f6f44] hover:bg-[#245735] text-white rounded-xl text-xs font-extrabold shadow-sm transition cursor-pointer">
-            <Eye className="w-4 h-4" />
-            <span>{templateBuffer ? '적용된 양식 미리보기' : '이력서 미리보기 / 출력'}</span>
-          </button>
+      )}
+
+      <input ref={fileInputRef} type="file" accept=".pdf,.hwp,.hwpx,.xlsx,.xls,.docx" onChange={handleFileExtract} className="hidden" />
+      <input ref={photoInputRef} type="file" accept="image/*" onChange={handlePhotoUpload} className="hidden" />
+      <div className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] p-4 sm:p-5 shadow-xs space-y-3 print:hidden">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3 flex-1 min-w-[260px]">
+            <span className="p-2.5 bg-[#e3f0e5] text-[#2f6f44] rounded-xl shrink-0">
+              <FileText className="w-5 h-5" />
+            </span>
+            <div className="flex-1">
+              <span className="text-[10px] font-extrabold text-[#2f6f44] tracking-wider uppercase block">
+                STEP 01 · RESUME BUILDER {user ? `(${user.name}님 계정 연동)` : '(비로그인 상태 · 저장 기능은 회원 전용)'}
+              </span>
+              <div className="flex items-center gap-2 mt-0.5">
+                <input
+                  type="text"
+                  value={form.title}
+                  onChange={(e) => setForm((prev) => ({ ...prev, title: e.target.value }))}
+                  placeholder="직무 기술 2개 + 정량적 성과가 담긴 이력서 타이틀"
+                  className="w-full max-w-md px-3 py-1.5 text-sm font-black text-[#162419] bg-[#f2f6f2] rounded-lg"
+                />
+                <button
+                  type="button"
+                  onClick={handleSuggestTitle}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 bg-[#e3f0e5] hover:bg-[#2f6f44] text-[#2f6f44] hover:text-white rounded-lg text-xs font-extrabold shrink-0 transition cursor-pointer"
+                >
+                  <Wand2 className="w-3.5 h-3.5" />
+                  <span>AI 타이틀 추천</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={isExtracting}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-[#f2f6f2] hover:bg-[#e3f0e5] text-[#162419] border border-[#d7e2d8] rounded-xl text-xs font-extrabold transition cursor-pointer"
+            >
+              <Upload className="w-4 h-4 text-[#2f6f44]" />
+              <span>{isExtracting ? '이력서 분석 중...' : '이력서 첨부하기'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleOpenSavedModal}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
+                user ? 'bg-white hover:bg-[#e3f0e5] text-[#162419] border-[#b5d9be]' : 'bg-stone-100 text-stone-400 border-stone-200'
+              }`}
+            >
+              <FolderOpen className="w-4 h-4 text-[#2f6f44]" />
+              <span>내 이력서 {user ? `(${savedList.length})` : '(회원전용)'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={isSaving}
+              className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-extrabold shadow-xs transition cursor-pointer ${
+                user ? 'bg-[#2f6f44] hover:bg-[#245735] text-white' : 'bg-stone-300 text-stone-600 hover:bg-stone-400'
+              }`}
+            >
+              <Save className="w-4 h-4" />
+              <span>{isSaving ? '저장 중...' : user ? '이력서 저장' : '이력서 저장 (회원전용)'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleDiagnose}
+              disabled={isDiagnosing}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#162419] hover:bg-[#2f6f44] text-white rounded-xl text-xs font-extrabold transition cursor-pointer"
+            >
+              <Sparkles className="w-4 h-4 text-[#f7d21e]" />
+              <span>{isDiagnosing ? '진단 중...' : 'AI 교정 진단'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-white hover:bg-[#f2f6f2] text-[#162419] border border-[#d7e2d8] rounded-xl text-xs font-extrabold transition cursor-pointer"
+            >
+              <Printer className="w-4 h-4" />
+              <span>PDF 저장/인쇄</span>
+            </button>
+          </div>
+        </div>
+
+        {titleSuggestions.length > 0 && (
+          <div className="pt-2.5 border-t border-[#e3f0e5] space-y-2 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-extrabold text-[#2f6f44]">추천 타이틀 클릭 적용:</span>
+              {titleSuggestions.map((sug, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => {
+                    setForm((p) => ({ ...p, title: sug }));
+                    showToast('이력서 타이틀에 반영했습니다.');
+                  }}
+                  className="px-3 py-1 bg-[#e3f0e5] hover:bg-[#2f6f44] text-[#162419] hover:text-white rounded-full font-bold transition cursor-pointer"
+                >
+                  {sug}
+                </button>
+              ))}
+            </div>
+            {recommendedFilename && (
+              <p className="text-[11px] text-[#546657]">
+                <strong className="text-[#2f6f44]">권장 PDF 제출 파일명:</strong>{' '}
+                <code className="bg-[#f2f6f2] px-2 py-0.5 rounded font-bold text-[#162419]">{recommendedFilename}</code>
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start print:block">
+        <div className="xl:col-span-6 space-y-5 print:hidden">
+          <section className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] p-6 space-y-4">
+            <div className="flex justify-between items-center">
+              <h2 className="text-sm font-black text-[#162419] flex items-center gap-2">
+                <User className="w-4 h-4 text-[#2f6f44]" /> 1. 기본 인적사항
+              </h2>
+              <span className="text-[11px] font-bold text-[#546657]">최근 6개월 내 3×4 증명사진 권장</span>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-5 items-start">
+              <div className="shrink-0 mx-auto sm:mx-0">
+                <div
+                  onClick={() => photoInputRef.current?.click()}
+                  className="w-32 h-40 rounded-2xl border-2 border-dashed border-[#86c297] hover:border-[#2f6f44] bg-[#f2f6f2] hover:bg-[#e3f0e5] flex flex-col items-center justify-center overflow-hidden cursor-pointer relative group transition"
+                >
+                  {form.profile.photo ? (
+                    <>
+                      <img src={form.profile.photo} alt="증명사진" className="w-full h-full object-cover object-top" />
+                      <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center text-white text-[11px] font-extrabold gap-1 transition">
+                        <Camera className="w-4 h-4" />
+                        <span>사진 변경</span>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="text-center p-2 space-y-1.5">
+                      <div className="w-9 h-9 rounded-full bg-white text-[#2f6f44] flex items-center justify-center mx-auto shadow-2xs">
+                        <Camera className="w-4 h-4" />
+                      </div>
+                      <p className="text-[11px] font-black text-[#162419]">증명사진 등록</p>
+                      <p className="text-[10px] text-[#546657] leading-tight">최근 6개월 내<br />(3×4 비율)</p>
+                    </div>
+                  )}
+                </div>
+                {form.profile.photo && (
+                  <button
+                    type="button"
+                    onClick={() => setForm((p) => ({ ...p, profile: { ...p.profile, photo: '' } }))}
+                    className="mt-1.5 w-full text-center text-[11px] font-bold text-rose-500 hover:underline cursor-pointer"
+                  >
+                    사진 삭제
+                  </button>
+                )}
+              </div>
+
+              <div className="flex-1 w-full grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div>
+                  <label className="block font-bold text-[#546657] mb-1">성명 *</label>
+                  <input value={form.profile.name} onChange={(e) => setForm((p) => ({ ...p, profile: { ...p.profile, name: e.target.value } }))} placeholder="홍길동" className="w-full p-2.5" />
+                </div>
+                <div>
+                  <label className="block font-bold text-[#546657] mb-1">
+                    생년월일 {computedAge && <span className="text-[#2f6f44]">({computedAge})</span>}
+                  </label>
+                  <input value={form.profile.birth} onChange={(e) => setForm((p) => ({ ...p, profile: { ...p.profile, birth: e.target.value } }))} placeholder="1997.07.14" className="w-full p-2.5" />
+                </div>
+                <div>
+                  <label className="block font-bold text-[#546657] mb-1">지원 업체명</label>
+                  <input value={form.profile.targetCompany || ''} onChange={(e) => setForm((p) => ({ ...p, profile: { ...p.profile, targetCompany: e.target.value } }))} placeholder="예: 삼성전자 / (주)굿바이브" className="w-full p-2.5" />
+                </div>
+                <div>
+                  <label className="block font-bold text-[#546657] mb-1">지원 직무 / 분야</label>
+                  <input value={form.profile.targetRole} onChange={(e) => setForm((p) => ({ ...p, profile: { ...p.profile, targetRole: e.target.value } }))} placeholder="예: 서비스 기획 / 기구설계" className="w-full p-2.5" />
+                </div>
+                <div>
+                  <label className="block font-bold text-[#546657] mb-1">연락처</label>
+                  <input value={form.profile.phone} onChange={(e) => setForm((p) => ({ ...p, profile: { ...p.profile, phone: e.target.value } }))} placeholder="010-1234-5678" className="w-full p-2.5" />
+                </div>
+                <div>
+                  <label className="block font-bold text-[#546657] mb-1">이메일</label>
+                  <input value={form.profile.email} onChange={(e) => setForm((p) => ({ ...p, profile: { ...p.profile, email: e.target.value } }))} placeholder="example@email.com" className="w-full p-2.5" />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block font-bold text-[#546657] mb-1">거주지 주소</label>
+                  <input value={form.profile.address} onChange={(e) => setForm((p) => ({ ...p, profile: { ...p.profile, address: e.target.value } }))} placeholder="경기도 수원시 팔달구" className="w-full p-2.5" />
+                </div>
+              </div>
+            </div>
+          </section>
+          <section className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] p-6 space-y-3">
+            <div className="flex justify-between items-center">
+              <div>
+                <h2 className="text-sm font-black text-[#162419] flex items-center gap-2">
+                  <GraduationCap className="w-4 h-4 text-[#2f6f44]" /> 2. 학력사항
+                </h2>
+                <p className="text-[11px] text-[#546657] mt-0.5">최종 학력(최근순)부터 고교 졸업 이상까지 YYYY.MM 형식으로 기재</p>
+              </div>
+              <button type="button" onClick={() => addArrayItem('educations', { school: '', major: '', period: '', status: '졸업' })} className="inline-flex items-center gap-1 text-xs font-extrabold text-[#2f6f44] hover:underline cursor-pointer">
+                <Plus className="w-3.5 h-3.5" /> 학력 추가
+              </button>
+            </div>
+
+            {form.educations.map((edu, idx) => (
+              <div key={idx} className="p-3.5 bg-[#f2f6f2] rounded-2xl border border-[#d7e2d8] space-y-2.5 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <input value={edu.school} onChange={(e) => updateArrayItem('educations', idx, 'school', e.target.value)} placeholder="학교명 (정식 명칭, 예: 한국대학교)" className="p-2.5 bg-white" />
+                  <input value={edu.major} onChange={(e) => updateArrayItem('educations', idx, 'major', e.target.value)} placeholder="전공 (예: 기계제어공학과)" className="p-2.5 bg-white" />
+                  <input value={edu.period} onChange={(e) => updateArrayItem('educations', idx, 'period', e.target.value)} placeholder="재학기간 (예: 2020.03 ~ 2022.02)" className="p-2.5 bg-white" />
+                  <div className="flex gap-2">
+                    <select value={edu.status} onChange={(e) => updateArrayItem('educations', idx, 'status', e.target.value)} className="flex-1 p-2.5 bg-white">
+                      <option value="졸업">졸업</option>
+                      <option value="졸업예정">졸업예정</option>
+                      <option value="재학">재학</option>
+                      <option value="수료">수료</option>
+                    </select>
+                    <button type="button" onClick={() => removeArrayItem('educations', idx)} className="p-2.5 text-rose-500 hover:bg-rose-50 rounded-xl cursor-pointer">
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </section>
+
+          <section className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] p-6 space-y-3">
+            <div className="flex justify-between items-center">
+              <div>
+                <h2 className="text-sm font-black text-[#162419] flex items-center gap-2">
+                  <Briefcase className="w-4 h-4 text-[#2f6f44]" /> 3. 경력사항 (최근순 · 00년 00개월 표기)
+                </h2>
+                <p className="text-[11px] text-[#546657] mt-0.5">직무 무관 단기직은 제외하고, 신입은 인턴·프로젝트를 상세 기재</p>
+              </div>
+              <button type="button" onClick={() => addArrayItem('careers', { company: '', role: '', period: '', duties: '' })} className="inline-flex items-center gap-1 text-xs font-extrabold text-[#2f6f44] hover:underline cursor-pointer">
+                <Plus className="w-3.5 h-3.5" /> 경력 추가
+              </button>
+            </div>
+
+            {form.careers.map((car, idx) => (
+              <div key={idx} className="p-3.5 bg-[#f2f6f2] rounded-2xl border border-[#d7e2d8] space-y-2.5 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <input value={car.company} onChange={(e) => updateArrayItem('careers', idx, 'company', e.target.value)} placeholder="회사명 / 프로젝트명" className="p-2.5 bg-white" />
+                  <input value={car.role} onChange={(e) => updateArrayItem('careers', idx, 'role', e.target.value)} placeholder="직위 / 담당역할" className="p-2.5 bg-white" />
+                  <div className="flex gap-1.5">
+                    <input value={car.period} onChange={(e) => updateArrayItem('careers', idx, 'period', e.target.value)} placeholder="2020.01 ~ 2022.07" className="flex-1 p-2.5 bg-white" />
+                    <button type="button" onClick={() => removeArrayItem('careers', idx)} className="p-2.5 text-rose-500 hover:bg-rose-50 rounded-xl cursor-pointer">
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+                <textarea rows={2} value={car.duties} onChange={(e) => updateArrayItem('careers', idx, 'duties', e.target.value)} placeholder="담당 업무 및 정량적 성과" className="w-full p-2.5 bg-white" />
+              </div>
+            ))}
+          </section>
+          <section className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] p-6 space-y-3">
+            <div className="flex justify-between items-center">
+              <div>
+                <h2 className="text-sm font-black text-[#162419] flex items-center gap-2">
+                  <Compass className="w-4 h-4 text-[#2f6f44]" /> 4. 대외 활동 및 교육사항
+                </h2>
+                <p className="text-[11px] text-[#546657] mt-0.5">직무 교육 이수, 봉사활동, 경진대회, 사이드 프로젝트 등</p>
+              </div>
+              <button type="button" onClick={() => addArrayItem('activities', { period: '', title: '', content: '', org: '' })} className="inline-flex items-center gap-1 text-xs font-extrabold text-[#2f6f44] hover:underline cursor-pointer">
+                <Plus className="w-3.5 h-3.5" /> 활동/교육 추가
+              </button>
+            </div>
+
+            {form.activities.map((act, idx) => (
+              <div key={idx} className="p-3.5 bg-[#f2f6f2] rounded-2xl border border-[#d7e2d8] space-y-2 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <input value={act.period} onChange={(e) => updateArrayItem('activities', idx, 'period', e.target.value)} placeholder="교육기간 (2023.03 ~ 2023.08)" className="p-2.5 bg-white" />
+                  <input value={act.title} onChange={(e) => updateArrayItem('activities', idx, 'title', e.target.value)} placeholder="교육명 / 대외활동명" className="p-2.5 bg-white" />
+                  <div className="flex gap-1.5">
+                    <input value={act.org} onChange={(e) => updateArrayItem('activities', idx, 'org', e.target.value)} placeholder="교육기관 / 주최처" className="flex-1 p-2.5 bg-white" />
+                    <button type="button" onClick={() => removeArrayItem('activities', idx)} className="p-2.5 text-rose-500 hover:bg-rose-50 rounded-xl cursor-pointer">
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+                <input value={act.content} onChange={(e) => updateArrayItem('activities', idx, 'content', e.target.value)} placeholder="교육 내용 및 주요 수행 역할" className="w-full p-2.5 bg-white" />
+              </div>
+            ))}
+          </section>
+
+          <section className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] p-6 space-y-3">
+            <div className="flex justify-between items-center">
+              <div>
+                <h2 className="text-sm font-black text-[#162419] flex items-center gap-2">
+                  <Award className="w-4 h-4 text-[#2f6f44]" /> 5. 자격증 및 수상경력
+                </h2>
+                <p className="text-[11px] text-[#546657] mt-0.5">직무 관련도 순서로 기입 (어학 자격증, 운전면허증 포함)</p>
+              </div>
+              <button type="button" onClick={() => addArrayItem('certificates', { name: '', date: '', number: '', issuer: '' })} className="inline-flex items-center gap-1 text-xs font-extrabold text-[#2f6f44] hover:underline cursor-pointer">
+                <Plus className="w-3.5 h-3.5" /> 자격증 추가
+              </button>
+            </div>
+
+            {form.certificates.map((cert, idx) => (
+              <div key={idx} className="p-3.5 bg-[#f2f6f2] rounded-2xl border border-[#d7e2d8] space-y-2 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#546657] mb-1">자격증명</label>
+                    <input value={cert.name} onChange={(e) => updateArrayItem('certificates', idx, 'name', e.target.value)} placeholder="예: 기계설계산업기사" className="w-full p-2.5 bg-white" />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#546657] mb-1">취득일</label>
+                    <input value={cert.date} onChange={(e) => updateArrayItem('certificates', idx, 'date', e.target.value)} placeholder="예: 2019.05" className="w-full p-2.5 bg-white" />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#546657] mb-1">자격증 번호</label>
+                    <input value={cert.number || ''} onChange={(e) => updateArrayItem('certificates', idx, 'number', e.target.value)} placeholder="예: 19201023201M" className="w-full p-2.5 bg-white" />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#546657] mb-1">발행기관</label>
+                    <div className="flex gap-1.5">
+                      <input value={cert.issuer} onChange={(e) => updateArrayItem('certificates', idx, 'issuer', e.target.value)} placeholder="예: 한국산업인력공단" className="flex-1 p-2.5 bg-white" />
+                      <button type="button" onClick={() => removeArrayItem('certificates', idx)} className="p-2.5 text-rose-500 hover:bg-rose-50 rounded-xl cursor-pointer">
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </section>
+          <section className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] p-6 space-y-3 text-xs">
+            <h2 className="text-sm font-black text-[#162419] flex items-center gap-2">
+              <Shield className="w-4 h-4 text-[#2f6f44]" /> 6. 병역사항
+            </h2>
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+              <input value={form.military.period} onChange={(e) => setForm((p) => ({ ...p, military: { ...p.military, period: e.target.value } }))} placeholder="복무기간 (18.03~19.11)" className="col-span-2 sm:col-span-2 p-2.5" />
+              <input value={form.military.branch} onChange={(e) => setForm((p) => ({ ...p, military: { ...p.military, branch: e.target.value } }))} placeholder="군별 (육군)" className="p-2.5" />
+              <input value={form.military.rank} onChange={(e) => setForm((p) => ({ ...p, military: { ...p.military, rank: e.target.value } }))} placeholder="계급 (병장)" className="p-2.5" />
+              <select value={form.military.status} onChange={(e) => setForm((p) => ({ ...p, military: { ...p.military, status: e.target.value } }))} className="p-2.5">
+                <option value="군필">군필</option>
+                <option value="미필">미필</option>
+                <option value="면제">면제</option>
+                <option value="해당없음">해당없음</option>
+              </select>
+            </div>
+          </section>
+
+          <section className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] p-6 space-y-3 text-xs">
+            <div className="flex justify-between items-center">
+              <div>
+                <h2 className="text-sm font-black text-[#162419] flex items-center gap-2">
+                  <Laptop className="w-4 h-4 text-[#2f6f44]" /> 7. 프로그램 활용 능력 &amp; 핵심요약
+                </h2>
+                <p className="text-[11px] text-[#546657] mt-0.5">프로그램 추가 후 [요약 재생성]을 누르면 보유 툴이 반영된 요약이 생성됩니다</p>
+              </div>
+              <button type="button" onClick={() => addArrayItem('programSkills', { name: '', level: '중' })} className="inline-flex items-center gap-1 text-xs font-extrabold text-[#2f6f44] hover:underline cursor-pointer">
+                <Plus className="w-3.5 h-3.5" /> 프로그램 추가
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {form.programSkills.map((prog, idx) => (
+                <div key={idx} className="flex gap-1.5 items-center bg-[#f2f6f2] p-2 rounded-xl border border-[#d7e2d8]">
+                  <input value={prog.name} onChange={(e) => updateArrayItem('programSkills', idx, 'name', e.target.value)} placeholder="프로그램명 (예: AutoCAD, Excel)" className="flex-1 p-2 bg-white" />
+                  <select value={prog.level} onChange={(e) => updateArrayItem('programSkills', idx, 'level', e.target.value)} className="w-16 p-2 bg-white font-bold text-center">
+                    <option value="상">상</option>
+                    <option value="중">중</option>
+                    <option value="하">하</option>
+                  </select>
+                  <button type="button" onClick={() => removeArrayItem('programSkills', idx)} className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg cursor-pointer">
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <div className="pt-2 space-y-1.5">
+              <div className="flex justify-between items-center">
+                <label className="block font-bold text-[#546657]">핵심 역량 요약</label>
+                <button type="button" onClick={handleRegenerateSummary} className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#e3f0e5] hover:bg-[#2f6f44] text-[#2f6f44] hover:text-white rounded-lg text-[11px] font-extrabold transition cursor-pointer">
+                  <RefreshCw className="w-3 h-3" />
+                  <span>프로그램 반영 요약 재생성</span>
+                </button>
+              </div>
+              <textarea rows={3} value={form.summary} onChange={(e) => setForm((p) => ({ ...p, summary: e.target.value }))} placeholder="직무 기술 2가지와 정량적 성과가 드러나도록 핵심 역량을 요약하세요." className="w-full p-2.5" />
+            </div>
+          </section>
+        </div>
+        <div className="xl:col-span-6 space-y-5 print:w-full print:space-y-0">
+          {diagnosis && (
+            <div className="bg-[#162419] text-white rounded-3xl p-6 space-y-4 shadow-md print:hidden">
+              <div className="flex justify-between items-center">
+                <span className="text-xs font-extrabold text-[#86c297] flex items-center gap-1.5">
+                  <Sparkles className="w-4 h-4" /> AI 이력서 교정 · 표기 통일 진단 리포트
+                </span>
+                <span className="px-3 py-1 bg-[#2f6f44] rounded-full text-xs font-black">완성도 {diagnosis.score}점</span>
+              </div>
+
+              <div className="space-y-3 text-xs">
+                <div className="bg-white/10 rounded-2xl p-3.5 space-y-1.5">
+                  <p className="font-extrabold text-[#9be0b0] flex items-center gap-1">
+                    <CheckCircle2 className="w-3.5 h-3.5" /> 강점 분석
+                  </p>
+                  {diagnosis.strengths?.map((s, i) => (
+                    <p key={i} className="text-stone-200 leading-relaxed">• {s}</p>
+                  ))}
+                </div>
+
+                <div className="bg-white/10 rounded-2xl p-3.5 space-y-2">
+                  <div className="flex justify-between items-center">
+                    <p className="font-extrabold text-amber-300 flex items-center gap-1">
+                      <AlertCircle className="w-3.5 h-3.5" /> AI 수정 및 보완 리스트 (클릭 시 즉시 반영)
+                    </p>
+                    <button
+                      type="button"
+                      onClick={handleDiagnose}
+                      className="text-[11px] font-bold text-[#9be0b0] hover:underline cursor-pointer"
+                    >
+                      점수 재측정 ↻
+                    </button>
+                  </div>
+
+                  {diagnosis.improvements?.map((imp, i) => {
+                    const isApplied = Boolean(appliedPatches[i]);
+                    return (
+                      <div
+                        key={i}
+                        onClick={() => !isApplied && handleApplyImprovement(imp, i)}
+                        className={`p-3 rounded-xl border transition space-y-1 ${
+                          isApplied
+                            ? 'bg-[#2f6f44]/30 border-[#86c297]/50 opacity-80'
+                            : 'bg-black/30 hover:bg-black/50 border-white/10 hover:border-[#86c297] cursor-pointer'
+                        }`}
+                      >
+                        <div className="flex justify-between items-center gap-2">
+                          <span className="font-extrabold text-white">{imp.title}</span>
+                          <span
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-extrabold shrink-0 ${
+                              isApplied ? 'bg-[#86c297] text-[#162419]' : 'bg-[#2f6f44] text-white'
+                            }`}
+                          >
+                            <span>{isApplied ? '반영 완료 ✓' : '클릭하여 반영'}</span>
+                            {!isApplied && <ArrowUpRight className="w-3 h-3" />}
+                          </span>
+                        </div>
+                        <p className="text-stone-300 leading-relaxed">{imp.desc}</p>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+          <div id="resume-a4-sheet" className="bg-white rounded-2xl border border-[#d7e2d8] p-6 sm:p-8 shadow-sm text-[#141517] space-y-4 print:border-0 print:shadow-none print:p-0">
+            <div className="text-center border-b-2 border-[#141517] pb-2.5">
+              <h1 className="text-2xl font-black tracking-[0.35em]">이 력 서</h1>
+              <p className="text-xs font-bold text-[#2f6f44] mt-1">
+                지원 업체 및 분야 : {[form.profile.targetCompany, form.profile.targetRole].filter(Boolean).join(' / ') || '-'}
+              </p>
+            </div>
+
+            <div className="flex border border-stone-400 text-[11px]">
+              <div className="w-24 h-32 border-r border-stone-400 bg-stone-50 flex items-center justify-center shrink-0 overflow-hidden">
+                {form.profile.photo ? (
+                  <img src={form.profile.photo} alt="증명사진" className="w-full h-full object-cover object-top" />
+                ) : (
+                  <span className="text-[10px] text-stone-400 font-bold text-center">증명사진<br />(3×4)</span>
+                )}
+              </div>
+              <table className="flex-1 border-collapse table-fixed">
+                <tbody>
+                  <tr className="border-b border-stone-300">
+                    <th className="bg-stone-100 p-2 font-bold border-r border-stone-300 w-[16%] text-left whitespace-nowrap">이 름</th>
+                    <td className="p-2 border-r border-stone-300 w-[26%] font-extrabold whitespace-nowrap">{form.profile.name || '-'}</td>
+                    <th className="bg-stone-100 p-2 font-bold border-r border-stone-300 w-[18%] text-left whitespace-nowrap">생년월일</th>
+                    <td className="p-2 w-[40%] whitespace-nowrap">
+                      {form.profile.birth || '-'} {computedAge && <span className="text-[10px] text-stone-500">({computedAge})</span>}
+                    </td>
+                  </tr>
+                  <tr className="border-b border-stone-300">
+                    <th className="bg-stone-100 p-2 font-bold border-r border-stone-300 text-left whitespace-nowrap">휴대폰</th>
+                    <td className="p-2 border-r border-stone-300 whitespace-nowrap">{form.profile.phone || '-'}</td>
+                    <th className="bg-stone-100 p-2 font-bold border-r border-stone-300 text-left whitespace-nowrap">E-mail</th>
+                    <td className="p-2 text-[10.5px] whitespace-nowrap overflow-hidden text-ellipsis">{form.profile.email || '-'}</td>
+                  </tr>
+                  <tr>
+                    <th className="bg-stone-100 p-2 font-bold border-r border-stone-300 text-left whitespace-nowrap">주 소</th>
+                    <td colSpan={3} className="p-2">{form.profile.address || '-'}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div className="space-y-1">
+              <h3 className="text-xs font-black text-[#141517]">■ 학력사항</h3>
+              <table className="w-full border-collapse border border-stone-400 text-[11px] text-center">
+                <thead>
+                  <tr className="bg-stone-100">
+                    <th className="border border-stone-300 p-1.5 w-[32%] whitespace-nowrap">재학기간</th>
+                    <th className="border border-stone-300 p-1.5 w-[26%] whitespace-nowrap">학교명</th>
+                    <th className="border border-stone-300 p-1.5 w-[28%] whitespace-nowrap">전공</th>
+                    <th className="border border-stone-300 p-1.5 w-[14%] whitespace-nowrap">졸업구분</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {form.educations.map((e, i) => (
+                    <tr key={i}>
+                      <td className="border border-stone-300 p-1.5 whitespace-nowrap">
+                        {e.period || '-'} <span className="text-[10px] text-stone-500">{calcDurationText(e.period)}</span>
+                      </td>
+                      <td className="border border-stone-300 p-1.5 font-bold whitespace-nowrap">{e.school || '-'}</td>
+                      <td className="border border-stone-300 p-1.5">{e.major || '-'}</td>
+                      <td className="border border-stone-300 p-1.5 whitespace-nowrap">{e.status}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="space-y-1">
+              <h3 className="text-xs font-black text-[#141517]">■ 경력사항</h3>
+              <table className="w-full border-collapse border border-stone-400 text-[11px]">
+                <thead>
+                  <tr className="bg-stone-100 text-center">
+                    <th className="border border-stone-300 p-1.5 w-[28%] whitespace-nowrap">근무기간</th>
+                    <th className="border border-stone-300 p-1.5 w-[22%] whitespace-nowrap">회사명</th>
+                    <th className="border border-stone-300 p-1.5 w-[14%] whitespace-nowrap">직위</th>
+                    <th className="border border-stone-300 p-1.5 w-[36%] whitespace-nowrap">담당 업무</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {form.careers.map((c, i) => (
+                    <tr key={i}>
+                      <td className="border border-stone-300 p-1.5 text-center whitespace-nowrap">
+                        {c.period || '-'} <span className="block text-[10px] text-stone-500">{calcDurationText(c.period)}</span>
+                      </td>
+                      <td className="border border-stone-300 p-1.5 text-center font-bold">{c.company || '-'}</td>
+                      <td className="border border-stone-300 p-1.5 text-center whitespace-nowrap">{c.role || '-'}</td>
+                      <td className="border border-stone-300 p-1.5 whitespace-pre-line">{c.duties || '-'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="space-y-1">
+              <h3 className="text-xs font-black text-[#141517]">■ 대외 활동 및 교육사항</h3>
+              <table className="w-full border-collapse border border-stone-400 text-[11px] text-center">
+                <thead>
+                  <tr className="bg-stone-100">
+                    <th className="border border-stone-300 p-1.5 w-[26%] whitespace-nowrap">교육기간</th>
+                    <th className="border border-stone-300 p-1.5 w-[24%] whitespace-nowrap">교육명</th>
+                    <th className="border border-stone-300 p-1.5 w-[30%] whitespace-nowrap">교육내용</th>
+                    <th className="border border-stone-300 p-1.5 w-[20%] whitespace-nowrap">교육기관</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {form.activities.map((a, i) => (
+                    <tr key={i}>
+                      <td className="border border-stone-300 p-1.5 whitespace-nowrap">{a.period || '-'}</td>
+                      <td className="border border-stone-300 p-1.5 font-bold">{a.title || '-'}</td>
+                      <td className="border border-stone-300 p-1.5 text-left">{a.content || '-'}</td>
+                      <td className="border border-stone-300 p-1.5">{a.org || '-'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="space-y-1">
+              <h3 className="text-xs font-black text-[#141517]">■ 자격증 및 수상경력</h3>
+              <table className="w-full border-collapse border border-stone-400 text-[11px] text-center">
+                <thead>
+                  <tr className="bg-stone-100">
+                    <th className="border border-stone-300 p-1.5 w-[30%] whitespace-nowrap">자격증명</th>
+                    <th className="border border-stone-300 p-1.5 w-[22%] whitespace-nowrap">취득일</th>
+                    <th className="border border-stone-300 p-1.5 w-[24%] whitespace-nowrap">자격증 번호</th>
+                    <th className="border border-stone-300 p-1.5 w-[24%] whitespace-nowrap">발행기관</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {form.certificates.map((cert, i) => (
+                    <tr key={i}>
+                      <td className="border border-stone-300 p-1.5 font-bold">{cert.name || '-'}</td>
+                      <td className="border border-stone-300 p-1.5 whitespace-nowrap">{cert.date || '-'}</td>
+                      <td className="border border-stone-300 p-1.5 whitespace-nowrap">{cert.number || '-'}</td>
+                      <td className="border border-stone-300 p-1.5">{cert.issuer || '-'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="space-y-1">
+              <h3 className="text-xs font-black text-[#141517]">■ 병역사항</h3>
+              <table className="w-full border-collapse border border-stone-400 text-[11px] text-center">
+                <thead>
+                  <tr className="bg-stone-100">
+                    <th className="border border-stone-300 p-1.5 w-[28%] whitespace-nowrap">복무기간</th>
+                    <th className="border border-stone-300 p-1.5 w-[18%] whitespace-nowrap">군별</th>
+                    <th className="border border-stone-300 p-1.5 w-[18%] whitespace-nowrap">병종</th>
+                    <th className="border border-stone-300 p-1.5 w-[18%] whitespace-nowrap">계급</th>
+                    <th className="border border-stone-300 p-1.5 w-[18%] whitespace-nowrap">전역유무</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td className="border border-stone-300 p-1.5 whitespace-nowrap">{form.military.period || '-'}</td>
+                    <td className="border border-stone-300 p-1.5 whitespace-nowrap">{form.military.branch || '-'}</td>
+                    <td className="border border-stone-300 p-1.5 whitespace-nowrap">{form.military.specialty || '-'}</td>
+                    <td className="border border-stone-300 p-1.5 whitespace-nowrap">{form.military.rank || '-'}</td>
+                    <td className="border border-stone-300 p-1.5 font-bold whitespace-nowrap">{form.military.status || '-'}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div className="space-y-1">
+              <h3 className="text-xs font-black text-[#141517]">■ 프로그램 활용 능력</h3>
+              <table className="w-full border-collapse border border-stone-400 text-[11px] text-center">
+                <thead>
+                  <tr className="bg-stone-100">
+                    <th className="border border-stone-300 p-1.5 w-[35%] whitespace-nowrap">프로그램명</th>
+                    <th className="border border-stone-300 p-1.5 w-[15%] whitespace-nowrap">수준</th>
+                    <th className="border border-stone-300 p-1.5 w-[35%] whitespace-nowrap">프로그램명</th>
+                    <th className="border border-stone-300 p-1.5 w-[15%] whitespace-nowrap">수준</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {Array.from({ length: Math.ceil(form.programSkills.length / 2) }).map((_, rowIdx) => {
+                    const left = form.programSkills[rowIdx * 2];
+                    const right = form.programSkills[rowIdx * 2 + 1];
+                    return (
+                      <tr key={rowIdx}>
+                        <td className="border border-stone-300 p-1.5 font-bold">{left?.name || '-'}</td>
+                        <td className="border border-stone-300 p-1.5 whitespace-nowrap">{left?.name ? left.level : '-'}</td>
+                        <td className="border border-stone-300 p-1.5 font-bold">{right?.name || '-'}</td>
+                        <td className="border border-stone-300 p-1.5 whitespace-nowrap">{right?.name ? right.level : '-'}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {form.summary && (
+              <div className="border border-stone-400 p-2.5 text-[11px]">
+                <p className="font-bold text-[#2f6f44] mb-0.5">[핵심 역량 요약]</p>
+                <p className="whitespace-pre-line leading-relaxed text-stone-700">{form.summary}</p>
+              </div>
+            )}
+
+            <div className="pt-2 text-center text-xs space-y-1">
+              <p className="font-bold">위의 기재사항은 사실과 다름이 없음을 확인합니다.</p>
+              <p className="font-black">작성자 : {form.profile.name || '홍길동'} (인)</p>
+            </div>
+          </div>
         </div>
       </div>
 
-      {actionError && <p role="alert" className="p-3 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 text-xs">{actionError}</p>}
-
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
-        <div className="lg:col-span-8 space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 print:hidden">
-            <label className="block border-2 border-dashed border-[#2f6f44] bg-[#e3f0e5] hover:bg-[#d5e8d8] rounded-2xl p-4 cursor-pointer transition">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 bg-[#2f6f44] text-white rounded-xl shrink-0"><UploadCloud className="w-5 h-5" /></div>
-                <div className="min-w-0">
-                  <span className="text-[11px] font-extrabold text-[#2f6f44] block">STEP 1. 내 데이터 불러오기</span>
-                  <p className="text-xs font-extrabold text-[#162419] truncate">{isUploadingResume ? '서버에서 이력서 읽는 중…' : uploadedFile ? `✅ ${uploadedFile}` : '기존 내 이력서 파일 올리기'}</p>
-                  <p className="text-[11px] text-[#546657] mt-0.5">PDF·DOCX·엑셀·CSV·TXT 내용 불러오기</p>
-                </div>
-              </div>
-              <input type="file" accept=".pdf,.docx,.xlsx,.xls,.csv,.txt" onChange={handleFileUpload} className="hidden" />
-            </label>
-
-            <div className="border-2 border-dashed border-[#2f6f44] bg-[#fbfdfb] hover:bg-[#f2f8f3] rounded-2xl p-4 transition flex items-center justify-between gap-2">
-              <label className="flex items-center gap-3 cursor-pointer min-w-0 flex-1">
-                <div className="p-2.5 bg-[#162419] text-white rounded-xl shrink-0"><FileSpreadsheet className="w-5 h-5" /></div>
-                <div className="min-w-0">
-                  <span className="text-[11px] font-extrabold text-[#2f6f44] block">STEP 2. 이력서 양식 올리기 (.docx)</span>
-                  <p className="text-xs font-extrabold text-[#162419] truncate">{templateFile ? `📄 적용됨: ${templateFile}` : '작성할 이력서 양식(.docx) 선택'}</p>
-                  <p className="text-[11px] text-[#546657] mt-0.5">올린 원본 양식에 내 데이터가 자동 삽입됨</p>
-                </div>
-                <input type="file" accept=".docx" onChange={handleTemplateUpload} className="hidden" />
-              </label>
-              {templateFile && (
-                <button type="button" onClick={() => { setTemplateFile(''); setTemplateBuffer(null); setFilledDocBlob(null); }} className="text-[11px] text-rose-600 font-bold shrink-0 px-2 py-1 rounded hover:bg-rose-50">해제</button>
+      {isLoadOpen && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 print:hidden">
+          <div className="bg-[#fbfdfb] w-full max-w-lg rounded-3xl border border-[#d7e2d8] shadow-2xl overflow-hidden">
+            <div className="bg-[#162419] p-5 text-white flex justify-between items-center">
+              <h3 className="text-sm font-black">저장된 내 이력서 불러오기</h3>
+              <button type="button" onClick={() => setIsLoadOpen(false)} className="text-stone-400 hover:text-white cursor-pointer">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-5 max-h-96 overflow-y-auto space-y-2.5">
+              {savedList.length === 0 ? (
+                <p className="text-center text-xs text-[#546657] py-10">저장된 이력서가 없습니다. 작성 후 [이력서 저장]을 눌러보세요.</p>
+              ) : (
+                savedList.map((item) => (
+                  <div
+                    key={item.id}
+                    onClick={() => handleSelectSaved(item)}
+                    className="p-4 bg-[#f2f6f2] hover:bg-[#e3f0e5] rounded-2xl border border-[#d7e2d8] flex justify-between items-center cursor-pointer transition"
+                  >
+                    <div>
+                      <p className="text-sm font-black text-[#162419]">{item.title}</p>
+                      <p className="text-xs text-[#546657] mt-0.5">
+                        {item.profile?.name || '이름 미입력'} · {item.profile?.targetRole || '직무 미지정'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => handleDeleteSaved(e, item.id)}
+                      className="p-2 text-rose-500 hover:bg-rose-100 rounded-xl cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))
               )}
             </div>
           </div>
-
-          {uploadedResumeContent && <details open className="bg-white p-4 rounded-2xl border border-[#d7e2d8] print:hidden"><summary className="cursor-pointer text-xs font-extrabold text-[#2f6f44]">불러온 이력서 원문 확인 ({uploadedResumeContent.length.toLocaleString()}자)</summary><textarea readOnly value={uploadedResumeContent} rows={7} className="w-full mt-3 p-3 bg-[#f2f6f2] rounded-xl border border-[#d7e2d8] text-xs leading-relaxed" aria-label="불러온 이력서 원문" /></details>}
-
-          <div className="bg-[#fbfdfb] p-5 rounded-2xl border border-[#b5d9be] space-y-3 print:hidden">
-            <div className="flex justify-between gap-2 items-center"><span className="text-xs font-extrabold text-[#2f6f44] flex items-center gap-1.5"><Sparkles className="w-4 h-4" /> 백엔드 이력서 제목 추천</span><button type="button" onClick={generateTitles} disabled={isGeneratingTitles} className="px-3 py-1.5 bg-[#2f6f44] text-white rounded-lg text-[11px] font-bold disabled:opacity-60">{isGeneratingTitles ? '추천 중…' : '제목 추천받기'}</button></div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-              {aiTitles.map((t, i) => (
-                <button key={i} type="button" onClick={() => setProfile({ ...profile, resumeTitle: t })} className={`text-left text-xs p-3 rounded-xl border transition cursor-pointer leading-relaxed ${profile.resumeTitle === t ? 'bg-[#e3f0e5] border-[#2f6f44] text-[#162419] font-bold' : 'bg-[#f2f6f2] border-[#d7e2d8] text-[#546657] hover:bg-[#e8efe9]'}`}>"{t}"</button>
-              ))}
-            </div>
-          </div>
-          <div className="bg-[#fbfdfb] rounded-2xl border border-[#d7e2d8] overflow-hidden print:hidden">
-            <button type="button" onClick={() => setOpenSec({ ...openSec, basic: !openSec.basic })} className="w-full p-5 flex justify-between items-center text-left font-bold text-base text-[#162419]">
-              <span>1. 기본 인적사항 및 증명사진</span>
-              {openSec.basic ? <ChevronUp className="w-5 h-5 text-[#546657]" /> : <ChevronDown className="w-5 h-5 text-[#546657]" />}
-            </button>
-            {openSec.basic && (
-              <div className="p-5 pt-4 space-y-4 text-xs border-t border-[#e3f0e5]">
-                <div className="flex flex-col sm:flex-row gap-5 items-start">
-                  <label className="w-28 h-36 border-2 border-dashed border-[#86c297] bg-[#f2f6f2] hover:bg-[#e3f0e5] rounded-xl flex flex-col items-center justify-center cursor-pointer overflow-hidden shrink-0 transition">
-                    {photoUrl ? (
-                      <img src={photoUrl} alt="증명사진" className="w-full h-full object-cover" />
-                    ) : (
-                      <>
-                        <Camera className="w-6 h-6 text-[#2f6f44] mb-1" />
-                        <span className="text-[11px] font-bold text-[#2f6f44]">증명사진 등록</span>
-                        <span className="text-[10px] text-[#546657]">클릭하여 선택</span>
-                      </>
-                    )}
-                    <input type="file" accept="image/*" onChange={handlePhotoUpload} className="hidden" />
-                  </label>
-
-                  <div className="flex-1 w-full space-y-3">
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      <div><label className="block font-bold text-[#3d4f40] mb-1">성명</label><input value={profile.name} onChange={(e) => setProfile({ ...profile, name: e.target.value })} placeholder="성명 입력" className="w-full p-2.5" /></div>
-                      <div><label className="block font-bold text-[#3d4f40] mb-1">성별</label><select value={profile.gender} onChange={(e) => setProfile({ ...profile, gender: e.target.value })} className="w-full p-2.5"><option value="남성">남성</option><option value="여성">여성</option></select></div>
-                      <div><label className="block font-bold text-[#3d4f40] mb-1">생년월일</label><input value={profile.birth} onChange={(e) => setProfile({ ...profile, birth: e.target.value })} placeholder="YYYY.MM.DD" className="w-full p-2.5" /></div>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div><label className="block font-bold text-[#3d4f40] mb-1">전화번호</label><input value={profile.phone} onChange={(e) => setProfile({ ...profile, phone: e.target.value })} placeholder="010-0000-0000" className="w-full p-2.5" /></div>
-                      <div><label className="block font-bold text-[#3d4f40] mb-1">이메일 주소</label><input value={profile.email} onChange={(e) => setProfile({ ...profile, email: e.target.value })} placeholder="example@email.com" className="w-full p-2.5" /></div>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div><label className="block font-bold text-[#3d4f40] mb-1">주소</label><input value={profile.address} onChange={(e) => setProfile({ ...profile, address: e.target.value })} placeholder="주소 입력" className="w-full p-2.5" /></div>
-                      <div><label className="block font-bold text-[#3d4f40] mb-1">지원 분야</label><input value={profile.position} onChange={(e) => setProfile({ ...profile, position: e.target.value })} placeholder="지원 분야 입력" className="w-full p-2.5" /></div>
-                    </div>
-                  </div>
-                </div>
-                <div>
-                  <label className="block font-bold text-[#3d4f40] mb-1">핵심 역량 요약</label>
-                  <textarea rows={2} value={profile.summary} onChange={(e) => { setProfile({ ...profile, summary: e.target.value }); setIsFormal(false); }} className="w-full p-3 leading-relaxed" />
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div className="bg-[#fbfdfb] rounded-2xl border border-[#d7e2d8] p-5 space-y-5 text-xs print:hidden">
-            <div className="space-y-2.5">
-              <div className="flex justify-between items-center">
-                <h2 className="font-bold text-base text-[#162419]">2. 학력 사항</h2>
-                <button type="button" onClick={() => setEducations([...educations, { level: '대학교', school: '', major: '', period: '', status: '졸업', gpa: '' }])} className="text-xs text-[#2f6f44] bg-[#e3f0e5] px-3 py-1.5 rounded-lg font-bold flex items-center gap-1 cursor-pointer"><Plus className="w-3.5 h-3.5" /> 추가</button>
-              </div>
-              {educations.map((edu, idx) => (
-                <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 p-3 bg-[#f2f6f2] rounded-xl border border-[#d7e2d8] items-center">
-                  <input value={edu.level} onChange={(e) => { const n = [...educations]; n[idx].level = e.target.value; setEducations(n); }} placeholder="구분" className="sm:col-span-2 p-2" />
-                  <input value={edu.school} onChange={(e) => { const n = [...educations]; n[idx].school = e.target.value; setEducations(n); }} placeholder="학교명" className="sm:col-span-4 p-2 font-bold" />
-                  <input value={edu.major} onChange={(e) => { const n = [...educations]; n[idx].major = e.target.value; setEducations(n); }} placeholder="전공" className="sm:col-span-3 p-2" />
-                  <input value={edu.period} onChange={(e) => { const n = [...educations]; n[idx].period = e.target.value; setEducations(n); }} placeholder="재학기간" className="sm:col-span-2 p-2" />
-                  <button type="button" onClick={() => setEducations(educations.filter((_, i) => i !== idx))} className="sm:col-span-1 text-stone-400 hover:text-rose-600 flex justify-center cursor-pointer"><Trash2 className="w-4 h-4" /></button>
-                </div>
-              ))}
-            </div>
-
-            <div className="space-y-2.5 pt-3 border-t border-[#e3f0e5]">
-              <div className="flex justify-between items-center">
-                <h2 className="font-bold text-base text-[#162419]">3. 경력 사항 (최신순)</h2>
-                <button type="button" onClick={() => setCareers([...careers, { company: '', period: '', role: '', task: '', metric: '' }])} className="text-xs text-[#2f6f44] bg-[#e3f0e5] px-3 py-1.5 rounded-lg font-bold flex items-center gap-1 cursor-pointer"><Plus className="w-3.5 h-3.5" /> 추가</button>
-              </div>
-              {careers.map((c, idx) => (
-                <div key={idx} className="p-3.5 bg-[#f2f6f2] rounded-xl border border-[#d7e2d8] space-y-2">
-                  <div className="grid grid-cols-12 gap-2 items-center">
-                    <input value={c.company} onChange={(e) => { const n = [...careers]; n[idx].company = e.target.value; setCareers(n); }} placeholder="회사명" className="col-span-4 p-2 font-bold" />
-                    <input value={c.period} onChange={(e) => { const n = [...careers]; n[idx].period = e.target.value; setCareers(n); }} placeholder="재직기간" className="col-span-4 p-2" />
-                    <input value={c.role} onChange={(e) => { const n = [...careers]; n[idx].role = e.target.value; setCareers(n); }} placeholder="부서/직책" className="col-span-3 p-2" />
-                    <button type="button" onClick={() => setCareers(careers.filter((_, i) => i !== idx))} className="col-span-1 text-stone-400 hover:text-rose-600 flex justify-center cursor-pointer"><Trash2 className="w-4 h-4" /></button>
-                  </div>
-                  <input value={c.task} onChange={(e) => { const n = [...careers]; n[idx].task = e.target.value; setCareers(n); }} placeholder="담당 업무" className="w-full p-2" />
-                  <input value={c.metric} onChange={(e) => { const n = [...careers]; n[idx].metric = e.target.value; setCareers(n); }} placeholder="✨ 핵심 성과 [수치화 권장]" className="w-full p-2 bg-[#e3f0e5] border-[#2f6f44]" />
-                </div>
-              ))}
-            </div>
-            <div className="space-y-2.5 pt-3 border-t border-[#e3f0e5]">
-              <div className="flex justify-between items-center">
-                <h2 className="font-bold text-base text-[#162419]">4. 교육 및 연수</h2>
-                <button type="button" onClick={() => setTrainings([...trainings, { period: '', course: '', hours: '', org: '', detail: '' }])} className="text-xs text-[#2f6f44] bg-[#e3f0e5] px-3 py-1.5 rounded-lg font-bold flex items-center gap-1 cursor-pointer"><Plus className="w-3.5 h-3.5" /> 추가</button>
-              </div>
-              {trainings.map((tr, idx) => (
-                <div key={idx} className="p-3 bg-[#f2f6f2] rounded-xl border border-[#d7e2d8] space-y-2">
-                  <div className="grid grid-cols-12 gap-2 items-center">
-                    <input value={tr.period} onChange={(e) => { const n = [...trainings]; n[idx].period = e.target.value; setTrainings(n); }} placeholder="이수날짜" className="col-span-3 p-2" />
-                    <input value={tr.course} onChange={(e) => { const n = [...trainings]; n[idx].course = e.target.value; setTrainings(n); }} placeholder="교육과정명" className="col-span-4 p-2 font-bold" />
-                    <input value={tr.hours} onChange={(e) => { const n = [...trainings]; n[idx].hours = e.target.value; setTrainings(n); }} placeholder="이수시간" className="col-span-2 p-2" />
-                    <input value={tr.org} onChange={(e) => { const n = [...trainings]; n[idx].org = e.target.value; setTrainings(n); }} placeholder="교육기관" className="col-span-2 p-2" />
-                    <button type="button" onClick={() => setTrainings(trainings.filter((_, i) => i !== idx))} className="col-span-1 text-stone-400 hover:text-rose-600 flex justify-center cursor-pointer"><Trash2 className="w-4 h-4" /></button>
-                  </div>
-                  <input value={tr.detail} onChange={(e) => { const n = [...trainings]; n[idx].detail = e.target.value; setTrainings(n); }} placeholder="교육 및 직무 내용" className="w-full p-2" />
-                </div>
-              ))}
-            </div>
-
-            <div className="space-y-2.5 pt-3 border-t border-[#e3f0e5]">
-              <div className="flex justify-between items-center">
-                <h2 className="font-bold text-base text-[#162419]">5. 자격증 사항</h2>
-                <button type="button" onClick={() => setCertificates([...certificates, { name: '', number: '', date: '' }])} className="text-xs text-[#2f6f44] bg-[#e3f0e5] px-3 py-1.5 rounded-lg font-bold flex items-center gap-1 cursor-pointer"><Plus className="w-3.5 h-3.5" /> 추가</button>
-              </div>
-              {certificates.map((cert, idx) => (
-                <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 p-3 bg-[#f2f6f2] rounded-xl border border-[#d7e2d8] items-center">
-                  <input value={cert.name} onChange={(e) => { const n = [...certificates]; n[idx].name = e.target.value; setCertificates(n); }} placeholder="자격종목 (예: 기계설계산업기사)" className="sm:col-span-5 p-2 font-bold" />
-                  <input value={cert.number} onChange={(e) => { const n = [...certificates]; n[idx].number = e.target.value; setCertificates(n); }} placeholder="자격증번호" className="sm:col-span-4 p-2" />
-                  <input value={cert.date} onChange={(e) => { const n = [...certificates]; n[idx].date = e.target.value; setCertificates(n); }} placeholder="합격년월일" className="sm:col-span-2 p-2" />
-                  <button type="button" onClick={() => setCertificates(certificates.filter((_, i) => i !== idx))} className="sm:col-span-1 text-stone-400 hover:text-rose-600 flex justify-center cursor-pointer"><Trash2 className="w-4 h-4" /></button>
-                </div>
-              ))}
-            </div>
-
-            <div className="space-y-2.5 pt-3 border-t border-[#e3f0e5]">
-              <div className="flex justify-between items-center">
-                <h2 className="font-bold text-base text-[#162419]">6. 보유 기술 스택</h2>
-                <button type="button" onClick={() => setSkills([...skills, { name: '', level: '상' }])} className="text-xs text-[#2f6f44] bg-[#e3f0e5] px-3 py-1.5 rounded-lg font-bold flex items-center gap-1 cursor-pointer"><Plus className="w-3.5 h-3.5" /> 추가</button>
-              </div>
-              {skills.map((sk, idx) => (
-                <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 p-3 bg-[#f2f6f2] rounded-xl border border-[#d7e2d8] items-center">
-                  <input value={sk.name} onChange={(e) => { const n = [...skills]; n[idx].name = e.target.value; setSkills(n); }} placeholder="기술명 및 활용 내용 (예: AutoCAD / 2D·3D 금형 도면 설계)" className="sm:col-span-9 p-2" />
-                  <select value={sk.level} onChange={(e) => { const n = [...skills]; n[idx].level = e.target.value; setSkills(n); }} className="sm:col-span-2 p-2 font-bold text-[#2f6f44]">
-                    <option value="상">숙련도 : 상</option>
-                    <option value="중">숙련도 : 중</option>
-                    <option value="하">숙련도 : 하</option>
-                  </select>
-                  <button type="button" onClick={() => setSkills(skills.filter((_, i) => i !== idx))} className="sm:col-span-1 text-stone-400 hover:text-rose-600 flex justify-center cursor-pointer"><Trash2 className="w-4 h-4" /></button>
-                </div>
-              ))}
-            </div>
-          </div>
         </div>
-
-        <div className="lg:col-span-4">
-          <ResumeDiagnosticSidebar
-            profile={profile}
-            educations={educations}
-            careers={careers}
-            certificates={certificates}
-            skills={skills}
-            isFormal={isFormal}
-            onToggleFormalStyle={toggleFormalStyle}
-            onApplySuggestion={(newSummary) => {
-              setProfile((prev) => ({ ...prev, summary: newSummary }));
-              setIsFormal(false);
-            }}
-          />
-        </div>
-      </div>
-
-      <ResumePreviewModal
-        isOpen={isPreviewOpen}
-        onClose={() => setIsPreviewOpen(false)}
-        filledDocBlob={filledDocBlob}
-        templateFile={templateFile}
-        downloadFilledDocx={downloadFilledDocx}
-        previewContainerRef={previewContainerRef}
-        profile={profile}
-        photoUrl={photoUrl}
-        educations={educations}
-        careers={careers}
-        certificates={certificates}
-        skills={skills}
-      />
+      )}
     </div>
   );
 }
