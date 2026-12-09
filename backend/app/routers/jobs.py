@@ -1,10 +1,13 @@
+import io
 import re
+import zipfile
+import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from typing import Literal
 from uuid import uuid4
 
 from dotenv import load_dotenv
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from openai import OpenAI
 from pydantic import BaseModel, Field, HttpUrl
 
@@ -16,6 +19,91 @@ from app.schemas import JobCreate, JobResponse
 load_dotenv()
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
+
+
+class JobAttachmentPreview(BaseModel):
+    company: str = ""
+    title: str = ""
+    description: str
+    source_url: str = ""
+    filename: str
+    notice: str
+
+
+def _suggest_job_fields(text: str) -> tuple[str, str]:
+    lines = [" ".join(line.split()).strip(" -•|\t") for line in text.splitlines()]
+    lines = [line for line in lines if line]
+    company = ""
+    title = ""
+    company_index = next((index for index, line in enumerate(lines) if re.match(r"(?:회사명|기업명|회사|기업)(?:\s*[:：])?$", line) or re.match(r"(?:회사명|기업명|회사|기업)\s*[:：]", line)), -1)
+    if company_index >= 0:
+        match = re.match(r"(?:회사명|기업명|회사|기업)\s*[:：]?\s*(.{2,100})", lines[company_index])
+        company = match.group(1).strip() if match else (lines[company_index + 1] if company_index + 1 < len(lines) else "")
+    if not company:
+        for line in lines[:20]:
+            if re.search(r"(?:\(주\)|㈜|주식회사|유한회사)", line) and len(line) <= 100:
+                company = line
+                break
+    title_index = next((index for index, line in enumerate(lines) if re.match(r"(?:모집\s*직무|모집\s*분야|채용\s*분야|직무명|포지션)(?:\s*[:：])?$", line) or re.match(r"(?:모집\s*직무|모집\s*분야|채용\s*분야|직무명|포지션)\s*[:：]", line)), -1)
+    if title_index >= 0:
+        match = re.match(r"(?:모집\s*직무|모집\s*분야|채용\s*분야|직무명|포지션)\s*[:：]?\s*(.{2,120})", lines[title_index])
+        title = match.group(1).strip() if match else (lines[title_index + 1] if title_index + 1 < len(lines) else "")
+    if not title:
+        for line in lines[:15]:
+            candidate = re.sub(r"\s+", " ", line)
+            if (
+                len(candidate) >= 6
+                and len(candidate) <= 120
+                and not re.search(r"GOODVIBE|INTERVIEW PREP|채용\s*공고|사람인|출처\s*:", candidate, re.I)
+                and not re.search(r"(?:마감|확인일|경력|학력|근무지)\s*[:：]", candidate)
+                and ("개발자" in candidate or "채용" in candidate or "모집" in candidate or "엔지니어" in candidate)
+            ):
+                title = candidate
+                break
+    if not title:
+        title = next((line for line in lines[:20] if 4 <= len(line) <= 60 and line != company and not re.search(r"GOODVIBE|INTERVIEW PREP|사람인|지원자격|주요업무|복리후생|근무조건|마감일|접수기간|채용\s*공고|^회사명$|^기업명$", line, re.I)), "")
+    title = re.split(r"(?:입니다|합니다)[.!?]?\s*", title, maxsplit=1)[0].strip()
+    if title.endswith(" 채용"):
+        title = title[:-3].strip()
+    return company[:150], title[:150]
+
+
+async def _read_job_attachment(file: UploadFile) -> str:
+    filename = (file.filename or "").lower()
+    suffix = filename.rsplit(".", 1)[-1] if "." in filename else ""
+    if suffix not in {"pdf", "txt", "docx"}:
+        raise HTTPException(status_code=415, detail="공고 첨부는 PDF, DOCX, TXT 파일만 지원합니다.")
+    data = await file.read(10 * 1024 * 1024 + 1)
+    if len(data) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="공고 파일은 10MB 이하로 첨부해 주세요.")
+    try:
+        if suffix == "pdf":
+            try:
+                from pypdf import PdfReader
+            except ImportError as exc:
+                raise HTTPException(status_code=503, detail="PDF 처리 모듈이 없습니다. 백엔드에서 requirements.txt를 설치해 주세요.") from exc
+            text = "\n".join(page.extract_text() or "" for page in PdfReader(io.BytesIO(data)).pages)
+        elif suffix == "docx":
+            with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                xml = ET.fromstring(archive.read("word/document.xml"))
+            text = "\n".join(
+                "".join(node.text or "" for node in paragraph.iter() if node.tag.endswith("}t"))
+                for paragraph in xml.iter()
+                if paragraph.tag.endswith("}p")
+            )
+        else:
+            try:
+                text = data.decode("utf-8-sig")
+            except UnicodeDecodeError:
+                text = data.decode("cp949", errors="replace")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail="첨부 공고에서 글자를 읽지 못했습니다.") from exc
+    cleaned = "\n".join(line.strip() for line in text.splitlines() if line.strip())
+    if not cleaned:
+        raise HTTPException(status_code=422, detail="첨부 파일에 읽을 수 있는 공고 내용이 없습니다.")
+    return cleaned[:20_000]
 
 
 def _job_response(record: dict) -> JobResponse:
@@ -244,6 +332,68 @@ def parse_and_create_job(
 
 
 @router.post(
+    "/parse-attachment",
+    response_model=JobAttachmentPreview,
+    summary="공고 파일에서 입력 정보 자동 추출",
+)
+async def parse_job_attachment(file: UploadFile = File(...)) -> JobAttachmentPreview:
+    text = await _read_job_attachment(file)
+    company, title = _suggest_job_fields(text)
+    source_url = next(iter(re.findall(r"https?://[^\s<>]+", text)), "").rstrip(").,;]")
+    missing = [name for name, value in (("회사명", company), ("직무명", title)) if not value]
+    notice = "공고 본문을 입력란에 채웠습니다. 내용을 확인한 뒤 저장해 주세요."
+    if missing:
+        notice = f"공고 본문을 입력란에 채웠습니다. {', '.join(missing)}은 자동 확인하지 못해 직접 입력해 주세요."
+    return JobAttachmentPreview(
+        company=company,
+        title=title,
+        description=text[:5_000],
+        source_url=source_url,
+        filename=file.filename or "첨부 공고",
+        notice=notice,
+    )
+
+
+@router.post(
+    "/attach",
+    response_model=JobResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="공고 파일 또는 입력 내용 저장",
+)
+async def attach_job(
+    request: Request,
+    company: str = Form(min_length=1, max_length=150),
+    title: str = Form(min_length=1, max_length=150),
+    description: str = Form(default="", max_length=5_000),
+    source_url: str = Form(default="", max_length=2_000),
+    file: UploadFile | None = File(default=None),
+    user: dict[str, str] | None = Depends(get_optional_user),
+) -> JobResponse:
+    attached_text = await _read_job_attachment(file) if file else ""
+    combined_description = "\n\n".join(part.strip() for part in (description, attached_text) if part.strip())
+    if not combined_description:
+        raise HTTPException(status_code=422, detail="공고 URL 설명 또는 공고 파일을 첨부해 주세요.")
+    if source_url:
+        try:
+            source_url = str(HttpUrl(source_url))
+        except Exception as exc:
+            raise HTTPException(status_code=422, detail="공고 URL 형식을 확인해 주세요.") from exc
+    payload = JobCreate(
+        company=company.strip(),
+        title=title.strip(),
+        description=combined_description[:5_000],
+        content=combined_description[:20_000],
+        source_url=source_url or None,
+    )
+    job = JobResponse(id=str(uuid4()), **payload.model_dump())
+    if user:
+        database.insert_job(job.model_dump(mode="json"), user["id"])
+    else:
+        guest_store.insert("jobs", request.state.guest_id, job.model_dump(mode="json"))
+    return job
+
+
+@router.post(
     "",
     response_model=JobResponse,
     status_code=status.HTTP_201_CREATED,
@@ -265,14 +415,11 @@ def create_job(
 
 @router.get("", response_model=list[JobResponse], summary="채용 공고 목록 조회")
 def list_jobs(
-    request: Request,
     user: dict[str, str] | None = Depends(get_optional_user),
 ) -> list[JobResponse]:
-    records = (
-        database.list_jobs(user["id"])
-        if user
-        else guest_store.list_records("jobs", request.state.guest_id)
-    )
+    # Guests may create short-lived records for one analysis/interview, but
+    # the saved-posting list belongs to authenticated accounts only.
+    records = database.list_jobs(user["id"]) if user else []
     return [_job_response(record) for record in records]
 
 

@@ -463,8 +463,8 @@ function InterviewCreateForm({ jobs, resumes, onCreate, onCancel }) {
     setError('')
     try {
       await onCreate({
-        job_id: form.job_id || null,
-        resume_id: form.resume_id || null,
+        job_id: form.job_id,
+        resume_id: form.resume_id,
         mode: form.mode,
       })
       onCancel()
@@ -477,8 +477,8 @@ function InterviewCreateForm({ jobs, resumes, onCreate, onCancel }) {
   return <form className="panel add-interview-form" onSubmit={submit}>
     <div className="panel-heading"><div><span className="panel-icon lavender-soft"><Icon name="mic" size={18} /></span><div><h3>새 면접 연습</h3><p>분석에 사용한 직무 정보와 이력서를 연결해 질문을 만들 수 있습니다.</p></div></div><button className="icon-button" type="button" onClick={onCancel} aria-label="닫기">×</button></div>
     {error && <div className="form-error" role="alert"><Icon name="alert" size={17} />{error}</div>}
-    <label className="field-label">직무 정보 (선택)<select name="job_id" value={form.job_id} onChange={change}><option value="">연결 안 함</option>{jobs.map((job) => <option value={job.id} key={job.id}>{job.company} · {job.title}</option>)}</select></label>
-    <div className="form-two-columns"><label className="field-label">이력서 (선택)<select name="resume_id" value={form.resume_id} onChange={change}><option value="">연결 안 함</option>{resumes.map((resume) => <option value={resume.id} key={resume.id}>{resume.name}{resume.headline ? ` · ${resume.headline}` : ''}</option>)}</select></label><label className="field-label">연습 방식<select name="mode" value={form.mode} onChange={change}><option value="competency">직무 역량</option><option value="star">STAR 답변</option><option value="follow_up">후속 질문</option></select></label></div>
+    <label className="field-label">채용 공고<select name="job_id" value={form.job_id} onChange={change} required><option value="">저장된 공고 선택</option>{jobs.map((job) => <option value={job.id} key={job.id}>{job.company} · {job.title}</option>)}</select></label>
+    <div className="form-two-columns"><label className="field-label">내 이력서<select name="resume_id" value={form.resume_id} onChange={change} required><option value="">저장된 이력서 선택</option>{resumes.map((resume) => <option value={resume.id} key={resume.id}>{resume.name}{resume.headline ? ` · ${resume.headline}` : ''}</option>)}</select></label><label className="field-label">연습 방식<select name="mode" value={form.mode} onChange={change}><option value="competency">직무 역량</option><option value="star">STAR 답변</option><option value="follow_up">역량 갭</option></select></label></div>
     <div className="form-actions"><button className="button button-outline button-small" type="button" onClick={onCancel}>취소</button><button className="button button-primary button-small" type="submit" disabled={saving}>{saving ? '질문 만드는 중...' : '연습 시작'}</button></div>
   </form>
 }
@@ -491,7 +491,7 @@ function InterviewSession({ interview, onSave, notify }) {
   const beginEdit = () => {
     setAnswers(Object.fromEntries((interview.questions || []).map((question) => {
       const answer = existingAnswer(question.id)
-      return [question.id, { answer: answer.answer || '', follow_up_answer: answer.follow_up_answer || '' }]
+      return [question.id, { answer: answer.answer || '', follow_up_answer: answer.follow_up_answer || '', follow_up_prompt: answer.follow_up_prompt || '' }]
     })))
     setEditing(true)
   }
@@ -508,6 +508,7 @@ function InterviewSession({ interview, onSave, notify }) {
           question_id: question.id,
           answer: answers[question.id]?.answer || '',
           follow_up_answer: answers[question.id]?.follow_up_answer || '',
+          follow_up_prompt: answers[question.id]?.follow_up_prompt || null,
         })),
       })
       setEditing(false)
@@ -518,7 +519,7 @@ function InterviewSession({ interview, onSave, notify }) {
       setSaving(false)
     }
   }
-  const modeLabel = { star: 'STAR 연습', competency: '직무 역량 연습', follow_up: '후속 질문 연습' }
+  const modeLabel = { star: 'STAR 면접', competency: '직무 기술 면접', follow_up: '역량 갭 면접' }
   const answersCount = interview.answers?.filter((answer) => answer.answer || answer.follow_up_answer).length || 0
   return <details className="interview-card">
     <summary><span className="interview-icon"><Icon name="mic" size={20} /></span><span className="interview-summary"><b>{modeLabel[interview.mode] || '면접 연습'}</b><small>{dateLabel(interview.updated_at)} · 답변 {answersCount}개</small></span><span className="interview-question-count">질문 {interview.questions?.length || 0}</span><Icon name="chevron" size={17} /></summary>
@@ -526,14 +527,14 @@ function InterviewSession({ interview, onSave, notify }) {
       {interview.questions?.map((question, index) => <div className="interview-answer" key={question.id}>
         <b>{index + 1}. {question.prompt}</b>{question.focus_skill && <small>중점 역량 · {question.focus_skill}</small>}
         <label className="field-label">내 답변<textarea value={answers[question.id]?.answer || ''} onChange={(event) => changeAnswer(question.id, 'answer', event.target.value)} maxLength={5000} rows={5} /></label>
-        <label className="field-label">후속 질문 · {question.follow_up_prompt}<textarea value={answers[question.id]?.follow_up_answer || ''} onChange={(event) => changeAnswer(question.id, 'follow_up_answer', event.target.value)} maxLength={5000} rows={3} /></label>
+        <label className="field-label">후속 질문 · {answers[question.id]?.follow_up_prompt || question.follow_up_prompt}<textarea value={answers[question.id]?.follow_up_answer || ''} onChange={(event) => changeAnswer(question.id, 'follow_up_answer', event.target.value)} maxLength={5000} rows={3} /></label>
       </div>)}
       <div className="form-actions"><button className="button button-quiet button-small" type="button" onClick={() => setEditing(false)}>취소</button><button className="button button-primary button-small" type="submit" disabled={saving}>{saving ? '저장 중...' : '답변 저장 및 피드백 받기'}</button></div>
     </form> : <div className="interview-answer-list">
       {interview.questions?.map((question) => {
         const answer = existingAnswer(question.id)
         if (!answer.answer && !answer.follow_up_answer) return <div className="interview-answer" key={question.id}><b>{question.prompt}</b><p className="muted">아직 답변을 저장하지 않았습니다.</p></div>
-        return <div className="interview-answer" key={question.id}><b>{question.prompt}</b><p>{answer.answer || '답변이 비어 있습니다.'}</p>{answer.follow_up_answer && <p><strong>후속 답변</strong> · {answer.follow_up_answer}</p>}{answer.feedback && <div className="feedback-tags"><span className={answer.feedback.role_contribution_present ? 'tag-ok' : 'tag-check'}>본인 역할 {answer.feedback.role_contribution_present ? '포함' : '보완'}</span><span className={answer.feedback.measurable_result_present ? 'tag-ok' : 'tag-check'}>수치 결과 {answer.feedback.measurable_result_present ? '포함' : '보완'}</span><span className="tag-neutral">직무 연관성 {answer.feedback.job_relevance === 'high' ? '높음' : answer.feedback.job_relevance === 'some' ? '일부' : '확인 필요'}</span>{answer.feedback.suggestions?.length > 0 && <ul>{answer.feedback.suggestions.slice(0, 3).map((suggestion) => <li key={suggestion}>{suggestion}</li>)}</ul>}</div>}</div>
+        return <div className="interview-answer" key={question.id}><b>{question.prompt}</b><p>{answer.answer || '답변이 비어 있습니다.'}</p>{answer.follow_up_prompt && <p><strong>꼬리 질문</strong> · {answer.follow_up_prompt}</p>}{answer.follow_up_answer && <p><strong>후속 답변</strong> · {answer.follow_up_answer}</p>}{answer.feedback && <div className="feedback-tags"><span className={answer.feedback.role_contribution_present ? 'tag-ok' : 'tag-check'}>본인 역할 {answer.feedback.role_contribution_present ? '포함' : '보완'}</span><span className={answer.feedback.measurable_result_present ? 'tag-ok' : 'tag-check'}>수치 결과 {answer.feedback.measurable_result_present ? '포함' : '보완'}</span><span className="tag-neutral">직무 연관성 {answer.feedback.job_relevance === 'high' ? '높음' : answer.feedback.job_relevance === 'some' ? '일부' : '확인 필요'}</span>{answer.feedback.suggestions?.length > 0 && <ul>{answer.feedback.suggestions.slice(0, 3).map((suggestion) => <li key={suggestion}>{suggestion}</li>)}</ul>}</div>}</div>
       })}
       <div className="form-actions"><button className="button button-outline button-small" type="button" onClick={beginEdit}>{answersCount ? '답변 수정' : '답변 작성'}</button></div>
     </div>}
@@ -599,7 +600,7 @@ const navItems = [
   ['profile', '프로필 설정', 'user'],
 ]
 
-export default function MyPage({ user, onUserUpdate, onLogout, onReauth }) {
+export default function MyPage({ user, onUserUpdate, onReauth }) {
   const [section, setSection] = useState('overview')
   const [data, setData] = useState(emptyData)
   const [errors, setErrors] = useState({})
@@ -679,11 +680,10 @@ export default function MyPage({ user, onUserUpdate, onLogout, onReauth }) {
           <div className="sidebar-label">MY WORKSPACE</div>
           <nav className="workspace-nav" aria-label="마이페이지 메뉴">{navItems.map(([id, label, icon]) => <button className={`workspace-nav-item ${section === id ? 'selected' : ''}`} type="button" key={id} onClick={() => setSection(id)} aria-current={section === id ? 'page' : undefined}><Icon name={icon} size={19} /><span>{label}</span></button>)}</nav>
           <div className="sidebar-help"><span className="help-spark">✦</span><b>결과는 참고 자료예요</b><p>분석과 피드백은 준비를 돕기 위한 정보이며, 채용 결과를 단정하지 않습니다.</p></div>
-          <button className="sidebar-logout" type="button" onClick={onLogout}><Icon name="logout" size={17} /> 로그아웃</button>
         </aside>
 
         <div className="mypage-content">
-          <div className="mypage-topline"><div className="breadcrumb"><span>Workspace</span><Icon name="chevron" size={14} /><b>{selectedNav[1]}</b></div><div className="topline-right"><span className="sync-label"><span /> 저장 계정</span><button className="icon-button refresh-button" type="button" onClick={retry} disabled={loading} aria-label="자료 새로고침" title="새로고침"><span className={loading ? 'refresh-spinning' : ''}>↻</span></button><button className="mobile-logout" type="button" onClick={onLogout} aria-label="로그아웃"><Icon name="logout" size={17} /></button></div></div>
+          <div className="mypage-topline"><div className="breadcrumb"><span>Workspace</span><Icon name="chevron" size={14} /><b>{selectedNav[1]}</b></div><div className="topline-right"><span className="sync-label"><span /> 저장 계정</span><button className="icon-button refresh-button" type="button" onClick={retry} disabled={loading} aria-label="자료 새로고침" title="새로고침"><span className={loading ? 'refresh-spinning' : ''}>↻</span></button></div></div>
           {sessionExpired && <div className="session-alert" role="alert"><Icon name="alert" size={18} /><span>로그인 정보가 만료되었습니다. 다시 로그인해 주세요.</span><button type="button" onClick={onReauth}>다시 로그인</button></div>}
           {loading && <div className="loading-line"><span className="loader loader-small" /> 저장한 자료를 불러오는 중...</div>}
 

@@ -1,11 +1,9 @@
 import { lazy, Suspense, useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Link, useLocation, useNavigate } from 'react-router-dom';
-import { FileText, PenTool, MessageSquareHeart, CheckCircle2, Compass, LogIn, UserCheck } from 'lucide-react';
+import { FileText, PenTool, MessageSquareHeart, CheckCircle2, Compass, LogIn, LogOut } from 'lucide-react';
 import './App.css';
 import { CareerContext, useCareer } from './CareerContext.js';
 import { apiRequest, clearSession, getAccessToken, saveSession } from './api.js';
-const AuthPage = lazy(() => import('./AuthPage.jsx'));
-const AccountRecoveryPage = lazy(() => import('./AccountRecoveryPage.jsx'));
 const MyPage = lazy(() => import('./MyPage.jsx'));
 import LoginModal from './components/LoginModal.jsx';
 import HomePage from './pages/HomePage';
@@ -14,6 +12,7 @@ import CoverLetterPage from './pages/CoverLetterPage';
 import AnalyzePage from './pages/AnalyzePage';
 import ReportPage from './pages/ReportPage';
 import InterviewPage from './pages/InterviewPage';
+import InterviewQuestionsPage from './pages/InterviewQuestionsPage';
 
 export { useCareer };
 
@@ -77,7 +76,6 @@ function NavLayout({ children, toast, user, onLogin, onLogout }) {
               <>
                 <span className="mx-1 h-6 w-px shrink-0 bg-[#C7D6C9]" />
                 <Link to="/mypage" className="whitespace-nowrap rounded-lg px-3 py-2 text-xs font-bold text-[#2F6F44] hover:bg-[#FBFDFB]">{user.name} · 마이페이지</Link>
-                <button type="button" onClick={onLogout} className="whitespace-nowrap rounded-lg px-3 py-2 text-xs font-bold text-[#546657] hover:bg-[#FBFDFB]">로그아웃</button>
               </>
             ) : null}
           </nav>
@@ -87,8 +85,8 @@ function NavLayout({ children, toast, user, onLogin, onLogout }) {
                 onClick={onLogout}
                 className="hidden md:inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#e3f0e5] text-[#2f6f44] rounded-xl text-xs font-extrabold cursor-pointer"
               >
-                <UserCheck className="w-3.5 h-3.5" />
-                <span>{user.name}님</span>
+                <LogOut className="w-3.5 h-3.5" />
+                <span>로그아웃</span>
               </button>
             ) : (
               <button
@@ -125,7 +123,6 @@ function AppContent() {
   const [user, setUser] = useState(null);
   const [isLoginOpen, setIsLoginOpen] = useState(false);
   const [authLoading, setAuthLoading] = useState(() => Boolean(getAccessToken()));
-  const [authIssue, setAuthIssue] = useState('');
   const [sharedData, setSharedData] = useState({
     candidateName: '',
     targetPosition: '',
@@ -150,7 +147,7 @@ function AppContent() {
       .catch((error) => {
         if (!active) return;
         clearSession();
-        setAuthIssue(error.message || '로그인 정보를 확인하지 못했습니다.');
+        showToast(error.message || '로그인 정보를 확인하지 못했습니다.');
       })
       .finally(() => { if (active) setAuthLoading(false); });
     return () => { active = false; };
@@ -158,7 +155,6 @@ function AppContent() {
 
   const handleAuthenticated = (session, remember = false) => {
     saveSession(session, remember);
-    setAuthIssue('');
     setUser(session.user);
     setSharedData((prev) => ({ ...prev, candidateName: session.user.name }));
     navigate('/mypage');
@@ -168,18 +164,15 @@ function AppContent() {
     try { await apiRequest('/auth/logout', { method: 'POST' }); } catch { /* Clear local state when the API is unavailable. */ }
     clearSession();
     setUser(null);
-    setAuthIssue('');
-    navigate('/login');
+    navigate('/', { replace: true });
   };
 
   const handleReauth = () => {
     clearSession();
     setUser(null);
-    setAuthIssue('로그인 정보가 만료되었습니다. 다시 로그인해 주세요.');
-    navigate('/login');
+    setIsLoginOpen(true);
+    navigate('/', { replace: true });
   };
-
-  const authPage = (mode) => <AuthPage mode={mode} onNavigate={navigate} onAuthenticated={handleAuthenticated} initialMessage={authIssue} />;
 
   return (
     <CareerContext.Provider value={{ sharedData, setSharedData, showToast, user }}>
@@ -192,16 +185,13 @@ function AppContent() {
           <Suspense fallback={<div className="account-loading">화면을 불러오는 중…</div>}>
           <Routes>
             <Route path="/" element={<HomePage onLogin={() => setIsLoginOpen(true)} user={user} />} />
-            <Route path="/signup" element={user ? <Navigate to="/mypage" replace /> : authPage('signup')} />
-            <Route path="/login" element={user ? <Navigate to="/mypage" replace /> : authPage('login')} />
-            <Route path="/recover-account" element={<AccountRecoveryPage onNavigate={navigate} />} />
-            <Route path="/reset-password" element={<AccountRecoveryPage onNavigate={navigate} resetMode />} />
-            <Route path="/mypage" element={authLoading ? <div className="account-loading">계정 정보를 확인하고 있어요…</div> : user ? <MyPage user={user} onUserUpdate={setUser} onLogout={handleLogout} onReauth={handleReauth} /> : authPage('login')} />
+            <Route path="/mypage" element={authLoading ? <div className="account-loading">계정 정보를 확인하고 있어요…</div> : user ? <MyPage user={user} onUserUpdate={setUser} onReauth={handleReauth} /> : <Navigate to="/" replace />} />
             <Route path="/resume-builder" element={<ResumeBuilderPage />} />
             <Route path="/cover-letter" element={<CoverLetterPage />} />
             <Route path="/analyze" element={<AnalyzePage />} />
             <Route path="/report/:id" element={<ReportPage />} />
-            <Route path="/interview" element={<InterviewPage />} />
+            <Route path="/interview" element={<InterviewPage user={user} onLogin={() => setIsLoginOpen(true)} />} />
+            <Route path="/interview/questions" element={<InterviewQuestionsPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
           </Suspense>
@@ -210,7 +200,6 @@ function AppContent() {
         <LoginModal
           isOpen={isLoginOpen}
           onClose={() => setIsLoginOpen(false)}
-          onNavigate={navigate}
           onAuthenticated={handleAuthenticated}
         />
 

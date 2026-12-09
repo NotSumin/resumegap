@@ -4,14 +4,13 @@ import { ChevronDown } from 'lucide-react';
 const WORDS = ['내가 찾던 합격의 비밀', '자사양식 10초 자동완성', 'AI 부분교정', '실전 압박면접 코칭', '굿바이브'];
 const COLORS = ['#f7d21e', '#233396', '#d9261c', '#2f6f44', '#141517', '#86c297'];
 
-// 부드러운 가속·감속 이징 함수
 const easeOutCubic = (t) => 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 3);
 const easeInOutCubic = (t) => {
   const x = Math.max(0, Math.min(1, t));
   return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
 };
 
-export default function HeroMotionStage() {
+export default function HeroMotionStage({ onScrollDown }) {
   const canvasRef = useRef(null);
 
   useEffect(() => {
@@ -33,23 +32,9 @@ export default function HeroMotionStage() {
       mouse.x = e.clientX;
       mouse.y = e.clientY;
     };
-    const handleClick = (e) => {
-      bodies.forEach((b) => {
-        const dx = b.x - e.clientX;
-        const dy = b.y - e.clientY;
-        const dist = Math.hypot(dx, dy) || 1;
-        if (dist < 500) {
-          const force = (500 - dist) * 0.06;
-          b.vx += (dx / dist) * force;
-          b.vy += (dy / dist) * force - 12;
-          b.vAngle += (Math.random() - 0.5) * 0.25;
-        }
-      });
-    };
 
     window.addEventListener('resize', handleResize);
     window.addEventListener('mousemove', handleMouseMove);
-    window.addEventListener('click', handleClick);
 
     const fillShapes = Array.from({ length: 28 }, (_, i) => ({
       x: (width * ((i % 7) + 0.5)) / 7 + (Math.random() - 0.5) * 80,
@@ -59,7 +44,6 @@ export default function HeroMotionStage() {
       delay: i * 35,
     }));
 
-    // Phase 3 물리 오브제 (Phase 2가 걷히기 직전 미리 위치에서 튀어나오도록 초기화)
     const bodies = Array.from({ length: 16 }, (_, i) => {
       const isPill = i < 7;
       const text = isPill ? WORDS[i % WORDS.length] : '';
@@ -105,19 +89,18 @@ export default function HeroMotionStage() {
       }
       ctx.restore();
     };
+
     const render = (now) => {
       if (startTime === null) startTime = now;
       frame++;
       const elapsed = Math.max(0, now - startTime);
       ctx.clearRect(0, 0, width, height);
 
-      // 1) [피날레 메인 화면]은 3.8초부터 서서히 나타나며 아래에 미리 깔림 (끊김 제거 핵심)
       if (elapsed >= 3800) {
         const enterAlpha = easeOutCubic((elapsed - 3800) / 900);
         ctx.save();
         ctx.globalAlpha = enterAlpha;
 
-        // 유동적 배경 웨이브
         ctx.beginPath();
         ctx.moveTo(0, height);
         for (let x = 0; x <= width; x += 40) {
@@ -128,7 +111,6 @@ export default function HeroMotionStage() {
         ctx.fillStyle = 'rgba(247, 210, 30, 0.22)';
         ctx.fill();
 
-        // 메인 카피 (위에서 부드럽게 안착)
         const textSlide = (1 - easeOutCubic((elapsed - 3800) / 800)) * 40;
         ctx.fillStyle = '#141517';
         const mainSize = Math.min(width * 0.11, 145);
@@ -139,7 +121,6 @@ export default function HeroMotionStage() {
         ctx.font = `900 ${mainSize}px Pretendard, sans-serif`;
         ctx.fillText('굿바이브 합격 비결', width * 0.06, height * 0.34 + mainSize * 1.05 + textSlide);
 
-        // 물리 엔진 업데이트 및 캡슐 렌더링
         for (let i = 0; i < bodies.length; i++) {
           const b = bodies[i];
           b.vy += 0.42;
@@ -211,7 +192,6 @@ export default function HeroMotionStage() {
         ctx.restore();
       }
 
-      // 2) [PHASE 2: 도형 화면 꽉 채우기] 2.0초부터 오버랩 시작 -> 3.8~4.6초 사이 자연스럽게 페이드아웃되며 걷힘
       if (elapsed >= 2000 && elapsed < 4600) {
         const fadeIn = easeOutCubic((elapsed - 2000) / 450);
         const fadeOut = elapsed > 3800 ? 1 - easeInOutCubic((elapsed - 3800) / 800) : 1;
@@ -247,7 +227,6 @@ export default function HeroMotionStage() {
         ctx.restore();
       }
 
-      // 3) [PHASE 1: 대각선 슬래시 + 회전 캡슐] 0 ~ 2.5초 (끝부분에서 다크 캡슐이 팽창하며 Phase 2로 자연스럽게 전환)
       if (elapsed < 2500) {
         const p = elapsed / 2500;
         const exitZoom = elapsed > 1900 ? easeInOutCubic((elapsed - 1900) / 600) : 0;
@@ -256,7 +235,6 @@ export default function HeroMotionStage() {
         ctx.fillStyle = '#f7d21e';
         ctx.fillRect(0, 0, width, height);
 
-        // 대각선 슬래시 바
         ctx.save();
         ctx.translate(width / 2, height / 2);
         ctx.rotate(-0.28 + exitZoom * 0.28);
@@ -265,11 +243,9 @@ export default function HeroMotionStage() {
         ctx.fillRect(-width, -barH / 2, width * 2, barH);
         ctx.restore();
 
-        // 중앙 폭발 캡슐
         const scale = easeOutCubic(Math.min(1, p * 2.5));
         drawRoundedPill(width / 2, height / 2, width * 0.68 * scale, height * 0.38 * scale, p * 0.35, '#d9261c', '');
 
-        // 중앙 다크 스퀘어 (끝부분에서 화면 전체로 커지며 Phase 2 배경색(#141517)과 완벽히 이어짐)
         ctx.save();
         ctx.translate(width / 2, height / 2);
         ctx.rotate(p * Math.PI * 2 * (1 - exitZoom));
@@ -282,7 +258,6 @@ export default function HeroMotionStage() {
         ctx.fill();
         ctx.restore();
 
-        // 키네틱 멘트 (크로스페이드)
         ctx.globalAlpha = 1 - exitZoom;
         ctx.fillStyle = '#ffffff';
         ctx.font = `900 ${Math.min(width * 0.08, 96)}px Pretendard, sans-serif`;
@@ -301,17 +276,27 @@ export default function HeroMotionStage() {
       cancelAnimationFrame(animId);
       window.removeEventListener('resize', handleResize);
       window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('click', handleClick);
     };
   }, []);
 
+  const handleStageClick = () => {
+    if (onScrollDown) {
+      onScrollDown();
+    } else {
+      window.scrollTo({ top: window.innerHeight, behavior: 'smooth' });
+    }
+  };
+
   return (
-    <section className="relative w-full h-screen bg-[#f5f6f7] overflow-hidden select-none">
-      <canvas ref={canvasRef} className="absolute inset-0 w-full h-full block cursor-pointer" />
+    <section
+      onClick={handleStageClick}
+      className="relative w-full h-screen bg-[#f5f6f7] overflow-hidden select-none cursor-pointer"
+    >
+      <canvas ref={canvasRef} className="absolute inset-0 w-full h-full block" />
 
       <div className="absolute bottom-5 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-2 pointer-events-none">
         <span className="text-[11px] font-extrabold text-[#141517]/50 bg-white/80 px-3 py-1 rounded-full">
-          화면을 클릭하거나 마우스를 움직여 보세요
+          화면을 클릭하면 아래로 이동합니다
         </span>
         <div className="flex flex-col items-center -space-y-4 text-[#141517]/60">
           <ChevronDown className="w-7 h-7 animate-bounce" style={{ animationDelay: '0ms' }} />
@@ -322,3 +307,4 @@ export default function HeroMotionStage() {
     </section>
   );
 }
+
