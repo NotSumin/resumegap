@@ -1,0 +1,147 @@
+오전 11:41:59 [vite] (client) [console.error] [vite] Failed to reload /src/pages/InterviewPage.jsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+오전 11:43:48 [vite] (client) [console.error] [vite] Failed to reload /src/pages/InterviewPage.jsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+오전 11:48:09 [vite] http proxy error: /api/resumes
+Error: connect ETIMEDOUT 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:2083:16)
+오전 11:48:09 [vite] http proxy error: /api/jobs
+Error: connect ETIMEDOUT 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:2083:16)
+오전 11:48:09 [vite] http proxy error: /api/resumes
+Error: connect ETIMEDOUT 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:2083:16)
+오전 11:48:09 [vite] http proxy error: /api/jobs
+Error: connect ETIMEDOUT 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:2083:16)
+오전 11:48:14 [vite] (client) [Unhandled error] TypeError: Failed to fetch dynamically imported module: http://localhost:5173/src/pages/InterviewPage.jsx?t=1796870628102
+
+오전 11:48:14 [vite] (client) [console.warn] An error occurred in one of your React components.
+
+Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries.
+
+오전 11:48:32 [vite] (client) [Unhandled error] TypeError: Failed to fetch dynamically imported module: http://localhost:5173/src/pages/InterviewPage.jsx?t=1796870628102
+
+오전 11:48:32 [vite] (client) [console.warn] An error occurred in one of your React components.
+
+Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries.
+
+오전 11:49:00 [vite] (client) [Unhandled error] TypeError: Failed to fetch dynamically imported module: http://localhost:5173/src/pages/InterviewPage.jsx?t=1796870628102
+
+오전 11:49:00 [vite] (client) [console.warn] An error occurred in one of your React components.
+
+Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries.
+
+오전 11:49:05 [vite] (client) [Unhandled error] TypeError: Failed to fetch dynamically imported module: http://localhost:5173/src/pages/InterviewPage.jsx?t=1796870628102
+
+오전 11:49:05 [vite] (client) [console.warn] An error occurred in one of your React components.
+
+Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries.
+
+오전 11:49:29 [vite] (client) [Unhandled error] TypeError: Failed to fetch dynamically imported module: http://localhost:5173/src/pages/InterviewPage.jsx?t=1796870628102
+
+오전 11:49:29 [vite] (client) [console.warn] An error occurred in one of your React components.
+
+Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries.
+
+오전 11:49:47 [vite] (client) [Unhandled error] TypeError: Failed to fetch dynamically imported module: http://localhost:5173/src/pages/InterviewPage.jsx?t=1796870628102
+
+오전 11:49:47 [vite] (client) [console.warn] An error occurred in one of your React components.
+
+Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries.
+
+오전 11:50:12 [vite] (client) [Unhandled error] TypeError: Failed to fetch dynamically imported module: http://localhost:5173/src/pages/InterviewPage.jsx?t=1796870628102
+
+오전 11:50:12 [vite] (client) [console.warn] An error occurred in one of your React components.
+
+Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries.
+
+오전 11:50:34 [vite] (client) [Unhandled error] TypeError: Failed to fetch dynamically imported module: http://localhost:5173/src/pages/InterviewPage.jsx?t=1796870628102
+
+오전 11:50:34 [vite] (client) [console.warn] An error occurred in one of your React components.
+
+Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries.
+
+오전 11:51:36 [vite] (client) [Unhandled error] TypeError: Failed to fetch dynamically imported module: http://localhost:5173/src/pages/InterviewPage.jsx?t=1796870628102
+
+오전 11:51:36 [vite] (client) [console.warn] An error occurred in one of your React components.
+
+Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries.
+
+오전 11:51:52 [vite] (client) [Unhandled error] TypeError: Failed to fetch dynamically imported module: http://localhost:5173/src/pages/InterviewPage.jsx?t=1796870628102
+
+오전 11:51:52 [vite] (client) [console.warn] An error occurred in one of your React components.
+
+Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries.
+
+오전 11:52:20 [vite] (client) [Unhandled error] TypeError: Failed to fetch dynamically imported module: http://localhost:5173/src/pages/InterviewPage.jsx?t=1796870628102
+
+오전 11:52:20 [vite] (client) [console.warn] An error occurred in one of your React components.
+
+Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries.
+
+오전 11:52:48 [vite] (client) [Unhandled error] TypeError: Failed to fetch dynamically imported module: http://localhost:5173/src/pages/InterviewPage.jsx?t=1796870628102
+
+오전 11:52:48 [vite] (client) [console.warn] An error occurred in one of your React components.
+
+Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries.
+
+오전 11:53:42 [vite] (client) [Unhandled error] TypeError: Failed to fetch dynamically imported module: http://localhost:5173/src/pages/InterviewPage.jsx?t=1796870628102
+
+오전 11:53:42 [vite] (client) [console.warn] An error occurred in one of your React components.
+
+Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries.
+
+오전 11:53:54 [vite] (client) [Unhandled error] TypeError: Failed to fetch dynamically imported module: http://localhost:5173/src/pages/InterviewPage.jsx?t=1796870628102
+
+오전 11:53:54 [vite] (client) [console.warn] An error occurred in one of your React components.
+
+Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries.
+
+오전 11:54:22 [vite] (client) [Unhandled error] TypeError: Failed to fetch dynamically imported module: http://127.0.0.1:5173/src/pages/InterviewPage.jsx?t=1796870628102
+
+오전 11:54:22 [vite] (client) [console.warn] An error occurred in one of your React components.
+
+Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries.
+
+오전 11:54:49 [vite] (client) [Unhandled error] TypeError: Failed to fetch dynamically imported module: http://127.0.0.1:5173/src/pages/InterviewPage.jsx?t=1796870628102
+
+오전 11:54:49 [vite] (client) [console.warn] An error occurred in one of your React components.
+
+Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries.
+
+오전 11:54:58 [vite] (client) [Unhandled error] TypeError: Failed to fetch dynamically imported module: http://127.0.0.1:5173/src/pages/InterviewPage.jsx?t=1796870628102
+
+오전 11:54:58 [vite] (client) [console.warn] An error occurred in one of your React components.
+
+Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries.
+
+오전 11:55:22 [vite] (client) [Unhandled error] TypeError: Failed to fetch dynamically imported module: http://127.0.0.1:5173/src/pages/InterviewPage.jsx?t=1796870628102
+
+오전 11:55:22 [vite] (client) [console.warn] An error occurred in one of your React components.
+
+Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries.
+
+오전 11:55:54 [vite] (client) [Unhandled error] TypeError: Failed to fetch dynamically imported module: http://127.0.0.1:5173/src/pages/InterviewPage.jsx?t=1796870628102
+
+오전 11:55:54 [vite] (client) [console.warn] An error occurred in one of your React components.
+
+Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries.
+

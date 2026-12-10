@@ -36,7 +36,6 @@ const STATUS_BADGE = {
 export default function AnalyzePage() {
   const [openSections, setOpenSections] = useState({
     official: false,
-    external: false,
     strategy: false,
   });
 
@@ -62,6 +61,7 @@ export default function AnalyzePage() {
 
   // [우측 패널] 1. 실제 채용 공고 원문 기준 상태
   const [jobUrl, setJobUrl] = useState('');
+  const [extractedJobUrl, setExtractedJobUrl] = useState('');
   const [savedJobId, setSavedJobId] = useState(null);
   const [sourceCheckedAt, setSourceCheckedAt] = useState('');
   const [companyName, setCompanyName] = useState('');
@@ -88,6 +88,7 @@ export default function AnalyzePage() {
   const [previewMatch, setPreviewMatch] = useState(null);
 
   const [isFetchingJob, setIsFetchingJob] = useState(false);
+  const [isExtractingJob, setIsExtractingJob] = useState(false);
   const [loadingStep, setLoadingStep] = useState(0);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -101,7 +102,7 @@ export default function AnalyzePage() {
     }
   };
 
-  // PDF 파일 또는 텍스트에서 기술 스택·강점·보완점 자동 추출
+  // PDF·Word·Excel·한글 파일 또는 텍스트에서 기술 스택·강점·보완점 자동 추출
   const extractResumeFromSource = async ({ file = null, text = '' }) => {
     setIsExtractingResume(true);
     setErrorMsg('');
@@ -158,6 +159,35 @@ export default function AnalyzePage() {
   }, [resumeText, inputTab]);
 
   // [연동 1] 공고 URL AI 분석 + 요구 조건별 즉시 매칭 미리보기
+  const handleExtractJobUrl = async () => {
+    if (!jobUrl.trim()) {
+      setErrorMsg('공고 내용을 가져올 URL을 입력해 주세요.');
+      return;
+    }
+    setIsExtractingJob(true);
+    setErrorMsg('');
+    try {
+      const requestedUrl = jobUrl.trim();
+      const extracted = await apiRequest('/jobs/extract-url', { method: 'POST', body: { url: requestedUrl } });
+      const resolvedUrl = extracted.source_url || requestedUrl;
+      setJobUrl(resolvedUrl);
+      setExtractedJobUrl(resolvedUrl);
+      setCompanyName(extracted.company || '');
+      setJobTitle(extracted.title || '');
+      setJobSummary((extracted.description || '').slice(0, 5_000));
+      setSavedJobId(null);
+      setRequiredSkills([]);
+      setRequiredQualifications([]);
+      setPreferredQualifications([]);
+      setOfficialBenefits('공고 원문에서 별도로 확인해 주세요.');
+      setErrorMsg('공고 본문을 가져왔습니다. 회사명과 직무명을 확인한 뒤 필요하면 [공고 분석]을 눌러 요건을 정리하세요.');
+    } catch (err) {
+      setErrorMsg(err.message || '공고 URL에서 내용을 가져오지 못했습니다.');
+    } finally {
+      setIsExtractingJob(false);
+    }
+  };
+
   const handleAnalyzeJobUrl = async () => {
     if (!jobUrl.trim()) {
       setErrorMsg('분석할 채용 공고 URL을 입력해 주세요.');
@@ -174,6 +204,7 @@ export default function AnalyzePage() {
           url: jobUrl.trim(),
           resume_skills: skills,
           resume_summary: effectiveContent,
+          posting_text: extractedJobUrl === jobUrl.trim() ? jobSummary.trim() : '',
         },
       });
 
@@ -215,7 +246,7 @@ export default function AnalyzePage() {
         const tempResume = await apiRequest('/resumes', {
           method: 'POST',
           body: {
-            name: fileName ? fileName.replace(/\.pdf$/i, '') : '지원자',
+            name: fileName ? fileName.replace(/\.(pdf|docx|xlsx|xls|hwp|hwpx)$/i, '') : '지원자',
             summary: summary.trim(),
             content: effectiveContent,
             skills,
@@ -255,7 +286,7 @@ export default function AnalyzePage() {
       const resume = await apiRequest('/resumes', {
         method: 'POST',
         body: {
-          name: fileName ? fileName.replace(/\.pdf$/i, '') : '지원자',
+          name: fileName ? fileName.replace(/\.(pdf|docx|xlsx|xls|hwp|hwpx)$/i, '') : '지원자',
           summary: summary.trim(),
           content: effectiveContent,
           skills,
@@ -372,15 +403,15 @@ export default function AnalyzePage() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-bold text-stone-800 truncate">
-                      {fileName || 'PDF 이력서 파일을 선택하세요'}
+                      {fileName || '이력서 파일을 선택하세요'}
                     </p>
                     <p className="text-xs text-stone-500 mt-0.5">
-                      {isExtractingResume ? 'PDF에서 텍스트와 기술 정보를 읽고 있어요...' : '업로드 시 보유 기술 스택과 강점·보완점이 추출됩니다'}
+                      {isExtractingResume ? '파일에서 텍스트와 기술 정보를 읽고 있어요...' : 'PDF · Word · Excel · 한글 파일에서 기술과 강점·보완점을 추출합니다'}
                     </p>
                   </div>
                   <input
                     type="file"
-                    accept=".pdf"
+                    accept=".pdf,.docx,.xlsx,.xls,.hwp,.hwpx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
                     className="hidden"
                     onChange={handlePdfUpload}
                   />
@@ -492,7 +523,7 @@ export default function AnalyzePage() {
 
           <div className="p-6 space-y-4 flex-1 flex flex-col">
             {/* 채용 공고 링크 입력창 */}
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <div className="relative flex-1">
                 <Link2 className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
@@ -503,6 +534,15 @@ export default function AnalyzePage() {
                   className="w-full pl-9 pr-3 py-3.5 bg-[#FAF8F5] border border-stone-200 rounded-xl text-xs text-stone-700 outline-none focus:bg-white focus:border-amber-500"
                 />
               </div>
+              <button
+                type="button"
+                disabled={isExtractingJob || isFetchingJob}
+                onClick={handleExtractJobUrl}
+                className="px-3 py-3.5 bg-white hover:bg-emerald-50 disabled:bg-stone-100 text-emerald-800 border border-emerald-200 text-xs font-bold rounded-xl transition shrink-0 cursor-pointer flex items-center gap-1.5"
+              >
+                {isExtractingJob && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>{isExtractingJob ? '내용 추출 중...' : 'URL 내용 추출'}</span>
+              </button>
               <button
                 type="button"
                 disabled={isFetchingJob}
@@ -615,89 +655,74 @@ export default function AnalyzePage() {
                   </button>
                 </div>
 
-                {/* [구분 2] 외부 사이트 기업 정보 (접힘 상태: 연봉·성과급 & 워라밸·평점 상단 노출) */}
+                {/* [구분 2] 외부 기업 정보 요약 */}
                 {companyDetails && (
-                  <div className="bg-blue-50/40 rounded-xl border border-blue-200/70 overflow-hidden">
-                    <div className="p-4 space-y-2.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-600 text-white text-[11px] font-bold">
-                          <Globe className="w-3 h-3" /> 외부 사이트 기업 정보 (참고용)
-                        </span>
-                        <div className="text-xs text-stone-500">
-                          {companyInfoSources.length > 0 && <span>출처: {companyInfoSources.join(', ')}</span>}
-                          {companyInfoCheckedAt && <span> · 확인일: {companyInfoCheckedAt}</span>}
-                        </div>
-                      </div>
-
-                      {/* 접힘 상태에서도 항상 상단에 보이는 핵심 2개 항목 */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
-                        <div className="bg-white p-2 rounded-lg border border-stone-100">
-                          <span className="font-bold text-stone-700 block">💰 연봉 · 성과급</span>
-                          <span className="text-stone-600">{companyDetails.salary_and_bonus}</span>
-                        </div>
-                        <div className="bg-white p-2 rounded-lg border border-stone-100">
-                          <span className="font-bold text-stone-700 block">⚖️ 워라밸 · 평점</span>
-                          <span className="text-stone-600">{companyDetails.work_life_balance}</span>
-                        </div>
-                      </div>
-
-                      {/* 펼쳤을 때 보이는 나머지 기업 정보 */}
-                      {openSections.external && (
-                        <div className="pt-2 border-t border-blue-200/60 space-y-2.5">
-                          {(companyInfoStatus === 'unknown' || companyInfoStatus === 'mismatch' || dataDiscrepancyNote) && (
-                            <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-1.5">
-                              <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
-                              <span>
-                                {dataDiscrepancyNote ||
-                                  (companyInfoStatus === 'mismatch'
-                                    ? '공고 원문과 외부 사이트 간 일부 기업 정보 수치가 서로 다릅니다.'
-                                    : '일부 기업 정보는 외부 공개 자료가 부족하여 미확인 항목이 포함되어 있습니다.')}
-                              </span>
-                            </div>
-                          )}
-
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
-                            <div className="bg-white p-2 rounded-lg border border-stone-100">
-                              <span className="font-bold text-stone-700 block">🎁 복지 (외부 기준)</span>
-                              <span className="text-stone-600">{companyDetails.external_benefits}</span>
-                            </div>
-                            <div className="bg-white p-2 rounded-lg border border-stone-100">
-                              <span className="font-bold text-stone-700 block">📈 매출액 · 영업이익</span>
-                              <span className="text-stone-600">{companyDetails.financials}</span>
-                            </div>
-                            <div className="bg-white p-2 rounded-lg border border-stone-100">
-                              <span className="font-bold text-stone-700 block">👥 인원 증감 · 근속연수</span>
-                              <span className="text-stone-600">{companyDetails.employee_growth_and_tenure}</span>
-                            </div>
-                            <div className="bg-white p-2 rounded-lg border border-stone-100">
-                              <span className="font-bold text-stone-700 block">🔄 채용 공고 빈도</span>
-                              <span className="text-stone-600">{companyDetails.hiring_frequency}</span>
-                            </div>
+                  <section className="overflow-hidden rounded-2xl border border-emerald-100 bg-gradient-to-br from-emerald-50/80 via-white to-slate-50">
+                    <div className="p-4 sm:p-5">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="flex items-start gap-3">
+                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-700 text-white shadow-sm"><Globe className="h-4 w-4" /></span>
+                          <div>
+                            <h3 className="text-sm font-extrabold text-slate-900">기업 정보 요약</h3>
+                            <p className="mt-1 text-[11px] leading-5 text-slate-500">채용 공고 원문과 구분한 외부 참고 자료입니다.</p>
                           </div>
+                        </div>
+                        {(() => {
+                          const statusStyle = companyInfoStatus === 'verified'
+                            ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                            : companyInfoStatus === 'mismatch'
+                              ? 'border-amber-200 bg-amber-50 text-amber-800'
+                              : 'border-slate-200 bg-slate-100 text-slate-600';
+                          const statusLabel = companyInfoStatus === 'verified' ? '자료 확인됨' : companyInfoStatus === 'mismatch' ? '자료 간 차이 있음' : '일부 자료 미확인';
+                          return <span className={`rounded-full border px-3 py-1 text-[10px] font-bold ${statusStyle}`}>{statusLabel}</span>;
+                        })()}
+                      </div>
 
-                          {companyDetails.recent_news?.length > 0 && (
-                            <div className="bg-white p-2.5 rounded-lg border border-stone-100 text-sm space-y-1">
-                              <span className="font-bold text-stone-700 block">📰 관련 최신 뉴스</span>
-                              <ul className="text-stone-600 space-y-0.5">
-                                {companyDetails.recent_news.map((news, idx) => (
-                                  <li key={idx}>• {news}</li>
-                                ))}
-                              </ul>
-                            </div>
-                          )}
+                      {(companyInfoStatus !== 'verified' || dataDiscrepancyNote) && (
+                        <div className={`mt-4 flex items-start gap-2 rounded-xl border px-3 py-2.5 text-xs leading-5 ${companyInfoStatus === 'mismatch' ? 'border-amber-200 bg-amber-50 text-amber-950' : 'border-slate-200 bg-white/80 text-slate-600'}`}>
+                          <AlertTriangle className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${companyInfoStatus === 'mismatch' ? 'text-amber-600' : 'text-slate-400'}`} />
+                          <span>{dataDiscrepancyNote || (companyInfoStatus === 'mismatch' ? '공고 원문과 외부 자료의 일부 수치가 다릅니다. 각 항목의 출처와 기준을 확인해 주세요.' : '외부 공개 자료가 부족한 항목은 자료 없음으로 표시했습니다.')}</span>
                         </div>
                       )}
-                    </div>
 
-                    <button
-                      type="button"
-                      onClick={() => toggleSection('external')}
-                      className="w-full py-2 px-4 border-t border-blue-200/60 bg-blue-100/40 hover:bg-blue-100/70 text-xs font-bold text-blue-800 flex items-center justify-center gap-1 transition cursor-pointer"
-                    >
-                      <span>{openSections.external ? '접기' : '펼치기'}</span>
-                      {openSections.external ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                    </button>
-                  </div>
+                      <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                        {[
+                          ['연봉 · 성과급', companyDetails.salary_and_bonus],
+                          ['워라밸 · 평점', companyDetails.work_life_balance],
+                          ['복지', companyDetails.external_benefits],
+                          ['매출 · 영업이익', companyDetails.financials],
+                          ['인원 · 평균 근속', companyDetails.employee_growth_and_tenure],
+                          ['채용 공고 빈도', companyDetails.hiring_frequency],
+                        ].map(([label, rawValue]) => {
+                          const value = String(rawValue || '').trim();
+                          const unavailable = !value || /^(자료 없음|미확인|공고 미기재)$/i.test(value);
+                          return (
+                            <div key={label} className={`min-h-[88px] rounded-xl border p-3 ${unavailable ? 'border-dashed border-slate-200 bg-white/60' : 'border-slate-100 bg-white shadow-sm'}`}>
+                              <p className="text-[10px] font-bold tracking-wide text-slate-500">{label}</p>
+                              <p className={`mt-2 text-xs leading-5 ${unavailable ? 'font-medium text-slate-400' : 'font-semibold text-slate-800'}`}>{unavailable ? '확인 가능한 자료 없음' : value}</p>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {companyDetails.recent_news?.length > 0 && (
+                        <div className="mt-3 rounded-xl border border-slate-100 bg-white p-3">
+                          <h4 className="text-xs font-extrabold text-slate-800">관련 소식</h4>
+                          <ul className="mt-2 space-y-1.5 text-xs leading-5 text-slate-600">
+                            {companyDetails.recent_news.map((news, idx) => <li key={`news-${idx}`} className="flex gap-2"><span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-emerald-600" /><span>{news}</span></li>)}
+                          </ul>
+                        </div>
+                      )}
+
+                      <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-emerald-100 pt-3 text-[10px] text-slate-500">
+                        <span className="font-bold text-slate-600">출처</span>
+                        {companyInfoSources.length > 0
+                          ? companyInfoSources.map((source, idx) => <span key={`source-${idx}`} className="rounded-full bg-white px-2.5 py-1 ring-1 ring-slate-200">{source}</span>)
+                          : <span>확인된 출처 없음</span>}
+                        {companyInfoCheckedAt && <span className="ml-auto">확인일 {companyInfoCheckedAt}</span>}
+                      </div>
+                    </div>
+                  </section>
                 )}
 
                 {/* [구분 3] 요구 조건별 매칭 & 보완 전략 (접힘 상태: 본문 숨김) */}

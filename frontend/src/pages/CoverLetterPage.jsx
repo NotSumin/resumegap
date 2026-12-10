@@ -363,7 +363,7 @@ export default function CoverLetterPage() {
         nextIds[item.id] = saved.id;
       }
       setDocumentIds(nextIds);
-      showToast?.('작성한 자소서를 백엔드에 저장했습니다.');
+      showToast?.('자소서를 저장했습니다.');
     } catch (error) {
       setPageError(error.message || '자소서를 저장하지 못했습니다.');
     } finally {
@@ -421,7 +421,7 @@ export default function CoverLetterPage() {
             className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-white border border-[#2f6f44] text-[#2f6f44] rounded-xl text-xs font-extrabold disabled:opacity-60 cursor-pointer"
           >
             <Save className="w-4 h-4" />
-            <span>{isSaving ? '저장 중…' : '백엔드에 저장'}</span>
+            <span>{isSaving ? '저장 중…' : '저장'}</span>
           </button>
           <button
             type="button"
