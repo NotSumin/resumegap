@@ -45,7 +45,7 @@ const SERVICES = [
     image: '/images/step4.jpg',
   },
   {
-    step: 'STEP 05',
+    step: '마무리 점검',
     title: 'AI 이력서 개선 피드백',
     desc: '저장한 이력서를 채용 공고와 비교해 보완할 역량과 문장별 개선 방향을 확인합니다.',
     cta: '이력서 피드백 받기',
@@ -75,11 +75,6 @@ const USAGE_STEPS = [
     num: '4',
     title: 'AI 매칭 & 면접 준비',
     desc: '공고와의 역량 갭(Gap) 분석 리포트를 확인하고, 맞춤형 실전 모의면접으로 최종 합격을 준비합니다.',
-  },
-  {
-    num: '5',
-    title: '이력서 개선 피드백',
-    desc: '저장한 이력서를 채용 공고와 비교해 부족한 역량과 개선할 문장을 확인합니다.',
   },
 ];
 
@@ -265,6 +260,31 @@ export default function HomePage({ onOpenLogin, onLogin }) {
                   </div>
                 ))}
               </div>
+
+              <div className="mt-4 flex flex-col gap-3 rounded-xl border border-[#e3f0e5] bg-[#f7faf7] p-4 sm:px-5 lg:flex-row lg:items-center lg:justify-between">
+                <div className="flex min-w-0 items-start gap-3 lg:w-[34%]">
+                  <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#e7f1e9] text-[#2f6f44]">
+                    <FileText className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <span className="text-[9px] font-extrabold tracking-[0.12em] text-[#2f6f44]">마무리 점검 가이드</span>
+                    <h4 className="text-sm font-black text-[#162419]">이력서를 한 번 더 점검해 보세요</h4>
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-[#546657]">제출 전에 경험과 성과가 분명하게 전달되는지 살펴보는 마무리 단계입니다.</p>
+                  </div>
+                </div>
+                <div className="grid gap-3 pl-12 sm:pl-12 lg:flex-1 lg:grid-cols-3 lg:pl-0">
+                  {[
+                    { title: '직무와 경험 연결', desc: '지원 분야와 맞닿은 경험이 잘 보이는지' },
+                    { title: '역할과 성과 근거', desc: '내가 한 일과 결과가 구체적인지' },
+                    { title: '표현 마무리', desc: '빠진 내용과 오탈자가 없는지' },
+                  ].map((item) => (
+                    <div key={item.title} className="min-h-[104px] rounded-xl border border-[#e4eee5] bg-white/80 px-5 py-4">
+                      <p className="text-sm font-extrabold text-[#405846]">{item.title}</p>
+                      <p className="mt-2 text-xs leading-relaxed text-[#748278]">{item.desc}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
             </div>
           </section>
         </RevealOnScroll>
@@ -299,54 +319,82 @@ export default function HomePage({ onOpenLogin, onLogin }) {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             {SERVICES.map((srv, idx) => {
               const Icon = srv.icon;
+              const isFeedback = srv.path === '/resume-feedback';
               return (
-                <RevealOnScroll key={srv.path} delay={idx * 90}>
-                  <Link
-                    to={srv.path}
-                    className={`group block h-full rounded-2xl border p-2.5 shadow-xs hover:shadow-xl transition-all duration-500 ${
-                      isDarkSection
-                        ? 'bg-[#1a2b1f] hover:bg-[#223829] border-[#2f6f44]/50 hover:border-[#86c297]'
-                        : 'bg-[#f4f7f4] hover:bg-[#eaf2eb] border-[#d7e2d8] hover:border-[#2f6f44]'
-                    }`}
-                  >
-                    <div className="flex flex-col lg:flex-row items-stretch rounded-xl overflow-hidden bg-white border border-[#e3f0e5] lg:h-56">
-                      {/* 좌측 흰색 설명 카드 영역 */}
-                      <div className="lg:w-5/12 p-4 sm:px-6 sm:py-4 flex flex-col justify-between bg-white">
-                        <div className="space-y-1.5">
+                <RevealOnScroll key={srv.path} delay={idx * 90} className={idx === SERVICES.length - 1 ? 'lg:col-span-2' : ''}>
+                  {isFeedback ? (
+                    <Link
+                      to={srv.path}
+                      className="group block h-full overflow-hidden rounded-2xl border border-[#cfe2d2] bg-gradient-to-br from-[#edf6ef] via-[#f7faf7] to-white p-4 shadow-xs transition-all duration-300 hover:border-[#8bbd95] hover:shadow-lg sm:p-5 lg:p-6"
+                    >
+                      <div className="grid h-full gap-5 lg:grid-cols-[0.85fr_1.15fr] lg:items-center lg:gap-8">
+                        <div className="flex h-full flex-col justify-center">
                           <div className="flex items-center gap-2">
-                            <div className="w-8 h-8 bg-[#2f6f44] text-white rounded-lg flex items-center justify-center shrink-0">
-                              <Icon className="w-4 h-4" />
-                            </div>
-                            <span className="text-[11px] font-extrabold text-[#2f6f44]">
-                              {srv.step}
+                            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#2f6f44] text-white shadow-sm">
+                              <Icon className="h-4 w-4" />
                             </span>
+                            <span className="text-[10px] font-extrabold tracking-[0.12em] text-[#2f6f44]">{srv.step}</span>
                           </div>
-                          <h3 className="text-base sm:text-lg font-black text-[#162419]">
-                            {srv.title}
-                          </h3>
-                          <p className="text-xs text-[#546657] leading-relaxed line-clamp-2">
-                            {srv.desc}
-                          </p>
+                          <h3 className="mt-3 text-lg font-black tracking-tight text-[#162419] sm:text-xl">{srv.title}</h3>
+                          <p className="mt-1.5 max-w-lg text-xs leading-relaxed text-[#546657]">{srv.desc}</p>
+                          <span className="mt-4 inline-flex items-center gap-1 text-xs font-extrabold text-[#2f6f44] transition-transform group-hover:translate-x-1">
+                            {srv.cta} <ArrowRight className="h-3.5 w-3.5" />
+                          </span>
                         </div>
-
-                        <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#2f6f44] group-hover:translate-x-1 transition-transform pt-1">
-                          <span>{srv.cta}</span>
-                          <ArrowRight className="w-3.5 h-3.5" />
-                        </span>
+                        <div className="rounded-2xl border border-white/90 bg-white/80 p-3 shadow-sm sm:p-4">
+                          <p className="mb-3 text-[10px] font-extrabold tracking-[0.08em] text-[#748579]">피드백 진행 흐름</p>
+                          <div className="grid gap-2 sm:grid-cols-3">
+                            {[
+                              { title: '이력서 선택', desc: '저장한 자료 불러오기' },
+                              { title: '공고와 비교', desc: '요구 역량 대조하기' },
+                              { title: '보완점 확인', desc: '역량과 문장 살펴보기' },
+                            ].map((item, stepIndex) => (
+                              <div key={item.title} className="flex items-start gap-2 rounded-xl border border-[#e7efe8] bg-[#fbfdfb] p-3 sm:flex-col sm:gap-2.5">
+                                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#e5f1e7] text-[#2f6f44]">
+                                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                </span>
+                                <div>
+                                  <p className="text-[11px] font-extrabold text-[#26392b]">0{stepIndex + 1} · {item.title}</p>
+                                  <p className="mt-0.5 text-[10px] leading-relaxed text-[#718075]">{item.desc}</p>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
                       </div>
-
-                      {/* 우측 와이드 썸네일 사진 영역 */}
-                      <div className="h-44 lg:h-auto lg:w-7/12 overflow-hidden bg-[#e3f0e5]">
-                        <img
-                          src={srv.image}
-                          alt={srv.title}
-                          loading="lazy"
-                          decoding="async"
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                        />
+                    </Link>
+                  ) : (
+                    <Link
+                      to={srv.path}
+                      className={`group block h-full rounded-2xl border p-2.5 shadow-xs hover:shadow-xl transition-all duration-500 ${
+                        isDarkSection
+                          ? 'bg-[#1a2b1f] hover:bg-[#223829] border-[#2f6f44]/50 hover:border-[#86c297]'
+                          : 'bg-[#f4f7f4] hover:bg-[#eaf2eb] border-[#d7e2d8] hover:border-[#2f6f44]'
+                      }`}
+                    >
+                      <div className="flex flex-col lg:flex-row items-stretch rounded-xl overflow-hidden bg-white border border-[#e3f0e5] lg:h-56">
+                        <div className="lg:w-5/12 p-4 sm:px-6 sm:py-4 flex flex-col justify-between bg-white">
+                          <div className="space-y-1.5">
+                            <div className="flex items-center gap-2">
+                              <div className="w-8 h-8 bg-[#2f6f44] text-white rounded-lg flex items-center justify-center shrink-0">
+                                <Icon className="w-4 h-4" />
+                              </div>
+                              <span className="text-[11px] font-extrabold text-[#2f6f44]">{srv.step}</span>
+                            </div>
+                            <h3 className="text-base sm:text-lg font-black text-[#162419]">{srv.title}</h3>
+                            <p className="text-xs text-[#546657] leading-relaxed line-clamp-2">{srv.desc}</p>
+                          </div>
+                          <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#2f6f44] group-hover:translate-x-1 transition-transform pt-1">
+                            <span>{srv.cta}</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </span>
+                        </div>
+                        <div className="h-44 lg:h-auto lg:w-7/12 overflow-hidden bg-[#e3f0e5]">
+                          <img src={srv.image} alt={srv.title} loading="lazy" decoding="async" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+                        </div>
                       </div>
-                    </div>
-                  </Link>
+                    </Link>
+                  )}
                 </RevealOnScroll>
               );
             })}

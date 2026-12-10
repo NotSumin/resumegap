@@ -16,11 +16,11 @@ const MODES = [
 
 const STAR_LABELS = { situation: '상황', task: '과제', action: '행동', result: '결과' };
 
-function QuestionListChatbot({ expanded, onToggle, mode, job, resume, questions, loading, notice }) {
+function QuestionListChatbot({ expanded, onToggle, mode, job, resume, questions, personalized = false, loading, notice }) {
   const modeLabel = MODES.find((item) => item.id === mode)?.label || MODES[0].label;
-  const questionList = questions?.length ? questions : (QUESTION_BANK[mode] || []);
+  const generalQuestions = Object.entries(QUESTION_BANK).flatMap(([modeId, prompts]) => prompts.map((prompt, index) => ({ id: `${modeId}-${index}`, prompt, category: MODES.find((item) => item.id === modeId)?.label || modeLabel })));
+  const questionList = personalized && questions?.length ? questions : generalQuestions;
   const promptFor = (item) => typeof item === 'string' ? item : item.prompt;
-  const isPersonalized = Boolean(job && resume);
 
   return <section className={`overflow-hidden rounded-2xl border shadow-sm transition-colors ${expanded ? 'border-emerald-200 bg-white' : 'border-slate-200 bg-white'}`}>
     <button type="button" onClick={onToggle} aria-expanded={expanded} className="flex w-full items-center gap-3 p-3.5 text-left transition hover:bg-emerald-50/60">
@@ -32,12 +32,12 @@ function QuestionListChatbot({ expanded, onToggle, mode, job, resume, questions,
       <div className="flex gap-2.5">
         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-700 text-white"><Bot className="h-4 w-4" /></span>
         <div className="min-w-0 flex-1 rounded-2xl rounded-tl-md border border-emerald-100 bg-white p-3">
-          <p className="text-[11px] font-bold text-slate-800">{isPersonalized ? `${job.company} · ${job.title}와 선택한 이력서 기준 질문이에요.` : `${modeLabel}에서 자주 확인하는 질문 예시를 모았어요.`}</p>
-          <p className="mt-1 text-[10px] leading-5 text-slate-500">{job && resume ? (loading ? '선택한 자료를 바탕으로 질문을 준비하고 있어요…' : notice || '실제 연습에서는 선택한 자료에 맞춘 질문이 이어집니다.') : '연습 조건을 설정하면 선택한 자료에 맞춰 질문 목록이 바뀝니다.'}</p>
+          <p className="text-[11px] font-bold text-slate-800">{personalized ? `${job.company} · ${job.title}와 선택한 이력서 기준 질문이에요.` : '세 가지 면접 유형의 질문 예시를 모았어요.'}</p>
+          <p className="mt-1 text-[10px] leading-5 text-slate-500">{personalized ? '실제 연습에 사용되는 질문입니다.' : job && resume ? (loading ? '선택한 자료를 바탕으로 질문을 준비하고 있어요…' : notice || '연습 조건을 설정하면 맞춤 질문으로 바뀝니다.') : '연습 조건을 설정하면 선택한 자료에 맞춰 질문 목록이 바뀝니다.'}</p>
         </div>
       </div>
       <ol className="mt-3 max-h-[320px] space-y-2 overflow-y-auto pr-1">
-        {questionList.map((item, index) => <li key={`${mode}-${item.id || index}`} className="flex gap-2.5 rounded-xl border border-slate-100 bg-white p-2.5 text-[11px] leading-5 text-slate-700"><span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-[9px] font-extrabold text-emerald-800">{index + 1}</span><span>{promptFor(item)}</span></li>)}
+        {questionList.map((item, index) => <li key={`${mode}-${item.id || index}`} className="flex gap-2.5 rounded-xl border border-slate-100 bg-white p-2.5 text-[11px] leading-5 text-slate-700"><span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-[9px] font-extrabold text-emerald-800">{index + 1}</span><span className="min-w-0 flex-1">{item.category && <small className="mb-0.5 block text-[8px] font-bold text-emerald-700">{item.category}</small>}{promptFor(item)}</span></li>)}
       </ol>
     </div>}
   </section>;
@@ -519,7 +519,7 @@ export default function InterviewPage({ user, onLogin }) {
         </div>
         <aside className="space-y-4">
           <section className="rounded-3xl border border-slate-200 bg-[#f6f8fb] p-5 sm:p-6"><h3 className="flex items-center gap-2 font-extrabold text-slate-900"><Clock3 className="h-4 w-4 text-emerald-700" />진행 방식</h3><ol className="mt-4 space-y-4">{[['질문에 답하기', '선택한 공고와 이력서의 내용을 바탕으로 답해요.'], ['꼬리 질문 받기', '답변에 따라 역할·기술 판단·근거를 더 확인해요.'], ['계속 이어가기', '직접 면접 종료를 누를 때까지 질문과 코칭이 이어져요.']].map(([title, text], index) => <li key={title} className="flex gap-3"><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-xs font-black text-emerald-700 shadow-sm">{index + 1}</span><div><p className="text-sm font-bold text-slate-800">{title}</p><p className="mt-0.5 text-xs leading-5 text-slate-500">{text}</p></div></li>)}</ol><p className="mt-5 rounded-xl bg-white p-3 text-[11px] leading-5 text-slate-500">답변을 저장하고 경험의 근거, 본인 역할, 결과를 점검합니다.</p></section>
-          <QuestionListChatbot expanded={questionPreviewOpen} onToggle={() => setQuestionPreviewOpen((value) => !value)} mode={mode} job={job} resume={resume} questions={selectedPreviewQuestions?.length ? selectedPreviewQuestions : QUESTION_BANK[mode]} loading={questionPreviewLoading} notice={questionPreview?.key === questionPreviewKey ? questionPreview.notice : ''} />
+          <QuestionListChatbot expanded={questionPreviewOpen} onToggle={() => setQuestionPreviewOpen((value) => !value)} mode={mode} job={job} resume={resume} questions={selectedPreviewQuestions} personalized={Boolean(selectedPreviewQuestions?.length)} loading={questionPreviewLoading} notice={questionPreview?.key === questionPreviewKey ? questionPreview.notice : ''} />
         </aside>
       </section>}
 
@@ -544,7 +544,7 @@ export default function InterviewPage({ user, onLogin }) {
           <section className="rounded-3xl border border-slate-200 bg-[#f6f8fb] p-5 shadow-sm"><h2 className="flex items-center gap-2 text-sm font-extrabold text-slate-900"><Clock3 className="h-4 w-4 text-emerald-700" />진행 방식</h2><ol className="mt-4 space-y-4">{[['질문에 답하기', '선택한 공고와 이력서의 내용을 바탕으로 답해요.'], ['꼬리 질문 받기', '답변에 따라 역할·기술 판단·근거를 더 확인해요.'], ['계속 이어가기', '직접 면접 종료를 누를 때까지 질문과 코칭이 이어져요.']].map(([title, text], index) => <li key={title} className="flex gap-3"><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-xs font-black text-emerald-700 shadow-sm">{index + 1}</span><div><p className="text-sm font-bold text-slate-800">{title}</p><p className="mt-0.5 text-xs leading-5 text-slate-500">{text}</p></div></li>)}</ol><p className="mt-5 rounded-xl bg-white p-3 text-[11px] leading-5 text-slate-500">답변을 저장하고 경험의 근거, 본인 역할, 결과를 점검합니다.</p></section>
           <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="flex items-center gap-2 text-sm font-extrabold text-slate-900"><BriefcaseBusiness className="h-4 w-4 text-emerald-700" />이번 연습</h2><dl className="mt-4 space-y-3 text-xs"><div><dt className="text-slate-400">면접 유형</dt><dd className="mt-1 font-bold text-slate-800">{selectedMode.label}</dd></div><div><dt className="text-slate-400">채용 공고</dt><dd className="mt-1 font-bold text-slate-800">{job ? `${job.company} · ${job.title}` : '선택 안 함'}</dd></div><div><dt className="text-slate-400">이력서</dt><dd className="mt-1 font-bold text-slate-800">{resume?.headline || resume?.name || '선택 안 함'}</dd></div>{interview?.created_at && <div><dt className="text-slate-400">시작 시간</dt><dd className="mt-1 font-bold text-slate-800">{formatDate(interview.created_at)}</dd></div>}</dl></section>
           <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="flex items-center gap-2 text-sm font-extrabold text-slate-900"><Award className="h-4 w-4 text-emerald-700" />답변 점검</h2><p className="mt-1 text-xs text-slate-500">연습을 마친 답변 {completedAnswers.length}개</p><div className="mt-4 space-y-3">{[[`본인 역할 명확히 하기`, roleCount, '답변에서 내가 직접 한 행동을 보여 줬나요?'], [`결과와 근거 제시하기`, resultCount, '수치나 확인 가능한 변화가 있나요?']].map(([title, count, description]) => <div key={title} className="rounded-2xl bg-slate-50 p-3"><div className="flex items-center justify-between"><p className="text-xs font-bold text-slate-800">{title}</p><span className="text-[11px] font-bold text-emerald-700">{count} / {completedAnswers.length || 0}</span></div><p className="mt-1 text-[11px] leading-5 text-slate-500">{description}</p></div>)}</div></section>
-          <QuestionListChatbot expanded={questionPreviewOpen} onToggle={() => setQuestionPreviewOpen((value) => !value)} mode={mode} job={job} resume={resume} questions={questions.length ? questions : (selectedPreviewQuestions?.length ? selectedPreviewQuestions : QUESTION_BANK[mode])} loading={stage === 'setup' && questionPreviewLoading} notice={questionPreview?.key === questionPreviewKey ? questionPreview.notice : ''} />
+          <QuestionListChatbot expanded={questionPreviewOpen} onToggle={() => setQuestionPreviewOpen((value) => !value)} mode={mode} job={job} resume={resume} questions={questions} personalized={questions.length > 0} loading={stage === 'setup' && questionPreviewLoading} notice={questionPreview?.key === questionPreviewKey ? questionPreview.notice : ''} />
           <p className="px-1 text-[11px] leading-5 text-slate-400">합격 가능성 점수 대신 답변 내용과 근거, 본인 기여를 구체적으로 점검합니다.</p>
         </aside>
       </section>}
