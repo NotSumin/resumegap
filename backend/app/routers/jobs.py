@@ -1,15 +1,22 @@
+import asyncio
+import ipaddress
 import io
+import json
 import re
+import socket
 import zipfile
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from typing import Literal
 from uuid import uuid4
+from urllib.parse import parse_qs, urljoin, urlparse
 
 from dotenv import load_dotenv
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile, status
+import httpx
 from openai import OpenAI
 from pydantic import BaseModel, Field, HttpUrl
+from bs4 import BeautifulSoup
 
 from app import database, guest_store
 from app.auth import get_optional_user
@@ -28,6 +35,214 @@ class JobAttachmentPreview(BaseModel):
     source_url: str = ""
     filename: str
     notice: str
+
+
+class JobUrlExtractRequest(BaseModel):
+    url: HttpUrl
+
+
+class JobUrlExtractResponse(BaseModel):
+    company: str = ""
+    title: str = ""
+    description: str
+    source_url: str
+    notice: str
+
+
+async def _validate_public_http_url(url: str) -> None:
+    parsed = urlparse(url)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password:
+        raise HTTPException(status_code=422, detail="공개된 http 또는 https 공고 URL을 입력해 주세요.")
+    try:
+        results = await asyncio.to_thread(socket.getaddrinfo, parsed.hostname, parsed.port or (443 if parsed.scheme == "https" else 80), type=socket.SOCK_STREAM)
+    except OSError as exc:
+        raise HTTPException(status_code=422, detail="공고 URL의 서버 주소를 확인할 수 없습니다.") from exc
+    if not results or any(not ipaddress.ip_address(item[4][0]).is_global for item in results):
+        raise HTTPException(status_code=422, detail="내부망 또는 사설 네트워크 주소는 가져올 수 없습니다.")
+
+
+async def _fetch_saramin_job_html(url: str) -> tuple[str, str]:
+    parsed = urlparse(url)
+    rec_idx = parse_qs(parsed.query).get("rec_idx", [""])[0]
+    if not re.fullmatch(r"\d{1,20}", rec_idx):
+        raise HTTPException(status_code=422, detail="사람인 상세 공고 URL에서 공고 번호(rec_idx)를 찾지 못했습니다. 검색 목록 주소가 아닌 공고 상세 주소를 입력해 주세요.")
+
+    endpoint = "https://www.saramin.co.kr/zf_user/jobs/relay/view-ajax"
+    await _validate_public_http_url(endpoint)
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "Accept": "text/html, */*; q=0.01",
+        "Accept-Language": "ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7",
+        "Origin": "https://www.saramin.co.kr",
+        "Referer": url,
+        "X-Requested-With": "XMLHttpRequest",
+    }
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(15.0), follow_redirects=False) as client:
+            response = await client.post(endpoint, data={"rec_idx": rec_idx}, headers=headers)
+            if response.is_redirect:
+                raise HTTPException(status_code=502, detail="사람인 공고 본문 요청이 다른 페이지로 이동했습니다. 상세 공고 URL을 확인해 주세요.")
+            response.raise_for_status()
+            if len(response.content) > 5 * 1024 * 1024:
+                raise HTTPException(status_code=413, detail="사람인 공고 내용이 너무 커서 불러올 수 없습니다.")
+            html = response.text
+            try:
+                payload = response.json()
+                fragments: list[str] = []
+
+                def collect_html(value: object) -> None:
+                    if isinstance(value, str) and "<" in value and ">" in value:
+                        fragments.append(value)
+                    elif isinstance(value, dict):
+                        for child in value.values():
+                            collect_html(child)
+                    elif isinstance(value, list):
+                        for child in value:
+                            collect_html(child)
+
+                collect_html(payload)
+                if fragments:
+                    html = "\n".join(fragments)
+            except ValueError:
+                pass
+            if len(BeautifulSoup(html, "html.parser").get_text(" ", strip=True)) < 80:
+                raise HTTPException(status_code=422, detail="사람인 응답에서 공고 본문을 찾지 못했습니다. 공고가 비공개·마감됐거나 사람인 응답 형식이 바뀌었을 수 있습니다.")
+            return html, url
+    except HTTPException:
+        raise
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(status_code=502, detail=f"사람인에서 공고 본문 요청을 거절했습니다. (HTTP {exc.response.status_code})") from exc
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=502, detail="사람인 공고 서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.") from exc
+
+
+async def _fetch_public_job_page(url: str) -> tuple[str, str]:
+    parsed = urlparse(url)
+    hostname = (parsed.hostname or "").lower()
+    if hostname == "saramin.co.kr" or hostname.endswith(".saramin.co.kr"):
+        await _validate_public_http_url(url)
+        return await _fetch_saramin_job_html(url)
+
+    current_url = url
+    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", "Accept": "text/html,application/xhtml+xml", "Accept-Language": "ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7"}
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(12.0), follow_redirects=False, max_redirects=0) as client:
+            for _ in range(5):
+                await _validate_public_http_url(current_url)
+                async with client.stream("GET", current_url, headers=headers) as response:
+                    if response.is_redirect:
+                        location = response.headers.get("location")
+                        if not location:
+                            raise HTTPException(status_code=422, detail="공고 페이지가 올바르지 않은 이동 주소를 반환했습니다.")
+                        current_url = urljoin(current_url, location)
+                        continue
+                    response.raise_for_status()
+                    content_type = response.headers.get("content-type", "").lower()
+                    if "html" not in content_type and "xhtml" not in content_type:
+                        raise HTTPException(status_code=415, detail="현재는 웹페이지 형식의 공고 URL만 가져올 수 있습니다. PDF는 파일로 첨부해 주세요.")
+                    chunks = bytearray()
+                    async for chunk in response.aiter_bytes():
+                        chunks.extend(chunk)
+                        if len(chunks) > 5 * 1024 * 1024:
+                            raise HTTPException(status_code=413, detail="공고 페이지 크기가 너무 커서 읽을 수 없습니다.")
+                    charset = response.encoding or "utf-8"
+                    return bytes(chunks).decode(charset, errors="replace"), str(response.url)
+        raise HTTPException(status_code=422, detail="공고 페이지의 이동 횟수가 너무 많습니다.")
+    except HTTPException:
+        raise
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(status_code=502, detail=f"공고 사이트가 페이지 요청을 거절했습니다. (HTTP {exc.response.status_code})") from exc
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=502, detail="공고 페이지에 연결하지 못했습니다. URL과 사이트 접근 가능 여부를 확인해 주세요.") from exc
+
+
+def _extract_job_page_fields(html: str) -> tuple[str, str, str]:
+    soup = BeautifulSoup(html, "html.parser")
+    title = ""
+    company = ""
+    structured_description = ""
+
+    def first_text(node: object) -> str:
+        if isinstance(node, dict):
+            return str(node.get("name") or node.get("alternateName") or "").strip()
+        return " ".join(node.get_text(" ", strip=True).split()) if node else ""
+
+    def collect_job_postings(value: object) -> list[dict[str, object]]:
+        if isinstance(value, list):
+            return [item for child in value for item in collect_job_postings(child)]
+        if not isinstance(value, dict):
+            return []
+        raw_type = value.get("@type", [])
+        types = raw_type if isinstance(raw_type, list) else [raw_type]
+        found = [value] if any(str(item).lower() == "jobposting" for item in types) else []
+        for child in value.values():
+            found.extend(collect_job_postings(child))
+        return found
+
+    for script in soup.find_all("script", attrs={"type": re.compile(r"ld\+json", re.I)}):
+        try:
+            payload = json.loads(script.string or script.get_text())
+        except (TypeError, ValueError):
+            continue
+        job_postings = collect_job_postings(payload)
+        if not job_postings:
+            continue
+        posting = job_postings[0]
+        title = str(posting.get("title") or "").strip()
+        company = first_text(posting.get("hiringOrganization"))
+        structured_description = str(posting.get("description") or "").strip()
+        if title or company or structured_description:
+            break
+
+    if not title:
+        for selector in (
+            ".tit_job", ".job_tit", ".recruitment-title", ".job-title",
+            "[data-testid*='job-title']", "[class*='jobTitle']",
+            "main h1", "article h1", "h1",
+        ):
+            title = first_text(soup.select_one(selector))
+            if title:
+                break
+    if not company:
+        for selector in (".company_name", ".company_nm", ".company-name", "[itemprop='hiringOrganization']"):
+            company = first_text(soup.select_one(selector))
+            if company:
+                break
+
+    for key in ("og:site_name", "application-name"):
+        node = soup.find("meta", attrs={"property": key}) or soup.find("meta", attrs={"name": key})
+        if node and node.get("content"):
+            company = company or node["content"].strip()
+            break
+    page_title = soup.title.get_text(" ", strip=True) if soup.title else ""
+    description = ""
+    for key in ("og:description", "description"):
+        node = soup.find("meta", attrs={"property": key}) or soup.find("meta", attrs={"name": key})
+        if node and node.get("content"):
+            description = node["content"].strip()
+            break
+    for node in soup(["script", "style", "noscript", "svg", "header", "footer", "nav", "aside"]):
+        node.decompose()
+    main = soup.find("main") or soup.find("article") or soup.body or soup
+    text = "\n".join(line.strip() for line in main.get_text("\n").splitlines() if line.strip())
+    structured_description = BeautifulSoup(structured_description, "html.parser").get_text(" ", strip=True)
+    description = structured_description or description
+    if description and description not in text:
+        text = f"{description}\n{text}"
+    text = text[:20_000]
+    if len(text) < 80:
+        raise HTTPException(status_code=422, detail="공고 본문을 읽지 못했습니다. 로그인 필요 페이지나 JavaScript로만 표시되는 페이지는 파일 첨부를 이용해 주세요.")
+    company_guess, title_guess = _suggest_job_fields(text)
+    company = company or company_guess
+    title = title or title_guess
+    if not title and page_title:
+        normalized_page_title = " ".join(page_title.split())
+        is_generic_title = normalized_page_title.lower() in {
+            "사람인", "채용", "채용정보", "채용공고", "careers", "career", "jobs", "job search",
+        }
+        if not is_generic_title and normalized_page_title != company:
+            title = normalized_page_title
+    return company[:150], title[:150], text
 
 
 def _suggest_job_fields(text: str) -> tuple[str, str]:
@@ -129,6 +344,7 @@ class JobUrlParseRequest(BaseModel):
     url: HttpUrl
     resume_skills: list[str] = Field(default_factory=list)
     resume_summary: str = Field(default="")
+    posting_text: str = Field(default="", max_length=20_000)
 
 
 class ParsedJobAnalysis(BaseModel):
@@ -219,6 +435,15 @@ def parse_and_create_job(
         )
 
     client = OpenAI(api_key=api_key)
+    posting_source_text = payload.posting_text.strip()
+    source_host = (urlparse(str(payload.url)).hostname or "").lower()
+    if not posting_source_text and (source_host == "saramin.co.kr" or source_host.endswith(".saramin.co.kr")):
+        try:
+            posting_html, _ = asyncio.run(_fetch_saramin_job_html(str(payload.url)))
+            _, _, posting_source_text = _extract_job_page_fields(posting_html)
+        except HTTPException:
+            raise
+
     resume_context = ""
     if payload.resume_skills or payload.resume_summary:
         resume_context = (
@@ -226,12 +451,14 @@ def parse_and_create_job(
             f"- 보유 기술: {', '.join(payload.resume_skills)}\n"
             f"- 요약: {payload.resume_summary}"
         )
+    posting_context = f"\n[사람인 공고 원문]\n{posting_source_text[:20_000]}" if posting_source_text else ""
 
     try:
         response = client.responses.parse(
             model="gpt-6-luna",
-            reasoning={"effort": "medium"},
+            reasoning={"effort": "low"},
             tools=[{"type": "web_search"}],
+            max_tool_calls=2,
             input=[
                 {
                     "role": "system",
@@ -247,13 +474,14 @@ def parse_and_create_job(
                         "3) 자료가 없거나 사이트 간 수치가 서로 다를 경우 절대 추측해 메우지 말고:\n"
                         "   - 없는 항목은 '자료 없음'으로 표기하고 company_info_status를 'unknown'으로 설정하세요.\n"
                         "   - 사이트 간 정보나 공고 원문과 외부 정보가 상충하면 company_info_status를 'mismatch'로 설정하고 data_discrepancy_note에 차이를 명확히 안내하세요.\n"
-                        "4) 합격 전략(ai_strategy)은 확정적인 합격 확률 표현 대신, 부족한 경험이나 역량을 어떻게 보완할지 중심으로 작성하세요.\n"
-                        "5) 모든 필드 값에 마크다운 링크([출처](URL))나 URL을 절대 포함하지 말고 순수 텍스트만 작성하세요."
+                        "4) 외부 기업 정보 검색은 최대 2회로 제한하고, 공식 자료와 신뢰도 높은 출처를 우선하세요. 찾지 못한 수치는 재검색을 반복하지 말고 '자료 없음'으로 표기하세요.\n"
+                        "5) 합격 전략(ai_strategy)은 확정적인 합격 확률 표현 대신, 부족한 경험이나 역량을 어떻게 보완할지 중심으로 작성하세요.\n"
+                        "6) 모든 필드 값에 마크다운 링크([출처](URL))나 URL을 절대 포함하지 말고 순수 텍스트만 작성하세요."
                     ),
                 },
                 {
                     "role": "user",
-                    "content": f"다음 채용 공고 URL을 분석해 주세요: {payload.url}{resume_context}",
+                    "content": f"다음 채용 공고 URL을 분석해 주세요: {payload.url}{posting_context}{resume_context}",
                 },
             ],
             text_format=ParsedJobAnalysis,
@@ -328,6 +556,28 @@ def parse_and_create_job(
         analysis=parsed,
         source_checked_at=checked_date_str,
         company_info_checked_at=checked_date_str,
+    )
+
+
+@router.post(
+    "/extract-url",
+    response_model=JobUrlExtractResponse,
+    summary="공고 URL에서 본문 추출",
+)
+async def extract_job_from_url(payload: JobUrlExtractRequest) -> JobUrlExtractResponse:
+    html, final_url = await _fetch_public_job_page(str(payload.url))
+    company, title, description = _extract_job_page_fields(html)
+    notice = (
+        "공고 본문은 가져왔지만 모집 직무명을 자동으로 확인하지 못했습니다. 직무명을 직접 입력해 주세요."
+        if not title
+        else "공개된 공고에서 회사명·모집 직무·본문을 가져왔습니다. 입력된 정보를 확인해 주세요."
+    )
+    return JobUrlExtractResponse(
+        company=company,
+        title=title,
+        description=description,
+        source_url=final_url,
+        notice=notice,
     )
 
 

@@ -431,7 +431,22 @@ def _extract_xlsx_rows(zf: zipfile.ZipFile) -> list[list[str]]:
 def _extract_office_and_hwp(filename: str, file_bytes: bytes) -> tuple[str, str, list[list[str]]]:
     ext = Path(filename).suffix.lower()
 
-    if ext in {".xlsx", ".xls"}:
+    if ext == ".xls":
+        try:
+            import xlrd
+        except ImportError as exc:
+            raise RuntimeError("구형 Excel(.xls) 파일을 읽는 모듈이 없습니다. 백엔드 requirements.txt를 설치해 주세요.") from exc
+        workbook = xlrd.open_workbook(file_contents=file_bytes, on_demand=True)
+        rows = []
+        for sheet in workbook.sheets():
+            for row_index in range(sheet.nrows):
+                values = [str(value).strip() for value in sheet.row_values(row_index) if str(value).strip()]
+                if values:
+                    rows.append(values)
+        workbook.release_resources()
+        return "\n".join(" | ".join(row) for row in rows), "", rows
+
+    if ext == ".xlsx":
         with zipfile.ZipFile(io.BytesIO(file_bytes)) as zf:
             photo_url = _extract_portrait_photo(zf)
             rows = _extract_xlsx_rows(zf)
