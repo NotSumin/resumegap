@@ -41,7 +41,7 @@ function NavLayout({ children, toast, user, onOpenLogin, onLogout }) {
     { path: '/resume-builder', label: '1. 이력서 작성', icon: FileText },
     { path: '/cover-letter', label: '2. 자소서 작성', icon: PenTool },
     { path: '/analyze', label: '3. 기업 분석', icon: Compass },
-    { path: '/interview', label: '4. 모의면접', icon: MessageSquareHeart },
+    { path: '/interview', label: '4. 모의 면접', icon: MessageSquareHeart },
     { path: '/resume-feedback', label: '5. AI 코칭', icon: FileText },
   ];
 
