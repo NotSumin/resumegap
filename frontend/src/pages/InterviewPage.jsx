@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import { ArrowRight, Award, Bot, BriefcaseBusiness, Check, CheckCircle2, ChevronDown, CircleHelp, Clock3, FileText, ListOrdered, MessageCircle, Mic2, Send, Sparkles, Target, UserRound, X } from 'lucide-react';
 import * as pdfjsLib from 'pdfjs-dist';
@@ -125,6 +125,9 @@ async function extractJobFileText(file) {
 }
 
 export default function InterviewPage({ user, onLogin }) {
+  const location = useLocation();
+  const interviewParams = useMemo(() => new URLSearchParams(location.search), [location.search]);
+  const autoStartConsumed = useRef(false);
   const [mode, setMode] = useState('competency');
   const [jobs, setJobs] = useState([]);
   const [resumes, setResumes] = useState([]);
@@ -190,19 +193,33 @@ export default function InterviewPage({ user, onLogin }) {
         // Reverse it so the most recently registered item wins when timestamps are unavailable.
         const { uniqueJobs } = deduplicateJobs(records, { newestFirst: false });
         setJobs(uniqueJobs);
+        const requestedJobId = interviewParams.get('jobId');
+        const requestedResumeId = interviewParams.get('resumeId');
         setJobId((currentId) => {
+          if (requestedJobId && uniqueJobs.some((item) => item.id === requestedJobId)) return requestedJobId;
           const selectedJob = records.find((item) => item.id === currentId);
           if (!selectedJob) return currentId;
           return uniqueJobs.find((item) => sameJob(item, selectedJob))?.id || currentId;
         });
-        setResumes(Array.isArray(resumeRecords) ? resumeRecords : []);
+        const savedResumes = Array.isArray(resumeRecords) ? resumeRecords : [];
+        setResumes(savedResumes);
+        if (requestedResumeId && savedResumes.some((item) => item.id === requestedResumeId)) setResumeId(requestedResumeId);
       })
       .catch((requestError) => {
         if (active) setNotice(requestError.message || '저장된 공고와 이력서를 불러오지 못했습니다. 다시 불러와 주세요.');
       })
       .finally(() => { if (active) setListsLoading(false); });
     return () => { active = false; };
-  }, [user?.id]);
+  }, [user?.id, interviewParams]);
+
+  useEffect(() => {
+    if (interviewParams.get('autostart') !== '1' || autoStartConsumed.current || listsLoading || stage !== 'setup' || loading || !job || !resume) return;
+    autoStartConsumed.current = true;
+    void startInterview(mode);
+  // startInterview uses the current selection and is declared below; the job/resume
+  // objects and stage dependencies ensure this runs only after both records load.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [interviewParams, listsLoading, stage, loading, job, resume, mode]);
 
   useEffect(() => {
     if (!jobId || !resumeId) return undefined;
