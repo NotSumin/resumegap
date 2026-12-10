@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { createPortal } from 'react-dom';
-import { ArrowRight, Award, Bot, BriefcaseBusiness, Check, CheckCircle2, ChevronDown, CircleHelp, Clock3, FileText, MessageCircle, Mic2, Send, Sparkles, Target, UserRound, X } from 'lucide-react';
+import { ArrowRight, Award, Bot, BriefcaseBusiness, Check, CheckCircle2, ChevronDown, CircleHelp, Clock3, FileText, ListOrdered, MessageCircle, Mic2, Send, Sparkles, Target, UserRound, X } from 'lucide-react';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfjsWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { apiRequest, apiUpload } from '../api.js';
@@ -36,15 +36,15 @@ function QuestionListChatbot({ expanded, onToggle, mode, job, resume, questions,
   const promptFor = (item) => typeof item === 'string' ? item : item.prompt;
 
   if (!expanded) return <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"><button type="button" onClick={onToggle} aria-expanded={false} className="flex w-full items-center gap-3 p-3.5 text-left transition hover:bg-emerald-50/60">
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-700 text-white"><Bot className="h-5 w-5" /></span>
-      <span className="min-w-0 flex-1"><b className="block text-xs font-extrabold text-slate-900">굿바이브 질문 챗봇</b><small className="mt-1 block text-[10px] text-slate-500">질문 목록을 크게 열어 확인하기</small></span>
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-700 text-white"><ListOrdered className="h-5 w-5" /></span>
+      <span className="min-w-0 flex-1"><b className="block text-xs font-extrabold text-slate-900">질문 목록</b><small className="mt-1 block text-[10px] text-slate-500">면접 질문을 열어 확인하기</small></span>
       <ChevronDown className="h-4 w-4 shrink-0 text-emerald-700" />
     </button></section>;
 
   return createPortal(<div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/55 p-3 backdrop-blur-sm sm:p-6" onMouseDown={(event) => { if (event.target === event.currentTarget) onToggle(); }}>
     <section role="dialog" aria-modal="true" aria-labelledby="interview-question-list-title" className="flex h-[min(92dvh,960px)] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border border-white/70 bg-[#f7faf8] shadow-2xl">
-      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3 sm:px-6 sm:py-4"><div className="flex min-w-0 items-center gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-emerald-700 text-white"><Bot className="h-5 w-5" /></span><div className="min-w-0"><h2 id="interview-question-list-title" className="truncate text-sm font-extrabold text-slate-900 sm:text-base">굿바이브 질문 챗봇</h2><p className="mt-0.5 truncate text-[10px] text-emerald-700 sm:text-xs">{personalized && job ? `${job.company} · ${job.title} 맞춤 질문` : `면접 질문 도우미 · ${modeLabel}`}</p></div></div><button type="button" onClick={onToggle} aria-label="챗봇 닫기" title="닫기" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100"><X className="h-4 w-4" /></button></header>
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-6"><div className="flex items-start gap-3"><span className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-700 text-white"><Bot className="h-4 w-4" /></span><div className="max-w-3xl rounded-2xl rounded-tl-md border border-emerald-100 bg-white p-4 shadow-sm"><p className="text-sm font-bold leading-6 text-slate-800">{personalized && job ? `${job.company} · ${job.title}와 선택한 이력서를 바탕으로 질문을 정리했어요.` : '면접 유형에 맞는 질문 예시를 준비했어요.'}</p><p className="mt-1 text-xs leading-5 text-slate-500">{personalized ? '아래 질문은 이번 연습에 사용되는 맞춤 질문입니다.' : job && resume ? (loading ? '선택한 자료를 바탕으로 질문을 준비하고 있어요…' : notice || '연습 조건을 설정하면 맞춤 질문으로 바뀝니다.') : '공고와 이력서를 선택해 연습 조건을 설정하면 해당 자료에 맞춘 질문이 표시됩니다.'}</p></div></div>
+      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3 sm:px-6 sm:py-4"><div className="flex min-w-0 items-center gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-emerald-700 text-white"><ListOrdered className="h-5 w-5" /></span><div className="min-w-0"><h2 id="interview-question-list-title" className="truncate text-sm font-extrabold text-slate-900 sm:text-base">질문 목록</h2><p className="mt-0.5 truncate text-[10px] text-emerald-700 sm:text-xs">{personalized && job ? `${job.company} · ${job.title} 맞춤 질문` : `면접 질문 목록 · ${modeLabel}`}</p></div></div><button type="button" onClick={onToggle} aria-label="질문 목록 닫기" title="닫기" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100"><X className="h-4 w-4" /></button></header>
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-6"><div className="flex items-start gap-3"><span className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-700 text-white"><ListOrdered className="h-4 w-4" /></span><div className="max-w-3xl rounded-2xl rounded-tl-md border border-emerald-100 bg-white p-4 shadow-sm"><p className="text-sm font-bold leading-6 text-slate-800">{personalized && job ? `${job.company} · ${job.title}와 선택한 이력서를 바탕으로 질문을 정리했어요.` : '면접 유형에 맞는 질문 예시를 준비했어요.'}</p><p className="mt-1 text-xs leading-5 text-slate-500">{personalized ? '아래 질문은 이번 연습에 사용되는 맞춤 질문입니다.' : job && resume ? (loading ? '선택한 자료를 바탕으로 질문을 준비하고 있어요…' : notice || '연습 조건을 설정하면 맞춤 질문으로 바뀝니다.') : '공고와 이력서를 선택해 연습 조건을 설정하면 해당 자료에 맞춘 질문이 표시됩니다.'}</p></div></div>
         <ol className="space-y-3 pl-0 sm:pl-11">{questionList.map((item, index) => <li key={`${mode}-${item.id || index}`} className="flex items-start gap-3"><span className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-xs font-extrabold text-emerald-800">{index + 1}</span><div className="min-w-0 flex-1 rounded-2xl rounded-tl-md border border-slate-200 bg-white px-4 py-3 text-sm leading-6 text-slate-700 shadow-sm">{item.category && <small className="mb-1 block text-[10px] font-bold text-emerald-700">{item.category}</small>}{promptFor(item)}</div></li>)}</ol>
       </div>
     </section>
@@ -168,12 +168,12 @@ export default function InterviewPage({ user, onLogin }) {
     if (listsLoading) return { title: '자료 목록을 불러오는 중이에요', detail: '공고와 이력서 목록이 준비되면 선택할 수 있습니다.', ready: false };
     if (!job && !resume) {
       if (jobs.length === 0 && resumes.length === 0) return { title: '공고와 이력서를 모두 준비해야 해요', detail: isMember ? '마이페이지에 채용 공고와 이력서를 등록한 뒤 여기서 선택해 주세요.' : '아래에서 공고와 이력서를 첨부한 다음, 각 선택창에서 골라 주세요.', ready: false };
-      if (jobs.length === 0) return { title: '선택할 채용 공고가 없어요', detail: isMember ? '마이페이지에 공고를 등록한 뒤 다시 선택해 주세요.' : '공고 파일이나 URL을 추가한 뒤 공고 선택창에서 선택해 주세요.', ready: false };
-      if (resumes.length === 0) return { title: '선택할 이력서가 없어요', detail: isMember ? '마이페이지에 이력서를 등록한 뒤 다시 선택해 주세요.' : '이력서 파일을 첨부한 뒤 이력서 선택창에서 선택해 주세요.', ready: false };
+      if (jobs.length === 0) return { title: '선택할 채용 공고가 없어요', detail: '이력서가 준비되어 있어요. 공고 파일이나 URL을 첨부하거나 저장된 공고를 선택해 주세요.', ready: false };
+      if (resumes.length === 0) return { title: '선택할 이력서가 없어요', detail: '공고가 준비되어 있어요. 면접에 사용할 이력서·자기소개서를 첨부하거나 저장된 이력서를 선택해 주세요.', ready: false };
       return { title: '공고와 이력서를 선택해 주세요', detail: '두 자료가 모두 선택되어야 면접을 시작할 수 있습니다.', ready: false };
     }
-    if (!job) return { title: '채용 공고를 선택해야 해요', detail: jobs.length ? '공고 선택창에서 면접에 사용할 공고를 골라 주세요.' : '공고를 추가한 뒤 선택창에서 골라 주세요.', ready: false };
-    if (!resume) return { title: '이력서를 선택해야 해요', detail: resumes.length ? '이력서 선택창에서 면접에 사용할 이력서를 골라 주세요.' : '이력서를 추가한 뒤 선택창에서 골라 주세요.', ready: false };
+    if (!job) return { title: '채용 공고를 선택해야 해요', detail: resumes.length ? '이력서가 준비되어 있어요. 공고 파일이나 URL을 첨부하거나 저장된 공고를 선택해 주세요.' : '공고를 첨부하거나 저장된 공고에서 선택해 주세요.', ready: false };
+    if (!resume) return { title: '이력서를 선택해야 해요', detail: jobs.length ? '공고가 첨부되어 있어요. 이력서·자기소개서를 첨부하거나 저장된 이력서를 선택해 주세요.' : '이력서를 첨부하거나 저장된 이력서에서 선택해 주세요.', ready: false };
     if (loading) return { title: '면접 질문을 준비하고 있어요', detail: '잠시만 기다리면 면접이 시작됩니다.', ready: false };
     return { title: '면접 준비가 완료됐어요', detail: `${job.company} · ${job.title} 공고와 ${resume.headline || resume.name} 이력서로 면접을 시작할 수 있습니다.`, ready: true };
   })();
