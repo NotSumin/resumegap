@@ -61,7 +61,6 @@ export default function AnalyzePage() {
 
   // [우측 패널] 1. 실제 채용 공고 원문 기준 상태
   const [jobUrl, setJobUrl] = useState('');
-  const [extractedJobUrl, setExtractedJobUrl] = useState('');
   const [savedJobId, setSavedJobId] = useState(null);
   const [sourceCheckedAt, setSourceCheckedAt] = useState('');
   const [companyName, setCompanyName] = useState('');
@@ -88,7 +87,6 @@ export default function AnalyzePage() {
   const [previewMatch, setPreviewMatch] = useState(null);
 
   const [isFetchingJob, setIsFetchingJob] = useState(false);
-  const [isExtractingJob, setIsExtractingJob] = useState(false);
   const [loadingStep, setLoadingStep] = useState(0);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -158,36 +156,6 @@ export default function AnalyzePage() {
     return () => clearTimeout(timer);
   }, [resumeText, inputTab]);
 
-  // [연동 1] 공고 URL AI 분석 + 요구 조건별 즉시 매칭 미리보기
-  const handleExtractJobUrl = async () => {
-    if (!jobUrl.trim()) {
-      setErrorMsg('공고 내용을 가져올 URL을 입력해 주세요.');
-      return;
-    }
-    setIsExtractingJob(true);
-    setErrorMsg('');
-    try {
-      const requestedUrl = jobUrl.trim();
-      const extracted = await apiRequest('/jobs/extract-url', { method: 'POST', body: { url: requestedUrl } });
-      const resolvedUrl = extracted.source_url || requestedUrl;
-      setJobUrl(resolvedUrl);
-      setExtractedJobUrl(resolvedUrl);
-      setCompanyName(extracted.company || '');
-      setJobTitle(extracted.title || '');
-      setJobSummary((extracted.description || '').slice(0, 5_000));
-      setSavedJobId(null);
-      setRequiredSkills([]);
-      setRequiredQualifications([]);
-      setPreferredQualifications([]);
-      setOfficialBenefits('공고 원문에서 별도로 확인해 주세요.');
-      setErrorMsg('공고 본문을 가져왔습니다. 회사명과 직무명을 확인한 뒤 필요하면 [공고 분석]을 눌러 요건을 정리하세요.');
-    } catch (err) {
-      setErrorMsg(err.message || '공고 URL에서 내용을 가져오지 못했습니다.');
-    } finally {
-      setIsExtractingJob(false);
-    }
-  };
-
   const handleAnalyzeJobUrl = async () => {
     if (!jobUrl.trim()) {
       setErrorMsg('분석할 채용 공고 URL을 입력해 주세요.');
@@ -204,7 +172,6 @@ export default function AnalyzePage() {
           url: jobUrl.trim(),
           resume_skills: skills,
           resume_summary: effectiveContent,
-          posting_text: extractedJobUrl === jobUrl.trim() ? jobSummary.trim() : '',
         },
       });
 
@@ -534,15 +501,6 @@ export default function AnalyzePage() {
                   className="w-full pl-9 pr-3 py-3.5 bg-[#FAF8F5] border border-stone-200 rounded-xl text-xs text-stone-700 outline-none focus:bg-white focus:border-amber-500"
                 />
               </div>
-              <button
-                type="button"
-                disabled={isExtractingJob || isFetchingJob}
-                onClick={handleExtractJobUrl}
-                className="px-3 py-3.5 bg-white hover:bg-emerald-50 disabled:bg-stone-100 text-emerald-800 border border-emerald-200 text-xs font-bold rounded-xl transition shrink-0 cursor-pointer flex items-center gap-1.5"
-              >
-                {isExtractingJob && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                <span>{isExtractingJob ? '내용 추출 중...' : 'URL 내용 추출'}</span>
-              </button>
               <button
                 type="button"
                 disabled={isFetchingJob}
