@@ -198,6 +198,7 @@ export default function AnalyzePage() {
       setCompanyInfoStatus(analysis.company_info_status || 'unknown');
       setDataDiscrepancyNote(analysis.data_discrepancy_note || '');
       setCompanyDetails({
+        company_profile: analysis.company_profile || '자료 없음',
         salary_and_bonus: analysis.salary_and_bonus || '자료 없음',
         external_benefits: analysis.external_benefits || '자료 없음',
         financials: analysis.financials || '자료 없음',
@@ -621,8 +622,8 @@ export default function AnalyzePage() {
                         <div className="flex items-start gap-3">
                           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-700 text-white shadow-sm"><Globe className="h-4 w-4" /></span>
                           <div>
-                            <h3 className="text-sm font-extrabold text-slate-900">기업 정보 요약</h3>
-                            <p className="mt-1 text-[11px] leading-5 text-slate-500">채용 공고 원문과 구분한 외부 참고 자료입니다.</p>
+                            <h3 className="text-sm font-extrabold text-slate-900">URL에서 확인한 기업 정보</h3>
+                            <p className="mt-1 text-[11px] leading-5 text-slate-500">입력한 URL 본문에 확인되는 정보만 표시하며, 본문에 없는 항목은 자료 없음으로 안내합니다.</p>
                           </div>
                         </div>
                         {(() => {
@@ -645,6 +646,7 @@ export default function AnalyzePage() {
 
                       <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
                         {[
+                          ['기업 소개 · 사업 분야', companyDetails.company_profile],
                           ['연봉 · 성과급', companyDetails.salary_and_bonus],
                           ['워라밸 · 평점', companyDetails.work_life_balance],
                           ['복지', companyDetails.external_benefits],

@@ -1,9 +1,13 @@
 import asyncio
+from collections import OrderedDict
+from hashlib import sha256
+from html import escape
 import ipaddress
 import io
 import json
 import re
 import socket
+from threading import Lock
 import zipfile
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
@@ -11,11 +15,10 @@ from typing import Literal
 from uuid import uuid4
 from urllib.parse import parse_qs, urljoin, urlparse
 
-from dotenv import load_dotenv
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile, status
 import httpx
 from openai import OpenAI
-from pydantic import BaseModel, Field, HttpUrl
+from pydantic import BaseModel, Field, HttpUrl, field_validator
 from bs4 import BeautifulSoup
 
 from app import database, guest_store
@@ -23,9 +26,22 @@ from app.auth import get_optional_user
 from app.config import get_openai_api_key
 from app.schemas import JobCreate, JobResponse
 
-load_dotenv()
-
 router = APIRouter(prefix="/jobs", tags=["jobs"])
+_JOB_PARSE_CACHE: OrderedDict[str, dict[str, object]] = OrderedDict()
+_JOB_PARSE_CACHE_LOCK = Lock()
+_JOB_PARSE_CACHE_SIZE = 64
+
+
+def _normalize_job_url_input(value: object) -> object:
+    """Accept copied bare domains while still requiring an absolute HTTP URL."""
+    if not isinstance(value, str):
+        return value
+    cleaned = value.strip().strip("<>").rstrip(".,;)")
+    if cleaned.startswith("//"):
+        return f"https:{cleaned}"
+    if cleaned and not re.match(r"^[a-z][a-z0-9+.-]*://", cleaned, flags=re.IGNORECASE):
+        return f"https://{cleaned}"
+    return cleaned
 
 
 class JobAttachmentPreview(BaseModel):
@@ -39,6 +55,11 @@ class JobAttachmentPreview(BaseModel):
 
 class JobUrlExtractRequest(BaseModel):
     url: HttpUrl
+
+    @field_validator("url", mode="before")
+    @classmethod
+    def normalize_url(cls, value: object) -> object:
+        return _normalize_job_url_input(value)
 
 
 class JobUrlExtractResponse(BaseModel):
@@ -156,11 +177,53 @@ async def _fetch_public_job_page(url: str) -> tuple[str, str]:
         raise HTTPException(status_code=502, detail="공고 페이지에 연결하지 못했습니다. URL과 사이트 접근 가능 여부를 확인해 주세요.") from exc
 
 
+async def _fetch_reader_text(url: str) -> str:
+    """Use Jina Reader only when direct fetching cannot expose a public posting."""
+    await _validate_public_http_url(url)
+    reader_url = f"https://r.jina.ai/{url}"
+    headers = {"Accept": "text/plain", "X-Return-Format": "text"}
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(25.0), follow_redirects=True) as client:
+            response = await client.get(reader_url, headers=headers)
+            response.raise_for_status()
+            if len(response.content) > 2 * 1024 * 1024:
+                return ""
+            return "\n".join(line.strip() for line in response.text.splitlines() if line.strip())[:20_000]
+    except httpx.HTTPError:
+        return ""
+
+
+async def _fetch_job_page_with_fallback(url: str) -> tuple[str, str]:
+    """Prefer a free local fetch; use the Reader service only as a fallback."""
+    direct_error: HTTPException | None = None
+    try:
+        source_host = (urlparse(url).hostname or "").lower()
+        if source_host == "saramin.co.kr" or source_host.endswith(".saramin.co.kr"):
+            html, final_url = await _fetch_saramin_job_html(url)
+        else:
+            html, final_url = await _fetch_public_job_page(url)
+        _, _, description = _extract_job_page_fields(html)
+        if len(description) >= 80:
+            return html, final_url
+        direct_error = HTTPException(status_code=422, detail="공고 본문을 충분히 읽지 못했습니다.")
+    except HTTPException as exc:
+        direct_error = exc
+
+    reader_text = await _fetch_reader_text(url)
+    if len(reader_text) >= 80:
+        fallback_html = f"<html><body><main><pre>{escape(reader_text)}</pre></main></body></html>"
+        return fallback_html, url
+    if direct_error:
+        raise direct_error
+    raise HTTPException(status_code=422, detail="공고 URL에서 본문을 가져오지 못했습니다. 공개된 공고 주소인지 확인해 주세요.")
+
+
 def _extract_job_page_fields(html: str) -> tuple[str, str, str]:
     soup = BeautifulSoup(html, "html.parser")
     title = ""
     company = ""
     structured_description = ""
+    structured_posting: dict[str, object] | None = None
 
     def first_text(node: object) -> str:
         if isinstance(node, dict):
@@ -188,6 +251,7 @@ def _extract_job_page_fields(html: str) -> tuple[str, str, str]:
         if not job_postings:
             continue
         posting = job_postings[0]
+        structured_posting = posting
         title = str(posting.get("title") or "").strip()
         company = first_text(posting.get("hiringOrganization"))
         structured_description = str(posting.get("description") or "").strip()
@@ -224,11 +288,37 @@ def _extract_job_page_fields(html: str) -> tuple[str, str, str]:
     for node in soup(["script", "style", "noscript", "svg", "header", "footer", "nav", "aside"]):
         node.decompose()
     main = soup.find("main") or soup.find("article") or soup.body or soup
-    text = "\n".join(line.strip() for line in main.get_text("\n").splitlines() if line.strip())
     structured_description = BeautifulSoup(structured_description, "html.parser").get_text(" ", strip=True)
     description = structured_description or description
-    if description and description not in text:
-        text = f"{description}\n{text}"
+    if structured_posting and structured_description:
+        # JobPosting JSON-LD already contains the canonical posting. Send only its
+        # relevant fields instead of repeating the same content from the full page.
+        structured_labels = {
+            "employmentType": "고용 형태",
+            "datePosted": "등록일",
+            "validThrough": "마감일",
+            "jobLocation": "근무지",
+            "experienceRequirements": "경력 요건",
+            "educationRequirements": "학력 요건",
+            "qualifications": "자격 요건",
+            "responsibilities": "주요 업무",
+            "skills": "기술",
+            "baseSalary": "급여",
+            "jobBenefits": "복지",
+            "industry": "산업 분야",
+            "occupationalCategory": "직무 분야",
+        }
+        compact_fields = [f"회사명: {company}", f"직무명: {title}"]
+        for key, label in structured_labels.items():
+            value = structured_posting.get(key)
+            if value:
+                compact_fields.append(f"{label}: {json.dumps(value, ensure_ascii=False, separators=(',', ':'))}")
+        compact_fields.append(f"공고 원문: {structured_description}")
+        text = "\n".join(compact_fields)
+    else:
+        text = "\n".join(line.strip() for line in main.get_text("\n").splitlines() if line.strip())
+        if description and description not in text:
+            text = f"{description}\n{text}"
     text = text[:20_000]
     if len(text) < 80:
         raise HTTPException(status_code=422, detail="공고 본문을 읽지 못했습니다. 로그인 필요 페이지나 JavaScript로만 표시되는 페이지는 파일 첨부를 이용해 주세요.")
@@ -341,37 +431,207 @@ def _clean_text(text: str, max_len: int) -> str:
     return text[:max_len]
 
 
-def _web_search_source_urls(response: object) -> list[str]:
-    """Return clickable HTTP(S) sources supplied by the Responses web search tool."""
-    source_urls: list[str] = []
+def _compact_job_posting_for_ai(text: str, max_chars: int = 10_000) -> str:
+    """Keep posting facts useful for matching while dropping repeated page chrome."""
+    lines = [" ".join(line.split()) for line in text.splitlines()]
+    unique_lines: list[str] = []
+    seen: set[str] = set()
+    for line in lines:
+        key = line.casefold()
+        if not line or key in seen:
+            continue
+        seen.add(key)
+        unique_lines.append(line)
 
-    def add_source(value: object) -> None:
-        if not isinstance(value, str):
-            return
-        candidate = value.strip()
-        parsed = urlparse(candidate)
-        if parsed.scheme not in {"http", "https"} or not parsed.hostname:
-            return
-        if candidate not in source_urls:
-            source_urls.append(candidate)
+    compact = "\n".join(unique_lines)
+    if len(compact) <= max_chars:
+        return compact
 
-    for item in getattr(response, "output", []) or []:
-        action = getattr(item, "action", None)
-        for source in getattr(action, "sources", []) or []:
-            add_source(getattr(source, "url", None))
+    priority = re.compile(
+        r"담당\s*업무|주요\s*업무|자격\s*요건|지원\s*자격|필수\s*요건|우대\s*사항|"
+        r"기술\s*스택|보유\s*기술|근무\s*조건|근무지|연봉|급여|복리\s*후생|고용\s*형태|"
+        r"경력|학력|채용\s*분야|모집\s*직무|모집\s*분야|회사명|기업명|직무명|포지션",
+        re.IGNORECASE,
+    )
+    selected = set(range(min(12, len(unique_lines))))
+    for index, line in enumerate(unique_lines):
+        if priority.search(line):
+            selected.add(index)
+            if index + 1 < len(unique_lines):
+                selected.add(index + 1)
 
-        for content in getattr(item, "content", []) or []:
-            for annotation in getattr(content, "annotations", []) or []:
-                if getattr(annotation, "type", None) == "url_citation":
-                    add_source(getattr(annotation, "url", None))
+    result: list[str] = []
+    size = 0
+    for index in sorted(selected):
+        line = unique_lines[index]
+        added = len(line) + (1 if result else 0)
+        if size + added > max_chars:
+            continue
+        result.append(line)
+        size += added
+    return "\n".join(result) or compact[:max_chars]
 
-    return source_urls[:12]
 
 class JobUrlParseRequest(BaseModel):
     url: HttpUrl
     resume_skills: list[str] = Field(default_factory=list)
     resume_summary: str = Field(default="")
     posting_text: str = Field(default="", max_length=20_000)
+
+    @field_validator("url", mode="before")
+    @classmethod
+    def normalize_url(cls, value: object) -> object:
+        return _normalize_job_url_input(value)
+
+
+class ParsedJobPosting(BaseModel):
+    company: str = Field(description="공고에 적힌 기업명")
+    title: str = Field(description="모집 직무명")
+    company_profile: str = Field(default="자료 없음", max_length=300, description="원문에 명시된 기업 소개 또는 사업 분야")
+    salary_and_bonus: str = Field(default="자료 없음", max_length=300, description="원문에 명시된 연봉 및 성과급")
+    external_benefits: str = Field(default="자료 없음", max_length=300, description="원문에 명시된 복지 정보")
+    financials: str = Field(default="자료 없음", max_length=300, description="원문에 명시된 매출액 및 영업이익")
+    employee_growth_and_tenure: str = Field(default="자료 없음", max_length=300, description="원문에 명시된 인원 및 근속 정보")
+    work_life_balance: str = Field(default="자료 없음", max_length=300, description="원문에 명시된 워라밸 정보")
+    hiring_frequency: str = Field(default="자료 없음", max_length=300, description="원문에 명시된 채용 동향")
+    recent_news: list[str] = Field(default_factory=list, max_length=2, description="원문에 명시된 기업 소식")
+    job_field: str = Field(default="공고 미기재", description="모집 분야")
+    location: str = Field(default="공고 미기재", description="근무 지역")
+    required_experience: str = Field(default="공고 미기재", description="필요 경력")
+    required_certifications: list[str] = Field(default_factory=list, max_length=10, description="자격증")
+    required_skills: list[str] = Field(default_factory=list, max_length=20, description="필수 기술")
+    required_qualifications: list[str] = Field(default_factory=list, max_length=15, description="필수 자격요건")
+    preferred_qualifications: list[str] = Field(default_factory=list, max_length=15, description="우대사항")
+    description: str = Field(default="", max_length=2500, description="주요 업무 요약")
+    official_benefits: str = Field(default="공고 원문 미기재", max_length=500, description="공고에 명시된 복지")
+
+
+def _find_jobposting_jsonld(html: str) -> dict[str, object] | None:
+    soup = BeautifulSoup(html, "html.parser")
+
+    def visit(value: object) -> list[dict[str, object]]:
+        if isinstance(value, list):
+            return [item for child in value for item in visit(child)]
+        if not isinstance(value, dict):
+            return []
+        raw_type = value.get("@type", [])
+        types = raw_type if isinstance(raw_type, list) else [raw_type]
+        found = [value] if any(str(item).casefold() == "jobposting" for item in types) else []
+        for child in value.values():
+            found.extend(visit(child))
+        return found
+
+    for script in soup.find_all("script", attrs={"type": re.compile(r"ld\+json", re.I)}):
+        try:
+            postings = visit(json.loads(script.string or script.get_text()))
+        except (TypeError, ValueError):
+            continue
+        if postings:
+            return postings[0]
+    return None
+
+
+def _jsonld_text(value: object) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        return BeautifulSoup(value, "html.parser").get_text(" ", strip=True)
+    if isinstance(value, (int, float)):
+        return str(value)
+    if isinstance(value, list):
+        return ", ".join(part for item in value if (part := _jsonld_text(item)))
+    if isinstance(value, dict):
+        for key in ("name", "value", "description", "streetAddress", "addressLocality", "addressRegion"):
+            if value.get(key):
+                return _jsonld_text(value[key])
+    return ""
+
+
+def _jsonld_list(value: object, limit: int = 20) -> list[str]:
+    if isinstance(value, list):
+        candidates = [_jsonld_text(item) for item in value]
+    else:
+        candidates = re.split(r"[\n;•|]+|,(?=\s*[A-Za-z가-힣0-9+#])", _jsonld_text(value))
+    result: list[str] = []
+    seen: set[str] = set()
+    for candidate in candidates:
+        item = " ".join(candidate.split()).strip(" -·,\t")
+        if item and item.casefold() not in seen:
+            result.append(item[:200])
+            seen.add(item.casefold())
+        if len(result) >= limit:
+            break
+    return result
+
+
+def _posting_from_jsonld(raw: dict[str, object]) -> ParsedJobPosting | None:
+    organization = raw.get("hiringOrganization")
+    company = _jsonld_text(organization)
+    if isinstance(organization, dict):
+        company = _jsonld_text(organization.get("name")) or company
+
+    description = _jsonld_text(raw.get("description"))
+    responsibilities = _jsonld_text(raw.get("responsibilities"))
+    if responsibilities and responsibilities not in description:
+        description = f"{description}\n주요 업무: {responsibilities}".strip()
+    description = "\n".join(line.strip() for line in description.splitlines() if line.strip())[:2500]
+
+    qualifications = _jsonld_list(raw.get("qualifications"), limit=30)
+    preferred_terms = re.compile(r"우대|선호|preferred|nice.to.have", re.I)
+    preferred = [item for item in qualifications if preferred_terms.search(item)][:15]
+    required = [item for item in qualifications if item not in preferred][:15]
+    skills = _jsonld_list(raw.get("skills"), limit=20)
+
+    location_value = raw.get("jobLocation")
+    location = ""
+    if isinstance(location_value, list):
+        location = ", ".join(filter(None, (_jsonld_text(item.get("address") if isinstance(item, dict) else item) for item in location_value)))
+    elif isinstance(location_value, dict):
+        location = _jsonld_text(location_value.get("address")) or _jsonld_text(location_value)
+    else:
+        location = _jsonld_text(location_value)
+
+    organization_profile = _jsonld_text(organization.get("description")) if isinstance(organization, dict) else ""
+    salary = _jsonld_text(raw.get("baseSalary"))
+    benefits = _jsonld_text(raw.get("jobBenefits"))
+    has_qualification_context = bool(skills or required or preferred or re.search(r"지원\s*자격|자격\s*요건|우대\s*사항|필수\s*요건", description, re.I))
+    if not company or not _jsonld_text(raw.get("title")) or len(description) < 80 or not has_qualification_context:
+        return None
+
+    return ParsedJobPosting(
+        company=company[:150],
+        title=_jsonld_text(raw.get("title"))[:150],
+        company_profile=organization_profile[:300] or "자료 없음",
+        salary_and_bonus=salary[:300] or "자료 없음",
+        location=location[:150] or "공고 미기재",
+        required_experience=_jsonld_text(raw.get("experienceRequirements"))[:150] or "공고 미기재",
+        required_skills=skills,
+        required_qualifications=required,
+        preferred_qualifications=preferred,
+        description=description,
+        official_benefits=benefits[:500] or "공고 원문 미기재",
+        external_benefits=benefits[:300] or "자료 없음",
+        job_field=_jsonld_text(raw.get("occupationalCategory"))[:150] or "공고 미기재",
+    )
+
+
+def _cached_job_posting(text: str) -> ParsedJobPosting | None:
+    key = sha256(text.encode("utf-8")).hexdigest()
+    with _JOB_PARSE_CACHE_LOCK:
+        value = _JOB_PARSE_CACHE.get(key)
+        if value is None:
+            return None
+        _JOB_PARSE_CACHE.move_to_end(key)
+    return ParsedJobPosting.model_validate(value)
+
+
+def _cache_job_posting(text: str, posting: ParsedJobPosting) -> None:
+    key = sha256(text.encode("utf-8")).hexdigest()
+    with _JOB_PARSE_CACHE_LOCK:
+        _JOB_PARSE_CACHE[key] = posting.model_dump()
+        _JOB_PARSE_CACHE.move_to_end(key)
+        while len(_JOB_PARSE_CACHE) > _JOB_PARSE_CACHE_SIZE:
+            _JOB_PARSE_CACHE.popitem(last=False)
 
 
 class ParsedJobAnalysis(BaseModel):
@@ -407,19 +667,20 @@ class ParsedJobAnalysis(BaseModel):
         description="실제 채용 공고 본문에 직접 적혀 있는 복지 및 처우 조건",
     )
 
-    # 2. 외부 사이트 기반 기업 분석 정보
-    salary_and_bonus: str = Field(default="자료 없음", description="외부 사이트 기준 연봉 및 성과급 (출처 표기)")
-    external_benefits: str = Field(default="자료 없음", description="외부 사이트 기준 복지 정보 (식대, 복지포인트 등)")
-    financials: str = Field(default="자료 없음", description="매출액 및 영업이익 (기준 연도 포함)")
-    employee_growth_and_tenure: str = Field(default="자료 없음", description="인원 증감률 및 평균 근속연수")
-    work_life_balance: str = Field(default="자료 없음", description="워라밸 및 사내 평점 (잡플래닛/블라인드 등)")
-    hiring_frequency: str = Field(default="자료 없음", description="채용 공고 빈도 및 최근 채용 동향")
-    recent_news: list[str] = Field(default_factory=list, description="최근 기업 관련 주요 뉴스 (최대 3건)")
+    # 2. 입력한 URL에서 직접 확인한 기업 정보
+    company_profile: str = Field(default="자료 없음", max_length=300, description="입력 URL 본문에 적힌 회사 소개 또는 사업 분야")
+    salary_and_bonus: str = Field(default="자료 없음", description="입력 URL 본문에 적힌 연봉 및 성과급")
+    external_benefits: str = Field(default="자료 없음", description="입력 URL 본문에 적힌 복지 정보")
+    financials: str = Field(default="자료 없음", description="입력 URL 본문에 적힌 매출액 및 영업이익")
+    employee_growth_and_tenure: str = Field(default="자료 없음", description="입력 URL 본문에 적힌 인원 및 근속 정보")
+    work_life_balance: str = Field(default="자료 없음", description="입력 URL 본문에 적힌 워라밸 정보")
+    hiring_frequency: str = Field(default="자료 없음", description="입력 URL 본문에 적힌 채용 동향")
+    recent_news: list[str] = Field(default_factory=list, description="입력 URL 본문에 적힌 기업 소식")
 
     # 3. 출처·신뢰도 및 차이 안내
     company_info_sources: list[str] = Field(
         default_factory=list,
-        description="기업 정보를 확인한 공식 사이트명 목록. 응답의 출처 링크는 실제 웹 검색 결과에서 별도로 추가합니다.",
+        description="본문에서 기업 정보를 확인한 입력 URL 목록",
     )
     company_info_status: Literal["verified", "unknown", "mismatch"] = Field(
         default="unknown",
@@ -455,70 +716,91 @@ def parse_and_create_job(
     user: dict[str, str] | None = Depends(get_optional_user),
 ) -> JobUrlParseResponse:
     api_key = get_openai_api_key()
-    if not api_key:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="OPENAI_API_KEY가 없거나 올바르지 않습니다. backend/.env에 실제 API 키를 설정해 주세요.",
-        )
-
-    client = OpenAI(api_key=api_key)
     posting_source_text = payload.posting_text.strip()
-    source_host = (urlparse(str(payload.url)).hostname or "").lower()
-    if not posting_source_text and (source_host == "saramin.co.kr" or source_host.endswith(".saramin.co.kr")):
+    posting_html = ""
+    if not posting_source_text:
         try:
-            posting_html, _ = asyncio.run(_fetch_saramin_job_html(str(payload.url)))
+            posting_html, _ = asyncio.run(_fetch_job_page_with_fallback(str(payload.url)))
             _, _, posting_source_text = _extract_job_page_fields(posting_html)
         except HTTPException:
             raise
+        except httpx.HTTPError as exc:
+            raise HTTPException(
+                status_code=422,
+                detail="공고 페이지를 직접 읽을 수 없습니다. 공개된 공고 URL인지 확인하거나 공고 내용을 붙여 넣어 주세요.",
+            ) from exc
+        if len(posting_source_text) < 100:
+            raise HTTPException(
+                status_code=422,
+                detail="공고 페이지에서 본문을 충분히 읽지 못했습니다. 공개된 HTML 공고 URL인지 확인하거나 공고 내용을 붙여 넣어 주세요.",
+            )
 
-    resume_context = ""
-    if payload.resume_skills or payload.resume_summary:
-        resume_context = (
-            f"\n[지원자 이력서 참고 정보]\n"
-            f"- 보유 기술: {', '.join(payload.resume_skills)}\n"
-            f"- 요약: {payload.resume_summary}"
-        )
-    posting_context = f"\n[사람인 공고 원문]\n{posting_source_text[:20_000]}" if posting_source_text else ""
+    compact_posting = _compact_job_posting_for_ai(posting_source_text)
+    posting_context = f"\n[채용 공고 원문]\n{compact_posting}"
+    posting = (
+        _posting_from_jsonld(_find_jobposting_jsonld(posting_html))
+        if posting_html
+        else None
+    )
+    if posting is None:
+        posting = _cached_job_posting(compact_posting)
 
     try:
-        response = client.responses.parse(
-            model="gpt-6.2-astra",
-            reasoning={"effort": "low"},
-            tools=[{"type": "web_search"}],
-            tool_choice="required",
-            include=["web_search_call.action.sources"],
-            max_tool_calls=2,
-            input=[
-                {
-                    "role": "system",
-                    "content": (
-                        "당신은 한국 채용 시장 전문 AI 커리어 애널리스트입니다. "
-                        "주어진 채용 공고 URL과 해당 기업을 웹 검색으로 조사하여 다음 원칙을 철저히 지켜 구조화하세요:\n"
-                        "1) 실제 공고 원문과 외부 기업 정보를 엄격히 구분하세요.\n"
-                        "   - 공고 원문 요약: 회사명(순수 기업명만), 모집 직무(title), 모집 분야(job_field), 근무 지역(location), "
-                        "필요 경력(required_experience), 필요 자격증(required_certifications), 필수 기술 스택(required_skills), "
-                        "주요 업무(description), 기타 필수 자격요건(required_qualifications), 우대사항(preferred_qualifications), 공고 내 복지(official_benefits)\n"
-                        "   - 외부 사이트 기업 분석: 연봉/성과급, 외부 복지(external_benefits), 매출액/영업이익, 인원 증감률, 워라밸, 근속연수, 채용 빈도, 관련 뉴스\n"
-                        "2) 연봉·복지·재무·근속연수 등 외부 정보에는 검색 결과에서 실제 확인한 출처 사이트명(company_info_sources)을 기록하세요. 출처를 지어내지 마세요.\n"
-                        "3) 자료가 없거나 사이트 간 수치가 서로 다를 경우 절대 추측해 메우지 말고:\n"
-                        "   - 없는 항목은 '자료 없음'으로 표기하고 company_info_status를 'unknown'으로 설정하세요.\n"
-                        "   - 사이트 간 정보나 공고 원문과 외부 정보가 상충하면 company_info_status를 'mismatch'로 설정하고 data_discrepancy_note에 차이를 명확히 안내하세요.\n"
-                        "4) 외부 기업 정보 검색은 최대 2회로 제한하고, 공식 자료와 신뢰도 높은 출처를 우선하세요. 찾지 못한 수치는 재검색을 반복하지 말고 '자료 없음'으로 표기하세요.\n"
-                        "5) 합격 전략(ai_strategy)은 확정적인 합격 확률 표현 대신, 부족한 경험이나 역량을 어떻게 보완할지 중심으로 작성하세요.\n"
-                        "6) company_info_sources 외의 모든 필드 값에는 마크다운 링크([출처](URL))나 URL을 포함하지 말고 순수 텍스트만 작성하세요."
-                    ),
-                },
-                {
-                    "role": "user",
-                    "content": f"다음 채용 공고 URL을 분석해 주세요: {payload.url}{posting_context}{resume_context}",
-                },
-            ],
-            text_format=ParsedJobAnalysis,
+        if posting is None:
+            if not api_key:
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail="이 공고는 자동 구조화가 없어 분석에 OPENAI_API_KEY가 필요합니다. backend/.env를 확인해 주세요.",
+                )
+            client = OpenAI(api_key=api_key, timeout=45.0, max_retries=1)
+            response = client.responses.parse(
+                model="gpt-6-luna",
+                reasoning={"effort": "none"},
+                max_output_tokens=1800,
+                input=(
+                    "공고 원문에서 회사명, 직무, 근무지, 경력, 필수·우대요건, 기술, 업무, 공고에 적힌 처우만 추출하세요. "
+                    "원문에 없는 기업 정보는 추측하지 말고 자료 없음으로 두세요.\n"
+                    + posting_context
+                ),
+                text_format=ParsedJobPosting,
+            )
+            posting = response.output_parsed
+            if posting is None:
+                raise ValueError("OpenAI returned no structured job analysis")
+            _cache_job_posting(compact_posting, posting)
+        required = [skill.strip() for skill in posting.required_skills if skill.strip()]
+        candidate_skills = [skill.strip() for skill in payload.resume_skills if skill.strip()]
+        normalized_candidates = {skill.casefold() for skill in candidate_skills}
+        missing_skills = [skill for skill in required if skill.casefold() not in normalized_candidates]
+        if candidate_skills and missing_skills:
+            strategy = "공고의 필수 기술 중 이력서 기술 목록에서 확인되지 않은 항목: " + ", ".join(missing_skills[:8]) + ". 실제 경험이 있다면 해당 프로젝트와 본인의 역할·결과를 이력서에 구체적으로 연결해 주세요."
+        elif candidate_skills and required:
+            strategy = "등록된 이력서 기술 목록과 공고 필수 기술은 일치합니다. 관련 기술을 사용한 프로젝트와 본인의 기여·성과 근거를 함께 제시해 주세요."
+        elif required:
+            strategy = "공고의 필수 기술(" + ", ".join(required[:8]) + ")을 실제로 사용한 경험이 있는지 확인하고, 프로젝트의 역할과 결과를 근거와 함께 정리해 보세요."
+        else:
+            strategy = "공고에 구체적인 필수 기술이 적혀 있지 않습니다. 주요 업무와 자격요건을 기준으로 관련 경험과 본인의 기여를 연결해 정리해 보세요."
+        parsed = ParsedJobAnalysis(
+            **posting.model_dump(),
+            company_info_sources=[str(payload.url)] if any(
+                value and value != "자료 없음"
+                for value in (
+                    posting.company_profile,
+                    posting.salary_and_bonus,
+                    posting.external_benefits,
+                    posting.financials,
+                    posting.employee_growth_and_tenure,
+                    posting.work_life_balance,
+                    posting.hiring_frequency,
+                ) or posting.recent_news
+            ) else [],
+            company_info_status="unknown",
+            data_discrepancy_note="",
+            ai_strategy=strategy,
         )
-        parsed: ParsedJobAnalysis = response.output_parsed
-        if parsed is None:
-            raise ValueError("OpenAI returned no structured job analysis")
     except Exception as exc:
+        if isinstance(exc, HTTPException):
+            raise
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=f"AI 공고 분석 중 오류가 발생했습니다: {exc}",
@@ -530,6 +812,7 @@ def parse_and_create_job(
     parsed.job_field = _clean_text(parsed.job_field, 150) or "공고 미기재"
     parsed.location = _clean_text(parsed.location, 150) or "공고 미기재"
     parsed.required_experience = _clean_text(parsed.required_experience, 150) or "공고 미기재"
+    parsed.company_profile = _clean_text(parsed.company_profile, 300) or "자료 없음"
     parsed.required_certifications = [_clean_text(c, 100) for c in parsed.required_certifications if c.strip()]
     parsed.description = _clean_text(parsed.description, 5000)
     parsed.official_benefits = _clean_text(parsed.official_benefits, 1000)
@@ -540,7 +823,6 @@ def parse_and_create_job(
     parsed.work_life_balance = _clean_text(parsed.work_life_balance, 500) or "자료 없음"
     parsed.hiring_frequency = _clean_text(parsed.hiring_frequency, 500) or "자료 없음"
     parsed.recent_news = [_clean_text(n, 300) for n in parsed.recent_news if n.strip()]
-    parsed.company_info_sources = _web_search_source_urls(response)
     parsed.data_discrepancy_note = _clean_text(parsed.data_discrepancy_note, 1000)
     parsed.ai_strategy = _clean_text(parsed.ai_strategy, 3000)
 
@@ -552,6 +834,7 @@ def parse_and_create_job(
     ) or "출처 미확인"
     company_info_summary = _clean_text(
         f"[출처: {sources_text}] "
+        f"[기업 소개] {parsed.company_profile} / "
         f"[연봉/성과급] {parsed.salary_and_bonus} / "
         f"[외부 복지] {parsed.external_benefits} / "
         f"[재무] {parsed.financials} / "
@@ -569,7 +852,7 @@ def parse_and_create_job(
         company=parsed.company,
         title=parsed.title,
         description=parsed.description,
-        content=f"[공고 원문 요약]\n{parsed.description}\n[공고 내 복지] {parsed.official_benefits}\n\n[외부 기업 정보]\n{company_info_summary}"[:20000],
+        content=f"[공고 원문 요약]\n{parsed.description}\n[공고 내 복지] {parsed.official_benefits}\n\n[URL에서 확인한 기업 정보]\n{company_info_summary}"[:20000],
         required_skills=[_clean_text(s, 100) for s in parsed.required_skills if s.strip()],
         required_qualifications=[_clean_text(q, 200) for q in parsed.required_qualifications if q.strip()],
         preferred_qualifications=[_clean_text(p, 200) for p in parsed.preferred_qualifications if p.strip()],
@@ -600,7 +883,7 @@ def parse_and_create_job(
     summary="공고 URL에서 본문 추출",
 )
 async def extract_job_from_url(payload: JobUrlExtractRequest) -> JobUrlExtractResponse:
-    html, final_url = await _fetch_public_job_page(str(payload.url))
+    html, final_url = await _fetch_job_page_with_fallback(str(payload.url))
     company, title, description = _extract_job_page_fields(html)
     notice = (
         "공고 본문은 가져왔지만 모집 직무명을 자동으로 확인하지 못했습니다. 직무명을 직접 입력해 주세요."

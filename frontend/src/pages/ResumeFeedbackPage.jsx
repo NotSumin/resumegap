@@ -75,15 +75,22 @@ export default function ResumeFeedbackPage({ user, authLoading, onLogin }) {
 
     let parsedUrl;
     try {
-      parsedUrl = new URL(jobUrl.trim());
+      const rawUrl = jobUrl.trim().replace(/[.,;)]*$/, '');
+      const absoluteUrl = rawUrl.startsWith('//')
+        ? `https:${rawUrl}`
+        : /^[a-z][a-z0-9+.-]*:\/\//i.test(rawUrl)
+          ? rawUrl
+          : `https://${rawUrl}`;
+      parsedUrl = new URL(absoluteUrl);
     } catch {
-      setErrorMsg('올바른 채용 공고 URL을 입력해 주세요.');
+      setErrorMsg('채용 공고 주소를 확인해 주세요. 예: https://www.saramin.co.kr/...');
       return;
     }
     if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
-      setErrorMsg('http 또는 https로 시작하는 채용 공고 URL을 입력해 주세요.');
+      setErrorMsg('채용 공고 URL은 http 또는 https 주소여야 합니다.');
       return;
     }
+    setJobUrl(parsedUrl.toString());
 
     setIsSubmitting(true);
     try {

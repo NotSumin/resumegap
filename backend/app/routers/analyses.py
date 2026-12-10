@@ -12,7 +12,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from openai import OpenAI
 from typing import Literal
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app import database
 from app.config import get_openai_api_key
@@ -182,7 +182,12 @@ class PdfAnchorInput(BaseModel):
     page: int
     x_pct: float
     y_pct: float
-    text: str
+    text: str = Field(..., max_length=1200)
+
+    @field_validator("text", mode="before")
+    @classmethod
+    def compact_anchor_text(cls, value: object) -> str:
+        return str(value or "")[:1200]
 
 
 class AnnotateResumeRequest(BaseModel):
@@ -269,28 +274,30 @@ def annotate_resume(
     anchor_map = {a.anchor_id: a for a in anchors}
     anchor_lines = "\n".join(
         f"- [anchor_id={a.anchor_id} | p.{a.page}] {a.text}"
-        for a in anchors[:180]
+        for a in anchors[:60]
     )
 
     resume_text = (
         f"[지원자명] {resume_record.get('name', '')}\n"
         f"[핵심 요약] {resume_record.get('summary', '')}\n"
-        f"[보유 기술] {', '.join(resume_record.get('skills', []))}\n"
-        f"[이력서 본문]\n{resume_record.get('content', '')}"
+        f"[보유 기술] {', '.join(resume_record.get('skills', []))}"
     )
+    if not anchor_lines:
+        resume_text += f"\n[이력서 본문]\n{str(resume_record.get('content', ''))[:6000]}"
     job_text = (
         f"[기업명] {job_record.get('company', '')} / [모집 직무] {job_record.get('title', '')}\n"
         f"[필수 기술] {', '.join(job_record.get('required_skills', []))}\n"
         f"[필수 자격요건] {', '.join(job_record.get('required_qualifications', []))}\n"
         f"[우대사항] {', '.join(job_record.get('preferred_qualifications', []))}\n"
-        f"[공고 내용]\n{job_record.get('description', '')}"
+        f"[공고 내용]\n{str(job_record.get('description', ''))[:4000]}"
     )
 
-    client = OpenAI(api_key=api_key)
+    client = OpenAI(api_key=api_key, timeout=45.0, max_retries=1)
     try:
         response = client.responses.parse(
             model="gpt-6-luna",
-            reasoning={"effort": "low"},
+            reasoning={"effort": "none"},
+            max_output_tokens=1800,
             input=[
                 {
                     "role": "system",

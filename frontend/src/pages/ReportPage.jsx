@@ -235,7 +235,9 @@ export default function ReportPage({ reportData, onReset }) {
               <span>한글 이력서 바로 수정</span>
             </Link>
             <Link
-              to="/interview"
+              to={job?.id && resume?.id
+                ? `/interview?jobId=${encodeURIComponent(job.id)}&resumeId=${encodeURIComponent(resume.id)}&autostart=1`
+                : '/interview'}
               className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold"
             >
               <MessageSquareHeart className="w-3.5 h-3.5" />

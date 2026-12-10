@@ -12,6 +12,17 @@ from pydantic import (
 )
 
 
+def _normalize_http_url_input(value: object) -> object:
+    if not isinstance(value, str):
+        return value
+    cleaned = value.strip().strip("<>").rstrip(".,;)")
+    if cleaned.startswith("//"):
+        return f"https:{cleaned}"
+    if cleaned and not cleaned.lower().startswith(("http://", "https://")):
+        return f"https://{cleaned}"
+    return cleaned
+
+
 class RequestModel(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
@@ -160,6 +171,11 @@ class JobCreate(RequestModel):
     company_info_source_url: HttpUrl | None = None
     company_info_checked_at: datetime | None = None
     company_info_status: Literal["verified", "unknown", "mismatch"] = "unknown"
+
+    @field_validator("source_url", "company_info_source_url", mode="before")
+    @classmethod
+    def normalize_job_urls(cls, value: object) -> object:
+        return _normalize_http_url_input(value)
 
     @field_validator("required_skills")
     @classmethod
