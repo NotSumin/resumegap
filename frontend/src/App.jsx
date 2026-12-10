@@ -18,6 +18,7 @@ const ReportPage = lazy(() => import('./pages/ReportPage.jsx'));
 const ResumeFeedbackPage = lazy(() => import('./pages/ResumeFeedbackPage.jsx'));
 const InterviewPage = lazy(() => import('./pages/InterviewPage.jsx'));
 const InterviewQuestionsPage = lazy(() => import('./pages/InterviewQuestionsPage.jsx'));
+const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage.jsx'));
 
 
 function NavLayout({ children, toast, user, onOpenLogin, onLogout }) {
@@ -242,6 +243,7 @@ function AppContent() {
             <Route path="/report/:id" element={<ReportPage />} />
             <Route path="/interview" element={<InterviewPage user={user} onLogin={() => setIsLoginOpen(true)} />} />
             <Route path="/interview/questions" element={<InterviewQuestionsPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
           </Suspense>

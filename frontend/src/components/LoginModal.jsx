@@ -5,9 +5,12 @@ import { apiRequest } from '../api.js';
 export default function LoginModal({ isOpen, onClose, onAuthenticated }) {
   const [mode, setMode] = useState('login');
   const [form, setForm] = useState({ name: '', username: '', identifier: '', email: '', password: '' });
-  const [remember, setRemember] = useState(false);
+  const [remember, setRemember] = useState(true);
+  const [recoveryType, setRecoveryType] = useState('username');
+  const [recoveryValue, setRecoveryValue] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   if (!isOpen) return null;
 
   const submit = async (event) => {
@@ -16,6 +19,14 @@ export default function LoginModal({ isOpen, onClose, onAuthenticated }) {
     setBusy(true);
     try {
       const signup = mode === 'signup';
+      if (mode === 'recovery') {
+        const result = await apiRequest(recoveryType === 'username' ? '/auth/recovery/username' : '/auth/password-reset/request', {
+          method: 'POST',
+          body: recoveryType === 'username' ? { email: recoveryValue.trim() } : { identifier: recoveryValue.trim() },
+        });
+        setNotice(result.message || '입력한 정보가 등록되어 있다면 안내 메일을 발송했습니다.');
+        return;
+      }
       const session = await apiRequest(signup ? '/auth/register' : '/auth/login', {
         method: 'POST',
         body: signup
@@ -35,22 +46,43 @@ export default function LoginModal({ isOpen, onClose, onAuthenticated }) {
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <section role="dialog" aria-modal="true" aria-labelledby="login-modal-title" className="bg-[#fbfdfb] w-full max-w-md rounded-3xl border border-[#d7e2d8] shadow-2xl overflow-hidden">
         <div className="bg-[#162419] p-6 text-white flex justify-between items-start">
-          <div><div className="font-extrabold text-lg">goodvibe</div><p className="text-xs text-[#b5d9be] mt-2">{mode === 'signup' ? '계정을 만들고 준비 자료를 저장하세요.' : '로그인해 저장된 자료와 준비를 이어가세요.'}</p></div>
+          <div><div className="font-extrabold text-lg">goodvibe</div><p className="text-xs text-[#b5d9be] mt-2">{mode === 'signup' ? '계정을 만들고 준비 자료를 저장하세요.' : mode === 'recovery' ? '등록한 이메일로 계정 안내를 받아보세요.' : '로그인해 저장된 자료와 준비를 이어가세요.'}</p></div>
           <button type="button" onClick={onClose} aria-label="닫기" className="p-1.5 text-stone-300 hover:text-white rounded-lg"><X className="w-5 h-5" /></button>
         </div>
         <form onSubmit={submit} className="p-6 space-y-4 text-xs">
+          {mode === 'login' && <section aria-label="로그인 혜택" className="rounded-2xl border border-[#dceee4] bg-[#f4faf6] p-3.5">
+            <h2 className="font-extrabold text-[#245735]">로그인 혜택</h2>
+            <div className="mt-2 grid grid-cols-3 gap-2 text-[10px] leading-4 text-[#61786d]">
+              <div className="rounded-xl bg-white/80 p-2"><b className="block text-[#365c48]">자료 저장</b><span>이력서·자소서</span></div>
+              <div className="rounded-xl bg-white/80 p-2"><b className="block text-[#365c48]">결과 보관</b><span>분석·개선 제안</span></div>
+              <div className="rounded-xl bg-white/80 p-2"><b className="block text-[#365c48]">연습 이어가기</b><span>면접 답변·피드백</span></div>
+            </div>
+          </section>}
           {error && <p role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700">{error}</p>}
+          {notice && mode === 'recovery' && <p role="status" className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800">{notice}</p>}
+          {mode === 'recovery' && <>
+            <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#f2f6f2] p-1">
+              <button type="button" onClick={() => { setRecoveryType('username'); setRecoveryValue(''); setNotice(''); setError(''); }} className={`rounded-lg px-3 py-2.5 font-bold ${recoveryType === 'username' ? 'bg-white text-[#245735] shadow-sm' : 'text-[#718174]'}`}>아이디 찾기</button>
+              <button type="button" onClick={() => { setRecoveryType('password'); setRecoveryValue(''); setNotice(''); setError(''); }} className={`rounded-lg px-3 py-2.5 font-bold ${recoveryType === 'password' ? 'bg-white text-[#245735] shadow-sm' : 'text-[#718174]'}`}>비밀번호 재설정</button>
+            </div>
+            <label className="block font-bold text-[#3d4f40]">{recoveryType === 'username' ? '가입 이메일' : '아이디 또는 이메일'}<div className="relative mt-1"><Mail className="w-4 h-4 absolute left-3 top-3 text-[#546657]" /><input required type={recoveryType === 'username' ? 'email' : 'text'} maxLength={254} value={recoveryValue} onChange={(event) => { setRecoveryValue(event.target.value); setNotice(''); }} placeholder={recoveryType === 'username' ? '가입할 때 사용한 이메일' : '아이디 또는 이메일'} className="w-full pl-9 pr-3 py-3 bg-[#f2f6f2] rounded-xl border border-[#d7e2d8]" /></div></label>
+            <p className="text-[11px] leading-5 text-[#718174]">{recoveryType === 'username' ? '아이디 안내를 가입 이메일로 보내드립니다.' : '비밀번호 재설정 링크를 가입 이메일로 보내드립니다.'}</p>
+          </>}
           {mode === 'signup' && <>
             <label className="block font-bold text-[#3d4f40]">이름<div className="relative mt-1"><UserRound className="w-4 h-4 absolute left-3 top-3 text-[#546657]" /><input required maxLength={100} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="홍길동" className="w-full pl-9 pr-3 py-3 bg-[#f2f6f2] rounded-xl border border-[#d7e2d8]" /></div></label>
             <label className="block font-bold text-[#3d4f40]">아이디<div className="relative mt-1"><UserRound className="w-4 h-4 absolute left-3 top-3 text-[#546657]" /><input required minLength={4} maxLength={30} pattern="[A-Za-z0-9._-]+" value={form.username} onChange={(event) => setForm({ ...form, username: event.target.value })} placeholder="영문·숫자 4자 이상" className="w-full pl-9 pr-3 py-3 bg-[#f2f6f2] rounded-xl border border-[#d7e2d8]" /></div></label>
             <label className="block font-bold text-[#3d4f40]">이메일<div className="relative mt-1"><Mail className="w-4 h-4 absolute left-3 top-3 text-[#546657]" /><input required type="email" maxLength={254} value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} placeholder="example@email.com" className="w-full pl-9 pr-3 py-3 bg-[#f2f6f2] rounded-xl border border-[#d7e2d8]" /></div></label>
           </>}
           {mode === 'login' && <label className="block font-bold text-[#3d4f40]">아이디 또는 이메일<div className="relative mt-1"><Mail className="w-4 h-4 absolute left-3 top-3 text-[#546657]" /><input required value={form.identifier} onChange={(event) => setForm({ ...form, identifier: event.target.value })} placeholder="아이디 또는 이메일" className="w-full pl-9 pr-3 py-3 bg-[#f2f6f2] rounded-xl border border-[#d7e2d8]" /></div></label>}
-          <label className="block font-bold text-[#3d4f40]">비밀번호<div className="relative mt-1"><Lock className="w-4 h-4 absolute left-3 top-3 text-[#546657]" /><input required minLength={mode === 'signup' ? 10 : 1} maxLength={200} type="password" value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} placeholder={mode === 'signup' ? '10자 이상' : '비밀번호'} className="w-full pl-9 pr-3 py-3 bg-[#f2f6f2] rounded-xl border border-[#d7e2d8]" /></div></label>
+          {mode !== 'recovery' && <label className="block font-bold text-[#3d4f40]">비밀번호<div className="relative mt-1"><Lock className="w-4 h-4 absolute left-3 top-3 text-[#546657]" /><input required minLength={mode === 'signup' ? 10 : 1} maxLength={200} type="password" value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} placeholder={mode === 'signup' ? '10자 이상' : '비밀번호'} className="w-full pl-9 pr-3 py-3 bg-[#f2f6f2] rounded-xl border border-[#d7e2d8]" /></div></label>}
           {mode === 'login' && <label className="flex items-center gap-2 text-[#546657]"><input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} />이 기기에서 로그인 유지</label>}
-          <button disabled={busy} type="submit" className="w-full py-3 bg-[#2f6f44] hover:bg-[#245735] disabled:opacity-60 text-white rounded-xl font-extrabold flex items-center justify-center gap-1.5">{busy ? '처리 중…' : mode === 'signup' ? '회원가입' : '로그인'} <ArrowRight className="w-4 h-4" /></button>
+          <button disabled={busy} type="submit" className="w-full py-3 bg-[#2f6f44] hover:bg-[#245735] disabled:opacity-60 text-white rounded-xl font-extrabold flex items-center justify-center gap-1.5">{busy ? '처리 중…' : mode === 'signup' ? '회원가입' : mode === 'recovery' ? '이메일로 안내 받기' : '로그인'} <ArrowRight className="w-4 h-4" /></button>
           <div className="flex justify-center gap-3 pt-2 border-t border-[#e3f0e5] text-[#546657] font-bold">
-            <button type="button" onClick={() => { setMode(mode === 'login' ? 'signup' : 'login'); setError(''); }}> {mode === 'login' ? '회원가입' : '로그인'} </button>
+            {mode === 'login' ? <>
+              <button type="button" onClick={() => { setMode('signup'); setError(''); setNotice(''); }}>회원가입</button>
+              <span aria-hidden="true">·</span>
+              <button type="button" onClick={() => { setMode('recovery'); setError(''); setNotice(''); }}>아이디/비밀번호 찾기</button>
+            </> : <button type="button" onClick={() => { setMode('login'); setError(''); setNotice(''); }}>로그인으로 돌아가기</button>}
           </div>
         </form>
       </section>
