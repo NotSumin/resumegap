@@ -1,54 +1,24 @@
-import { RotateCcw, Building2, Edit3 } from 'lucide-react';
+import { RotateCcw, Building2, CheckCircle2 } from 'lucide-react';
 
 export default function CustomTemplateSheet({
   schema,
   fileName,
-  photo,
   fontScale,
   setFontScale,
   onReset,
 }) {
-  if (!schema?.html) return null;
-
-  const fallbackPhotoSvg =
-    'data:image/svg+xml;utf8,' +
-    encodeURIComponent(
-      '<svg xmlns="http://w3.org" width="110" height="110" viewBox="0 0 110 110">' +
-        '<rect width="110" height="110" fill="#e2e8f0" />' +
-        '<text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="#475569" font-size="12" font-family="sans-serif">증명사진</text>' +
-      '</svg>'
-    );
-
-  const renderedHtml = schema.html.replace(/\{\{USER_PHOTO\}\}/g, photo || fallbackPhotoSvg);
+  const pages = schema?.pages || [];
+  if (!pages.length) return null;
 
   return (
     <div className="space-y-3">
-      <style>{`
-        .custom-template-canvas [contenteditable="true"]:hover {
-          outline: 1px dashed #2f6f44;
-          background-color: rgba(227, 240, 229, 0.35);
-          border-radius: 3px;
-        }
-        .custom-template-canvas [contenteditable="true"]:focus {
-          outline: 2px solid #2f6f44;
-          background-color: #f2f8f3;
-          border-radius: 3px;
-        }
-        @media print {
-          .custom-template-canvas [contenteditable="true"] {
-            outline: none !important;
-            background-color: transparent !important;
-          }
-        }
-      `}</style>
-
-      {/* 상단 양식 편집 컨트롤 바 (인쇄 시 숨김) */}
+      {/* 상단 양식 컨트롤 바 (인쇄 시 숨김) */}
       <div className="bg-[#f2f8f3] px-4 py-2.5 rounded-2xl border border-[#b5d9be] flex flex-wrap items-center justify-between gap-2 text-xs print:hidden">
         <div className="flex items-center gap-2 font-extrabold text-[#162419]">
           <Building2 className="w-4 h-4 text-[#2f6f44]" />
-          <span>기업 양식 편집 모드 ({fileName})</span>
+          <span>기업 양식 실제 미리보기 ({fileName})</span>
           <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white text-[#2f6f44] text-[10px] font-bold border border-[#b5d9be]">
-            <Edit3 className="w-3 h-3" /> 글자 클릭 시 직접 수정 가능
+            <CheckCircle2 className="w-3 h-3" /> 저장 파일과 100% 동일
           </span>
         </div>
 
@@ -81,13 +51,25 @@ export default function CustomTemplateSheet({
         </div>
       </div>
 
-      {/* 원본 기업 양식과 동일한 디자인으로 복원된 A4 편집 시트 */}
+      {/* 실제 작성된 기업 양식 페이지 이미지 렌더링 */}
       <div
         id="resume-a4-sheet"
         style={{ zoom: `${fontScale}%` }}
-        className="custom-template-canvas bg-white rounded-2xl border border-[#d7e2d8] p-7 shadow-sm overflow-x-auto print:border-0 print:shadow-none print:p-0"
-        dangerouslySetInnerHTML={{ __html: renderedHtml }}
-      />
+        className="space-y-4 print:space-y-0"
+      >
+        {pages.map((b64, idx) => (
+          <div
+            key={idx}
+            className="bg-white rounded-2xl border border-[#d7e2d8] shadow-sm overflow-hidden print:border-0 print:shadow-none"
+          >
+            <img
+              src={`data:image/png;base64,${b64}`}
+              alt={`기업 양식 ${idx + 1}페이지`}
+              className="w-full h-auto block"
+            />
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

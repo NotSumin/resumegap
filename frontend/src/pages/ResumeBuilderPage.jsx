@@ -107,6 +107,13 @@ export default function ResumeBuilderPage() {
     programSkills: false,
   });
 
+  const toggleSection = (key) => {
+    setOpenSections((prev) => ({
+      ...prev,
+      [key]: !prev[key],
+    }));
+  };
+
 const [customTemplateFile, setCustomTemplateFile] = useState(null);
 const [customSchema, setCustomSchema] = useState(null);
 const [customFontScale, setCustomFontScale] = useState(100);
@@ -824,7 +831,7 @@ const handleRemoveCustomTemplate = () => {
           <section className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] overflow-hidden">
             <div
               onClick={() => toggleSection('careers')}
-              className="px-6 py-4 flex items-center justify-between hover:bg-[#f2f6f2]/60 transition cursor-pointer"
+              className="px-6 py-4 flex items-center justify-between hover:bg-[#f2f6f2]/60 transition cursor-pointer select-none"
             >
               <div className="flex items-center gap-2">
                 <Briefcase className="w-4 h-4 text-[#2f6f44]" />
@@ -833,18 +840,28 @@ const handleRemoveCustomTemplate = () => {
                   {form.careers.filter((c) => c.company).length}건
                 </span>
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
                     addArrayItem('careers', { company: '', role: '', period: '', duties: '' });
                   }}
-                  className="inline-flex items-center gap-1 text-xs font-extrabold text-[#2f6f44] hover:underline cursor-pointer"
+                  className="inline-flex items-center gap-1 text-xs font-extrabold text-[#2f6f44] hover:underline cursor-pointer px-2 py-1"
                 >
                   <Plus className="w-3.5 h-3.5" /> 경력 추가
                 </button>
-                {openSections.careers ? <ChevronUp className="w-4 h-4 text-[#546657]" /> : <ChevronDown className="w-4 h-4 text-[#546657]" />}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toggleSection('careers');
+                  }}
+                  className="p-1.5 rounded-lg hover:bg-[#e3f0e5] text-[#546657] cursor-pointer"
+                  aria-label="펼치기/접기"
+                >
+                  {openSections.careers ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                </button>
               </div>
             </div>
 
