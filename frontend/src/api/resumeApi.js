@@ -1,11 +1,6 @@
-const STORAGE_PREFIX = 'goodvibe_resumes_';
+import { apiRequest, apiUpload } from '../api.js';
 
-function getAuthHeaders() {
-  const token = localStorage.getItem('access_token') || localStorage.getItem('token');
-  return token
-    ? { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }
-    : { 'Content-Type': 'application/json' };
-}
+const STORAGE_PREFIX = 'goodvibe_resumes_';
 
 function getLocalList(userId) {
   try {
@@ -178,12 +173,12 @@ export async function saveResumeApi(userId, form) {
   const payload = toBackendPayload(form);
   try {
     const isUpdate = Boolean(form.id) && !String(form.id).startsWith('local_');
-    const url = isUpdate ? `/api/resumes/${encodeURIComponent(form.id)}` : '/api/resumes';
-    const method = isUpdate ? 'PATCH' : 'POST';
-    const res = await fetch(url, { method, headers: getAuthHeaders(), body: JSON.stringify(payload) });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return fromBackendRecord(await res.json());
-  } catch {
+    const path = isUpdate ? `/resumes/${encodeURIComponent(form.id)}` : '/resumes';
+    const record = await apiRequest(path, { method: isUpdate ? 'PATCH' : 'POST', body: payload });
+    return fromBackendRecord(record);
+  } catch (error) {
+    // Authenticated records must never silently fall back to browser-only storage.
+    if (uid !== 'guest') throw error;
     const list = getLocalList(uid);
     const id = form.id || `local_${Date.now()}`;
     const savedItem = { ...form, id, updated_at: new Date().toISOString() };
@@ -196,21 +191,18 @@ export async function saveResumeApi(userId, form) {
 }
 
 export async function fetchResumesApi(userId) {
-  const uid = userId || 'guest';
-  try {
-    const res = await fetch('/api/resumes', { headers: getAuthHeaders() });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    return Array.isArray(data) ? data.map(fromBackendRecord) : [];
-  } catch {
-    return getLocalList(uid);
-  }
+  const data = await apiRequest('/resumes');
+  return Array.isArray(data) ? data.map(fromBackendRecord) : [];
 }
 
 export async function deleteResumeApi(userId, resumeId) {
   const uid = userId || 'guest';
-  const filtered = getLocalList(uid).filter((item) => item.id !== resumeId);
-  setLocalList(uid, filtered);
+  if (String(resumeId).startsWith('local_')) {
+    const filtered = getLocalList(uid).filter((item) => item.id !== resumeId);
+    setLocalList(uid, filtered);
+    return;
+  }
+  await apiRequest(`/resumes/${encodeURIComponent(resumeId)}`, { method: 'DELETE' });
 }
 
 export async function suggestResumeTitlesApi(form) {
@@ -223,35 +215,16 @@ export async function suggestResumeTitlesApi(form) {
     skills: (form.programSkills || []).map((p) => p.name).filter(Boolean),
     experiences: form.careers.map((c) => `${c.company} ${c.duties}`.trim()).filter(Boolean),
   };
-  const res = await fetch('/api/resumes/suggest-title', {
-    method: 'POST',
-    headers: getAuthHeaders(),
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) throw new Error('제목 추천 요청 실패');
-  return await res.json();
+  return apiRequest('/resumes/suggest-title', { method: 'POST', body: payload });
 }
 
 export async function diagnoseResumeApi(form) {
   const payload = toBackendPayload(form);
-  const res = await fetch('/api/resumes/diagnose', {
-    method: 'POST',
-    headers: getAuthHeaders(),
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) throw new Error('진단 요청 실패');
-  return await res.json();
+  return apiRequest('/resumes/diagnose', { method: 'POST', body: payload });
 }
 
 export async function extractPdfResumeApi(file) {
   const formData = new FormData();
   formData.append('file', file);
-  const token = localStorage.getItem('access_token') || localStorage.getItem('token');
-  const res = await fetch('/api/resumes/extract', {
-    method: 'POST',
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-    body: formData,
-  });
-  if (!res.ok) throw new Error('문서 추출 실패');
-  return await res.json();
+  return apiUpload('/resumes/extract', formData);
 }

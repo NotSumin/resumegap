@@ -427,8 +427,8 @@ const handleRemoveCustomTemplate = () => {
         summary: res.summary || '',
       });
       showToast('이력서 분석이 완료되어 내용이 반영되었습니다!');
-    } catch {
-      showToast('이력서 추출에 실패했습니다. 백엔드 서버 상태를 확인해 주세요.');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : '이력서 추출에 실패했습니다.');
     } finally {
       setIsExtracting(false);
       setExtractingFileName('');

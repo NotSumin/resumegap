@@ -78,7 +78,13 @@ def _get_openai_client() -> OpenAI:
     api_key = os.getenv("OPENAI_API_KEY")
     if not api_key:
         raise HTTPException(status_code=500, detail="OPENAI_API_KEY 환경변수가 설정되지 않았습니다.")
-    return OpenAI(api_key=api_key)
+    # Keep coaching requests responsive when the provider stalls, while retaining
+    # one retry for transient network failures.
+    return OpenAI(
+        api_key=api_key,
+        timeout=float(os.getenv("OPENAI_COACHING_TIMEOUT_SECONDS", "35")),
+        max_retries=1,
+    )
 
 
 def _generate_structured_json(prompt: str, response_schema: Any) -> dict[str, Any]:
@@ -86,6 +92,7 @@ def _generate_structured_json(prompt: str, response_schema: Any) -> dict[str, An
     model_name = os.getenv("OPENAI_MODEL", "gpt-6-luna")
     response = client.responses.parse(
         model=model_name,
+        reasoning={"effort": "low"},
         input=prompt,
         text_format=response_schema,
     )
