@@ -15,3 +15,14 @@ def get_openai_api_key() -> str | None:
     env_path = Path(__file__).resolve().parents[1] / ".env"
     file_value = str(dotenv_values(env_path).get("OPENAI_API_KEY") or "").strip()
     return file_value if file_value.startswith("sk-") else None
+
+
+def get_jina_api_key() -> str | None:
+    """Read the optional Jina Reader key without exposing it to logs or responses."""
+    value = os.getenv("JINA_API_KEY", "").strip()
+    if value and not value.startswith("your_"):
+        return value
+
+    env_path = Path(__file__).resolve().parents[1] / ".env"
+    file_value = str(dotenv_values(env_path).get("JINA_API_KEY") or "").strip()
+    return file_value if file_value and not file_value.startswith("your_") else None

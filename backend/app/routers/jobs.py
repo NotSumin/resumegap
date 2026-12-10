@@ -23,7 +23,7 @@ from bs4 import BeautifulSoup
 
 from app import database, guest_store
 from app.auth import get_optional_user
-from app.config import get_openai_api_key
+from app.config import get_jina_api_key, get_openai_api_key
 from app.schemas import JobCreate, JobResponse
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
@@ -99,7 +99,7 @@ async def _fetch_saramin_job_html(url: str) -> tuple[str, str]:
         "X-Requested-With": "XMLHttpRequest",
     }
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(15.0), follow_redirects=False) as client:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(10.0), follow_redirects=False) as client:
             response = await client.post(endpoint, data={"rec_idx": rec_idx}, headers=headers)
             if response.is_redirect:
                 raise HTTPException(status_code=502, detail="사람인 공고 본문 요청이 다른 페이지로 이동했습니다. 상세 공고 URL을 확인해 주세요.")
@@ -147,7 +147,7 @@ async def _fetch_public_job_page(url: str) -> tuple[str, str]:
     current_url = url
     headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", "Accept": "text/html,application/xhtml+xml", "Accept-Language": "ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7"}
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(12.0), follow_redirects=False, max_redirects=0) as client:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(8.0), follow_redirects=False, max_redirects=0) as client:
             for _ in range(5):
                 await _validate_public_http_url(current_url)
                 async with client.stream("GET", current_url, headers=headers) as response:
@@ -182,8 +182,11 @@ async def _fetch_reader_text(url: str) -> str:
     await _validate_public_http_url(url)
     reader_url = f"https://r.jina.ai/{url}"
     headers = {"Accept": "text/plain", "X-Return-Format": "text"}
+    api_key = get_jina_api_key()
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(25.0), follow_redirects=True) as client:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(15.0), follow_redirects=True) as client:
             response = await client.get(reader_url, headers=headers)
             response.raise_for_status()
             if len(response.content) > 2 * 1024 * 1024:
@@ -752,11 +755,11 @@ def parse_and_create_job(
                     status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                     detail="이 공고는 자동 구조화가 없어 분석에 OPENAI_API_KEY가 필요합니다. backend/.env를 확인해 주세요.",
                 )
-            client = OpenAI(api_key=api_key, timeout=45.0, max_retries=1)
+            client = OpenAI(api_key=api_key, timeout=30.0, max_retries=0)
             response = client.responses.parse(
                 model="gpt-6-luna",
                 reasoning={"effort": "none"},
-                max_output_tokens=1800,
+                max_output_tokens=1400,
                 input=(
                     "공고 원문에서 회사명, 직무, 근무지, 경력, 필수·우대요건, 기술, 업무, 공고에 적힌 처우만 추출하세요. "
                     "원문에 없는 기업 정보는 추측하지 말고 자료 없음으로 두세요.\n"
