@@ -340,6 +340,33 @@ def _clean_text(text: str, max_len: int) -> str:
     text = " ".join(text.split()).strip(" .")
     return text[:max_len]
 
+
+def _web_search_source_urls(response: object) -> list[str]:
+    """Return clickable HTTP(S) sources supplied by the Responses web search tool."""
+    source_urls: list[str] = []
+
+    def add_source(value: object) -> None:
+        if not isinstance(value, str):
+            return
+        candidate = value.strip()
+        parsed = urlparse(candidate)
+        if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+            return
+        if candidate not in source_urls:
+            source_urls.append(candidate)
+
+    for item in getattr(response, "output", []) or []:
+        action = getattr(item, "action", None)
+        for source in getattr(action, "sources", []) or []:
+            add_source(getattr(source, "url", None))
+
+        for content in getattr(item, "content", []) or []:
+            for annotation in getattr(content, "annotations", []) or []:
+                if getattr(annotation, "type", None) == "url_citation":
+                    add_source(getattr(annotation, "url", None))
+
+    return source_urls[:12]
+
 class JobUrlParseRequest(BaseModel):
     url: HttpUrl
     resume_skills: list[str] = Field(default_factory=list)
@@ -392,7 +419,7 @@ class ParsedJobAnalysis(BaseModel):
     # 3. 출처·신뢰도 및 차이 안내
     company_info_sources: list[str] = Field(
         default_factory=list,
-        description="기업 정보를 확인한 외부 사이트명 목록 (예: 크레딧잡, 잡플래닛, 사람인 기업정보, 전자공시 등)",
+        description="기업 정보를 확인한 공식 사이트명 목록. 응답의 출처 링크는 실제 웹 검색 결과에서 별도로 추가합니다.",
     )
     company_info_status: Literal["verified", "unknown", "mismatch"] = Field(
         default="unknown",
@@ -455,9 +482,11 @@ def parse_and_create_job(
 
     try:
         response = client.responses.parse(
-            model="gpt-6-luna",
+            model="gpt-6.2-astra",
             reasoning={"effort": "low"},
             tools=[{"type": "web_search"}],
+            tool_choice="required",
+            include=["web_search_call.action.sources"],
             max_tool_calls=2,
             input=[
                 {
@@ -470,13 +499,13 @@ def parse_and_create_job(
                         "필요 경력(required_experience), 필요 자격증(required_certifications), 필수 기술 스택(required_skills), "
                         "주요 업무(description), 기타 필수 자격요건(required_qualifications), 우대사항(preferred_qualifications), 공고 내 복지(official_benefits)\n"
                         "   - 외부 사이트 기업 분석: 연봉/성과급, 외부 복지(external_benefits), 매출액/영업이익, 인원 증감률, 워라밸, 근속연수, 채용 빈도, 관련 뉴스\n"
-                        "2) 연봉·복지·재무·근속연수 등 외부 정보에는 반드시 확인한 출처 사이트명(company_info_sources)을 기록하세요.\n"
+                        "2) 연봉·복지·재무·근속연수 등 외부 정보에는 검색 결과에서 실제 확인한 출처 사이트명(company_info_sources)을 기록하세요. 출처를 지어내지 마세요.\n"
                         "3) 자료가 없거나 사이트 간 수치가 서로 다를 경우 절대 추측해 메우지 말고:\n"
                         "   - 없는 항목은 '자료 없음'으로 표기하고 company_info_status를 'unknown'으로 설정하세요.\n"
                         "   - 사이트 간 정보나 공고 원문과 외부 정보가 상충하면 company_info_status를 'mismatch'로 설정하고 data_discrepancy_note에 차이를 명확히 안내하세요.\n"
                         "4) 외부 기업 정보 검색은 최대 2회로 제한하고, 공식 자료와 신뢰도 높은 출처를 우선하세요. 찾지 못한 수치는 재검색을 반복하지 말고 '자료 없음'으로 표기하세요.\n"
                         "5) 합격 전략(ai_strategy)은 확정적인 합격 확률 표현 대신, 부족한 경험이나 역량을 어떻게 보완할지 중심으로 작성하세요.\n"
-                        "6) 모든 필드 값에 마크다운 링크([출처](URL))나 URL을 절대 포함하지 말고 순수 텍스트만 작성하세요."
+                        "6) company_info_sources 외의 모든 필드 값에는 마크다운 링크([출처](URL))나 URL을 포함하지 말고 순수 텍스트만 작성하세요."
                     ),
                 },
                 {
@@ -487,6 +516,8 @@ def parse_and_create_job(
             text_format=ParsedJobAnalysis,
         )
         parsed: ParsedJobAnalysis = response.output_parsed
+        if parsed is None:
+            raise ValueError("OpenAI returned no structured job analysis")
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
@@ -509,12 +540,16 @@ def parse_and_create_job(
     parsed.work_life_balance = _clean_text(parsed.work_life_balance, 500) or "자료 없음"
     parsed.hiring_frequency = _clean_text(parsed.hiring_frequency, 500) or "자료 없음"
     parsed.recent_news = [_clean_text(n, 300) for n in parsed.recent_news if n.strip()]
-    parsed.company_info_sources = [_clean_text(s, 100) for s in parsed.company_info_sources if s.strip()]
+    parsed.company_info_sources = _web_search_source_urls(response)
     parsed.data_discrepancy_note = _clean_text(parsed.data_discrepancy_note, 1000)
     parsed.ai_strategy = _clean_text(parsed.ai_strategy, 3000)
 
 
-    sources_text = ", ".join(parsed.company_info_sources) if parsed.company_info_sources else "출처 미확인"
+    sources_text = ", ".join(
+        urlparse(source).hostname.removeprefix("www.")
+        for source in parsed.company_info_sources
+        if urlparse(source).hostname
+    ) or "출처 미확인"
     company_info_summary = _clean_text(
         f"[출처: {sources_text}] "
         f"[연봉/성과급] {parsed.salary_and_bonus} / "

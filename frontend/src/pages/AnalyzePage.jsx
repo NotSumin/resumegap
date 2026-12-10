@@ -717,7 +717,23 @@ export default function AnalyzePage() {
                       <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-emerald-100 pt-3 text-[10px] text-slate-500">
                         <span className="font-bold text-slate-600">출처</span>
                         {companyInfoSources.length > 0
-                          ? companyInfoSources.map((source, idx) => <span key={`source-${idx}`} className="rounded-full bg-white px-2.5 py-1 ring-1 ring-slate-200">{source}</span>)
+                          ? companyInfoSources.map((source, idx) => {
+                              let sourceUrl = '';
+                              let sourceLabel = source;
+                              try {
+                                const parsedUrl = new URL(source);
+                                if (parsedUrl.protocol === 'http:' || parsedUrl.protocol === 'https:') {
+                                  sourceUrl = parsedUrl.href;
+                                  sourceLabel = parsedUrl.hostname.replace(/^www\./, '');
+                                }
+                              } catch {
+                                // Keep previously saved site labels as plain text.
+                              }
+                              const sourceClass = 'rounded-full bg-white px-2.5 py-1 ring-1 ring-slate-200';
+                              return sourceUrl
+                                ? <a key={`source-${idx}`} href={sourceUrl} target="_blank" rel="noopener noreferrer" className={`${sourceClass} text-emerald-800 underline decoration-emerald-300 underline-offset-2 hover:text-emerald-950`} aria-label={`${sourceLabel} 출처 링크, 새 탭에서 열기`}>{sourceLabel}</a>
+                                : <span key={`source-${idx}`} className={sourceClass}>{source}</span>;
+                            })
                           : <span>확인된 출처 없음</span>}
                         {companyInfoCheckedAt && <span className="ml-auto">확인일 {companyInfoCheckedAt}</span>}
                       </div>
