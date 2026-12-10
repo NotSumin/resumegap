@@ -1177,7 +1177,8 @@ select:focus {
 .saved-job-card-footer a { display: inline-flex; align-items: center; gap: 4px; color: #087b60; font-weight: 750; text-decoration: none; }
 .saved-job-card-footer a:hover { text-decoration: underline; text-underline-offset: 3px; }
 @media (min-width: 1024px) {
-  .usage-step-connector { position: absolute; z-index: 0; top: 20px; right: calc(12.5% - 4.5px); left: calc(12.5% - 4.5px); display: block; height: 1px; background: rgba(47, 111, 68, .24); }
+  .usage-step-connector { position: absolute; z-index: 0; top: 20px; right: calc(12.5% - 4.5px); left: calc(12.5% - 4.5px); display: block; height: 1px; background: linear-gradient(90deg, rgba(47, 111, 68, .06), rgba(47, 111, 68, .2) 18%, rgba(47, 111, 68, .2) 82%, rgba(47, 111, 68, .06)); }
+  .usage-step-arrow { color: rgba(47, 111, 68, .62); filter: drop-shadow(0 0 2px rgba(255, 255, 255, .9)); }
 }
 @media (max-width: 700px) {
   .section-heading-actions { width: 100%; justify-content: flex-start; }
