@@ -43,7 +43,6 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
-app.include_router(template.router)
 
 cors_origins = [
     origin.strip()
@@ -96,6 +95,8 @@ app.include_router(documents.router, prefix="/api")
 app.include_router(interviews.router, prefix="/api")
 app.include_router(dashboard.router, prefix="/api")
 app.include_router(comparisons.router, prefix="/api")
+app.include_router(template.router)
+app.include_router(cover_letter.router)
 app.include_router(cover_letter.router)
 
 
@@ -110,6 +111,58 @@ def read_root() -> dict[str, str]:
 app.include_router(stats.router, prefix="/api")
 app.include_router(chat.router, prefix="/api")
 app.include_router(trash.router, prefix="/api")
+
+from fastapi import UploadFile, File, Form
+from fastapi.responses import Response
+from urllib.parse import quote
+import json, base64, fitz
+from app.routers.template import build_filled_native_file, convert_file_via_soffice
+
+@app.post("/api/resume/fill-native-template", tags=["Resume Template"])
+async def direct_fill_native_template(
+    file: UploadFile = File(...),
+    resume_data: str = Form(...)
+):
+    parsed_data = json.loads(resume_data)
+    raw_bytes = await file.read()
+    output_bytes, out_filename, media_type = build_filled_native_file(
+        file.filename or "resume_template.docx", raw_bytes, parsed_data
+    )
+    encoded_filename = quote(out_filename)
+    suffix = Path(out_filename).suffix
+    return Response(
+        content=output_bytes,
+        media_type=media_type,
+        headers={
+            "Content-Disposition": f"attachment; filename=\"filled_resume{suffix}\"; filename*=UTF-8''{encoded_filename}"
+        },
+    )
+
+@app.post("/api/resume/parse-custom-template", tags=["Resume Template"])
+async def direct_parse_custom_template(
+    file: UploadFile = File(...),
+    resume_data: str = Form(...)
+):
+    parsed_data = json.loads(resume_data)
+    raw_bytes = await file.read()
+    filename = file.filename or "resume_template.docx"
+
+    filled_bytes, out_filename, _ = build_filled_native_file(filename, raw_bytes, parsed_data)
+    filled_ext = Path(out_filename).suffix.lower()
+
+    if filled_ext == ".pdf":
+        pdf_bytes = filled_bytes
+    else:
+        pdf_bytes = convert_file_via_soffice(filled_bytes, filled_ext, "pdf")
+
+    pdf_doc = fitz.open(stream=pdf_bytes, filetype="pdf")
+    pages_b64 = []
+    for page in pdf_doc:
+        pix = page.get_pixmap(dpi=150)
+        pages_b64.append(base64.b64encode(pix.tobytes("png")).decode("utf-8"))
+    pdf_doc.close()
+
+    return {"pages": pages_b64}
 
 
 @app.get("/health", tags=["health"])

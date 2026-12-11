@@ -5,11 +5,12 @@ import zipfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from uuid import uuid4
+import asyncio
 
 from dotenv import load_dotenv
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile, status
 from fastapi.responses import FileResponse
-from openai import OpenAI
+from openai import AsyncOpenAI
 from pydantic import BaseModel, Field
 from pypdf import PdfReader
 
@@ -17,6 +18,8 @@ from app import database, guest_store
 from app.auth import get_optional_user
 from app.config import get_openai_api_key
 from app.schemas import ResumeCreate, ResumeResponse, ResumeUpdate
+from app.routers.template import build_filled_native_file, convert_file_via_soffice
+
 
 load_dotenv()
 
@@ -427,7 +430,6 @@ def _extract_xlsx_rows(zf: zipfile.ZipFile) -> list[list[str]]:
                         rows_data.append(row_vals)
     return rows_data
 
-
 def _extract_office_and_hwp(filename: str, file_bytes: bytes) -> tuple[str, str, list[list[str]]]:
     ext = Path(filename).suffix.lower()
 
@@ -439,18 +441,28 @@ def _extract_office_and_hwp(filename: str, file_bytes: bytes) -> tuple[str, str,
         workbook = xlrd.open_workbook(file_contents=file_bytes, on_demand=True)
         rows = []
         for sheet in workbook.sheets():
-            for row_index in range(sheet.nrows):
-                values = [str(value).strip() for value in sheet.row_values(row_index) if str(value).strip()]
+            max_r = min(sheet.nrows, 200)
+            for row_index in range(max_r):
+                values = [str(value).strip() for value in sheet.row_values(row_index)[:50] if str(value).strip()]
                 if values:
                     rows.append(values)
         workbook.release_resources()
         return "\n".join(" | ".join(row) for row in rows), "", rows
 
     if ext == ".xlsx":
+        import openpyxl
         with zipfile.ZipFile(io.BytesIO(file_bytes)) as zf:
             photo_url = _extract_portrait_photo(zf)
-            rows = _extract_xlsx_rows(zf)
-            return "\n".join(" | ".join(r) for r in rows), photo_url, rows
+
+        wb = openpyxl.load_workbook(io.BytesIO(file_bytes), read_only=True, data_only=True)
+        rows = []
+        for sheet in wb.worksheets:
+            for row in sheet.iter_rows(max_row=200, max_col=50, values_only=True):
+                values = [str(v).strip() for v in row if v is not None and str(v).strip()]
+                if values:
+                    rows.append(values)
+        wb.close()
+        return "\n".join(" | ".join(r) for r in rows), photo_url, rows
 
     if ext == ".docx":
         with zipfile.ZipFile(io.BytesIO(file_bytes)) as zf:
@@ -483,10 +495,12 @@ def _extract_office_and_hwp(filename: str, file_bytes: bytes) -> tuple[str, str,
             import olefile
             with olefile.OleFileIO(io.BytesIO(file_bytes)) as ole:
                 if ole.exists("PrvText"):
-                    return ole.openstream("PrvText").read().decode("utf-16le", errors="ignore").strip(), "", []
+                    text = ole.openstream("PrvText").read().decode("utf-16le", errors="ignore").strip()
+                    if text:
+                        return text, "", []
         except Exception:
             pass
-        decoded = file_bytes.decode("utf-16le", errors="ignore")
+        decoded = file_bytes[:500_000].decode("utf-16le", errors="ignore")
         lines = ["".join(ch for ch in line if ch.isprintable()).strip() for line in decoded.splitlines()]
         meaningful = [l for l in lines if len(l) >= 2 and any("가" <= c <= "힣" for c in l)]
         return "\n".join(meaningful[:300]).strip(), "", []
@@ -712,6 +726,8 @@ async def extract_resume_info(
     xlsx_rows: list[list[str]] = []
     filename = file.filename if file and file.filename else ""
 
+    print(f">>> [1/4] 요청 수신: filename={filename}, use_ai={use_ai}", flush=True)
+
     if file is not None and filename:
         ext = Path(filename).suffix.lower()
         allowed_exts = {".pdf", ".hwp", ".hwpx", ".xlsx", ".xls", ".docx"}
@@ -728,12 +744,15 @@ async def extract_resume_info(
             )
         try:
             if ext == ".pdf":
-                raw_text, pdf_anchors = _extract_pdf_text_and_anchors(file_bytes)
+                raw_text, pdf_anchors = await asyncio.to_thread(_extract_pdf_text_and_anchors, file_bytes)
                 pdf_file_id = f"{uuid4()}.pdf"
                 (UPLOAD_DIR / pdf_file_id).write_bytes(file_bytes)
             else:
-                raw_text, extracted_photo, xlsx_rows = _extract_office_and_hwp(filename, file_bytes)
+                raw_text, extracted_photo, xlsx_rows = await asyncio.to_thread(
+                    _extract_office_and_hwp, filename, file_bytes
+                )
         except Exception as exc:
+            print(f">>> [에러] 문서 추출 실패: {exc}", flush=True)
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"문서 텍스트 추출에 실패했습니다: {exc}",
@@ -742,13 +761,19 @@ async def extract_resume_info(
     if not raw_text:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="이력서 파일을 입력해 주세요.")
 
-    structured = _parse_structured_fields(raw_text, filename, xlsx_rows)
+    # 정규식(Regex) 무한 역추적 방지를 위해 파싱 대상 텍스트 길이 제한
+    safe_raw_text = raw_text[:30000]
+    print(f">>> [2/4] 텍스트 추출 완료 (길이: {len(raw_text)}자) -> 구조화 파싱 시작", flush=True)
+
+    structured = await asyncio.to_thread(_parse_structured_fields, safe_raw_text, filename, xlsx_rows)
+    print(">>> [3/4] 구조화 파싱 완료", flush=True)
+
     known_skills = (
         "Python", "FastAPI", "Django", "Java", "Spring", "JavaScript", "TypeScript",
         "React", "Vue", "Node.js", "MySQL", "PostgreSQL", "MongoDB", "AWS", "Azure",
         "Docker", "Kubernetes", "Git", "Figma", "Excel", "PowerPoint", "SQL", "CAD", "CATIA", "Auto", "PLC",
     )
-    lowered_text = raw_text.casefold()
+    lowered_text = safe_raw_text.casefold()
     extracted_skills = [skill for skill in known_skills if skill.casefold() in lowered_text]
 
     summary_parts = []
@@ -760,9 +785,8 @@ async def extract_resume_info(
     auto_summary = " ".join(summary_parts) if summary_parts else "첨부된 이력서에서 주요 학력·교육·경력·자격 사항을 추출했습니다."
 
     api_key = get_openai_api_key()
-    # Local parsing is the fast default. AI extraction is opt-in so uploads do
-    # not block on a remote model request; users can still request it explicitly.
     if not api_key or not use_ai:
+        print(">>> [4/4] 로컬 파싱 응답 반환 완료", flush=True)
         return ResumeExtractResponse(
             extracted_text=raw_text[:15000],
             pdf_file_id=pdf_file_id,
@@ -775,9 +799,9 @@ async def extract_resume_info(
             **structured,
         )
 
-    client = OpenAI(api_key=api_key)
+    client = AsyncOpenAI(api_key=api_key, timeout=25.0)
     try:
-        response = client.responses.parse(
+        response = await client.responses.parse(
             model="gpt-6-luna",
             reasoning={"effort": "low"},
             input=[
@@ -819,8 +843,10 @@ async def extract_resume_info(
         parsed.extracted_text = raw_text[:15000]
         parsed.pdf_file_id = pdf_file_id
         parsed.pdf_anchors = pdf_anchors
+        print(">>> [4/4] AI 파싱 응답 반환 완료", flush=True)
         return parsed
-    except Exception:
+    except Exception as exc:
+        print(f">>> [4/4] AI 파싱 실패(로컬 폴백 반환): {exc}", flush=True)
         return ResumeExtractResponse(
             extracted_text=raw_text[:15000],
             pdf_file_id=pdf_file_id,
@@ -832,6 +858,7 @@ async def extract_resume_info(
             weaknesses=["세부 내용을 확인 후 보완해 주세요."],
             **structured,
         )
+
 @router.post("", response_model=ResumeResponse, status_code=status.HTTP_201_CREATED, summary="이력서 등록")
 def create_resume(
     payload: ResumeCreate,
