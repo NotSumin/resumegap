@@ -78,6 +78,10 @@ export async function apiUpload(path, formData, options = {}) {
   headers.set('Accept', 'application/json')
   const token = getAccessToken()
   if (token) headers.set('Authorization', `Bearer ${token}`)
+
+  const controller = new AbortController()
+  const timeoutId = setTimeout(() => controller.abort(), 20000)
+
   let response
   try {
     response = await fetch(apiUrl(path), {
@@ -86,10 +90,17 @@ export async function apiUpload(path, formData, options = {}) {
       body: formData,
       headers,
       credentials: 'include',
+      signal: controller.signal,
     })
-  } catch {
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      throw new ApiError('파일 분석 시간이 초과되었습니다(20초). 백엔드 파싱 로직을 확인해 주세요.')
+    }
     throw new ApiError('서버에 연결할 수 없습니다. 백엔드 서버가 실행 중인지 확인해 주세요.')
+  } finally {
+    clearTimeout(timeoutId)
   }
+
   const payload = await parseResponse(response)
   if (!response.ok) throw new ApiError(detailMessage(payload, '요청을 처리하지 못했습니다.'), response.status)
   return payload
