@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, ChevronDown, FileText, Link2, Loader2, LogIn, Sparkles } from 'lucide-react';
+import { ArrowRight, BriefcaseBusiness, ChevronDown, FileText, Loader2, LogIn, PenTool, Sparkles } from 'lucide-react';
 import { apiRequest } from '../api.js';
 import ReportPage from '../components/ReportPage.jsx';
 import CoverLetterFeedbackReport from '../components/CoverLetterFeedbackReport.jsx';
@@ -46,7 +46,8 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
   const [resumeId, setResumeId] = useState('');
   const [coverLetters, setCoverLetters] = useState([]);
   const [coverLetterId, setCoverLetterId] = useState('');
-  const [jobUrl, setJobUrl] = useState('');
+  const [jobs, setJobs] = useState([]);
+  const [jobId, setJobId] = useState('');
   const [reportData, setReportData] = useState(null);
   const reportRef = useRef(null);
   const [isLoadingInputs, setIsLoadingInputs] = useState(true);
@@ -66,6 +67,8 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
       setResumeId('');
       setCoverLetters([]);
       setCoverLetterId('');
+      setJobs([]);
+      setJobId('');
       setIsLoadingInputs(false);
       return () => {
         active = false;
@@ -74,8 +77,8 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
 
     setIsLoadingInputs(true);
     setErrorMsg('');
-    Promise.all([apiRequest('/resumes'), apiRequest('/documents')])
-      .then(([resumeRecords, documentRecords]) => {
+    Promise.all([apiRequest('/resumes'), apiRequest('/documents'), apiRequest('/jobs')])
+      .then(([resumeRecords, documentRecords, jobRecords]) => {
         if (!active) return;
         const savedResumes = Array.isArray(resumeRecords) ? resumeRecords : [];
         const savedCoverLetters = (Array.isArray(documentRecords) ? documentRecords : []).filter(
@@ -85,9 +88,11 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
         setResumeId('');
         setCoverLetters(savedCoverLetters);
         setCoverLetterId('');
+        setJobs(Array.isArray(jobRecords) ? jobRecords : []);
+        setJobId('');
       })
       .catch((error) => {
-        if (active) setErrorMsg(error.message || '저장된 이력서와 자소서를 불러오지 못했습니다.');
+        if (active) setErrorMsg(error.message || '저장된 이력서, 자소서와 채용 공고를 불러오지 못했습니다.');
       })
       .finally(() => {
         if (active) setIsLoadingInputs(false);
@@ -102,6 +107,7 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
   const selectedResumeText = getResumeText(selectedResume);
   const selectedCoverLetter = coverLetters.find((document) => document.id === coverLetterId);
   const selectedCoverLetterText = selectedCoverLetter?.content?.trim() || '';
+  const selectedJob = jobs.find((job) => job.id === jobId);
   const hasResume = Boolean(selectedResumeText.trim());
   const hasCoverLetter = Boolean(selectedCoverLetterText);
 
@@ -125,45 +131,20 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
       return;
     }
 
-    let parsedUrl;
-    try {
-      const rawUrl = jobUrl.trim().replace(/[.,;)]*$/, '');
-      const absoluteUrl = rawUrl.startsWith('//')
-        ? `https:${rawUrl}`
-        : /^[a-z][a-z0-9+.-]*:\/\//i.test(rawUrl)
-          ? rawUrl
-          : `https://${rawUrl}`;
-      parsedUrl = new URL(absoluteUrl);
-    } catch {
-      setErrorMsg('채용 공고 주소를 확인해 주세요. 예: https://www.saramin.co.kr/...');
+    if (!selectedJob) {
+      setErrorMsg('AI 코칭에 사용할 채용 공고를 선택해 주세요.');
       return;
     }
-    if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
-      setErrorMsg('채용 공고 URL은 http 또는 https 주소여야 합니다.');
-      return;
-    }
-    setJobUrl(parsedUrl.toString());
 
     setIsSubmitting(true);
     try {
-      const parsedJob = await apiRequest('/jobs/parse-url', {
-        method: 'POST',
-        body: {
-          url: parsedUrl.toString(),
-          resume_skills: hasResume ? selectedResume.skills || [] : [],
-          resume_summary: hasResume
-            ? selectedResume.summary || selectedResume.content || selectedResumeText
-            : '',
-        },
-      });
-
       const [analysis, coverLetterAnalysis] = await Promise.all([
         hasResume
           ? apiRequest('/analyses', {
               method: 'POST',
               body: {
                 resume_id: selectedResume.id,
-                job_id: parsedJob.job.id,
+                job_id: selectedJob.id,
               },
             })
           : Promise.resolve(null),
@@ -171,7 +152,7 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
           ? apiRequest('/analyses/cover-letter', {
               method: 'POST',
               body: {
-                job_text: getJobText(parsedJob.job),
+                job_text: getJobText(selectedJob),
                 cover_letter_text: selectedCoverLetterText,
               },
             })
@@ -181,7 +162,7 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
       setReportData({
         analysis,
         resume: hasResume ? selectedResume : null,
-        job: parsedJob.job,
+        job: selectedJob,
         coverLetterAnalysis,
         coverLetter: hasCoverLetter ? selectedCoverLetter : null,
       });
@@ -216,7 +197,7 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
                 이력서와 자소서를 <span className="text-emerald-700">채용 공고에 맞춰</span> 개선해 보세요
               </h1>
               <p className="mt-2 text-sm leading-6 text-slate-600 lg:whitespace-nowrap">
-                저장된 이력서 또는 자소서를 채용 공고 URL과 함께 분석합니다. 로그인 후 이용해 주세요.
+                저장된 이력서 또는 자소서와 채용 공고를 선택해 분석합니다. 로그인 후 이용해 주세요.
               </p>
             </div>
           </div>
@@ -252,7 +233,7 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
               이력서와 자소서를 <span className="text-emerald-700">채용 공고에 맞춰</span> 개선해 보세요
             </h1>
             <p className="mt-2 text-sm leading-6 text-slate-600 lg:whitespace-nowrap">
-              이력서 또는 자소서와 공고 URL을 입력하면, 선택한 자료에 대해서만 AI 맞춤 피드백을 제공합니다.
+              이력서 또는 자소서와 저장된 채용 공고를 선택하면, 선택한 자료에 대해서만 AI 맞춤 피드백을 제공합니다.
             </p>
           </div>
         </div>
@@ -265,10 +246,46 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
       )}
 
       <form onSubmit={handleSubmit} className="bg-white rounded-3xl border border-[#d7e2d8] p-6 md:p-8 shadow-xs space-y-6">
+        <div className="space-y-2">
+          <label htmlFor="job-posting" className="flex items-center gap-2 text-sm font-extrabold text-[#162419]">
+            <BriefcaseBusiness className="h-4 w-4 text-[#2f6f44]" />
+            채용 공고
+          </label>
+          <div className="relative">
+            <select
+              id="job-posting"
+              value={jobId}
+              onChange={(event) => setJobId(event.target.value)}
+              disabled={isLoadingInputs}
+              className="w-full appearance-none rounded-xl border border-[#c7d6c9] bg-[#fbfdfb] py-3 pl-4 pr-12 text-sm text-[#162419] outline-none focus:border-[#2f6f44] disabled:cursor-not-allowed disabled:opacity-60"
+              required
+            >
+              <option value="">저장된 채용 공고 선택</option>
+              {jobs.map((job) => (
+                <option key={job.id} value={job.id}>
+                  {job.company} · {job.title}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#718174]" />
+          </div>
+          {jobs.length === 0 && !isLoadingInputs ? (
+            <p className="text-xs text-[#718174]">
+              저장된 채용 공고가 없습니다.{' '}
+              <Link to="/mypage" className="font-bold text-[#2f6f44] underline">
+                마이페이지에서 등록
+              </Link>
+            </p>
+          ) : (
+            <p className="text-xs text-[#718174]">마이페이지에 저장된 공고 중 하나를 선택해 주세요.</p>
+          )}
+        </div>
+
         <div className="grid gap-6 md:grid-cols-2">
           <div className="space-y-4">
             <div className="space-y-2">
-              <label htmlFor="resume-selection" className="block text-sm font-extrabold text-[#162419]">
+              <label htmlFor="resume-selection" className="flex items-center gap-2 text-sm font-extrabold text-[#162419]">
+                <FileText className="h-4 w-4 text-[#2f6f44]" />
                 이력서
               </label>
               {isLoadingInputs ? (
@@ -326,7 +343,8 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
 
           <div className="space-y-4">
             <div className="space-y-2">
-              <label htmlFor="cover-letter-selection" className="block text-sm font-extrabold text-[#162419]">
+              <label htmlFor="cover-letter-selection" className="flex items-center gap-2 text-sm font-extrabold text-[#162419]">
+                <PenTool className="h-4 w-4 text-[#2f6f44]" />
                 자소서
               </label>
               {isLoadingInputs ? (
@@ -378,28 +396,9 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
           </div>
         </div>
 
-        <div className="space-y-2">
-          <label htmlFor="job-posting-url" className="block text-sm font-extrabold text-[#162419]">
-            채용 공고 URL
-          </label>
-          <div className="relative">
-            <Link2 className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-[#718174]" />
-            <input
-              id="job-posting-url"
-              type="url"
-              value={jobUrl}
-              onChange={(event) => setJobUrl(event.target.value)}
-              placeholder="채용 공고 링크(URL)를 붙여넣으세요 (예: https://saramin.co.kr...)"
-              className="w-full rounded-xl border border-[#c7d6c9] bg-[#fbfdfb] py-3 pl-11 pr-4 text-sm text-[#162419] outline-none focus:border-[#2f6f44]"
-              required
-            />
-          </div>
-          <p className="text-xs text-[#718174]">공개된 채용 공고 페이지 주소를 입력해 주세요.</p>
-        </div>
-
         <button
           type="submit"
-          disabled={isLoadingInputs || !jobUrl.trim() || isSubmitting}
+          disabled={isLoadingInputs || !jobId || (!resumeId && !coverLetterId) || isSubmitting}
           className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#2f6f44] px-5 py-3.5 text-sm font-extrabold text-white transition hover:bg-[#245a36] disabled:cursor-not-allowed disabled:opacity-50"
         >
           {isSubmitting ? (
@@ -415,6 +414,44 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
           )}
         </button>
       </form>
+
+      {isSubmitting && (
+        <div
+          role="status"
+          aria-live="polite"
+          aria-label="AI 맞춤 코칭 분석 중"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs print:hidden"
+        >
+          <div className="w-full max-w-md space-y-5 rounded-3xl border border-[#b5d9be] bg-[#fbfdfb] p-7 text-center shadow-2xl">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#e3f0e5] text-[#2f6f44]">
+              <Loader2 className="h-8 w-8 animate-spin" />
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="text-base font-black text-[#162419]">AI 맞춤 코칭을 준비하고 있습니다</h3>
+              <p className="text-xs leading-relaxed text-[#546657]">
+                선택한 이력서·자소서와 채용 공고의 조건을 대조하고 있어요.
+              </p>
+            </div>
+            <div className="space-y-2 rounded-2xl border border-[#dfeadf] bg-[#f4f7f4] p-4 text-left text-xs">
+              <p className="flex items-center gap-2 font-bold text-[#2f6f44]">
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#dfeadf] text-[10px]">1</span>
+                선택한 자료를 확인하고 있어요
+              </p>
+              <p className="flex items-center gap-2 font-bold text-[#546657]">
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-white text-[10px]">2</span>
+                공고 요건과의 매칭 항목을 분석하고 있어요
+              </p>
+              <p className="flex items-center gap-2 font-bold text-[#546657]">
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-white text-[10px]">3</span>
+                맞춤 개선 피드백을 생성하고 있어요
+              </p>
+            </div>
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#e3f0e5]">
+              <div className="h-full w-2/3 animate-pulse rounded-full bg-[#2f6f44]" />
+            </div>
+          </div>
+        </div>
+      )}
 
       {reportData?.analysis && (
         <div ref={reportRef} className="scroll-mt-44">
