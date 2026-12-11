@@ -506,6 +506,8 @@ def _extract_office_and_hwp(filename: str, file_bytes: bytes) -> tuple[str, str,
         return "\n".join(meaningful[:300]).strip(), "", []
 
     raise ValueError("지원하지 않는 파일 형식입니다.")
+
+
 def _parse_structured_fields(raw_text: str, filename: str = "", rows: list[list[str]] | None = None) -> dict:
     lines = [line.strip() for line in raw_text.splitlines() if line.strip()]
     joined = "\n".join(lines)
@@ -817,6 +819,8 @@ async def extract_resume_info(
             text_format=ResumeExtractResponse,
         )
         parsed: ResumeExtractResponse = response.output_parsed
+        if parsed is None:
+            raise RuntimeError("AI returned an empty resume extraction response")
         if not parsed.name or parsed.name in {"한글", "영문", "지원자"}:
             parsed.name = structured["name"]
         if not parsed.birth:

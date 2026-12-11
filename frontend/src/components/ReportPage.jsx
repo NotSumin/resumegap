@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react';
 import { Link, useParams, useLocation } from 'react-router-dom';
 import {
-  Printer, Sparkles, AlertTriangle, CheckCircle2, Copy, Check,
-  FileEdit, MessageSquareHeart, ArrowLeft, Layers, Target, Loader2,
-  CheckSquare, FileText, Globe, ExternalLink
+  Printer, AlertTriangle,
+  FileEdit, MessageSquareHeart, ArrowLeft, Target, Loader2,
+  CheckSquare, ExternalLink
 } from 'lucide-react';
 import AnnotatedPdfViewer, { extractPdfjsAnchors } from './AnnotatedPdfViewer';
+import ResumeCoachingPreview from './ResumeCoachingPreview';
 import { apiRequest, apiUrl } from '../api.js';
 
 const STATUS_BADGE = {
@@ -48,13 +49,6 @@ const NOTE_BADGE = {
   },
 };
 
-function formatDate(isoStr) {
-  if (!isoStr) return '';
-  const d = new Date(isoStr);
-  if (Number.isNaN(d.getTime())) return '';
-  return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
-}
-
 export default function ReportPage({ reportData, onReset }) {
   const { id: routeId } = useParams();
   const location = useLocation();
@@ -65,10 +59,11 @@ export default function ReportPage({ reportData, onReset }) {
   const [job, setJob] = useState(reportData?.job || location.state?.job || null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
-  const [copiedIdx, setCopiedIdx] = useState(null);
   const [pdfPins, setPdfPins] = useState([]);
-  const pdfFileId = reportData?.pdfFileId || location.state?.pdfFileId || '';
+  const pdfFileId = location.state?.pdfFileId || '';
   const pdfAnchors = reportData?.pdfAnchors || location.state?.pdfAnchors || [];
+  const visualResume = reportData?.visualResume || location.state?.visualResume || null;
+  const visualResumeAnchors = reportData?.visualResumeAnchors || location.state?.visualResumeAnchors || [];
   const [isAnnotating, setIsAnnotating] = useState(false);
   const [annotationError, setAnnotationError] = useState('');
 
@@ -100,11 +95,16 @@ export default function ReportPage({ reportData, onReset }) {
           try {
             const resolvedAnchors = pdfFileId
               ? await extractPdfjsAnchors(apiUrl(`/resumes/files/${encodeURIComponent(pdfFileId)}`))
-              : [];
+              : visualResume
+                ? visualResumeAnchors
+                : pdfAnchors;
 
             const data = await apiRequest(`/analyses/${currentAnalysis.id}/annotate-resume`, {
               method: 'POST',
-              body: { pdf_anchors: resolvedAnchors },
+              body: {
+                pdf_anchors: resolvedAnchors,
+                resume_view: visualResume && !pdfFileId ? 'visual' : 'pdf',
+              },
             });
             if (isMounted) setPdfPins(data.pins || []);
           } catch (err) {
@@ -127,12 +127,6 @@ export default function ReportPage({ reportData, onReset }) {
       isMounted = false;
     };
   }, [id, reportData]);
-
-  const handleCopy = (text, idx) => {
-    navigator.clipboard.writeText(text);
-    setCopiedIdx(idx);
-    setTimeout(() => setCopiedIdx(null), 1800);
-  };
 
   if (loading) {
     return (
@@ -309,10 +303,14 @@ export default function ReportPage({ reportData, onReset }) {
           <div>
             <h2 className="text-lg font-extrabold text-stone-900 flex items-center gap-2">
               <FileEdit className="w-5 h-5 text-amber-500" />
-              <span>원본 PDF 이력서 & AI 첨삭 코멘트</span>
+              <span>{pdfFileId ? '원본 PDF 이력서 & AI 첨삭 코멘트' : visualResume ? '작성 이력서 양식 & AI 첨삭 코멘트' : '원본 PDF 이력서 & AI 첨삭 코멘트'}</span>
             </h2>
             <p className="text-xs text-stone-500 mt-1">
-              업로드한 PDF 원본 디자인 그대로 위에 공고 기준 추가·보완할 기술과 문장 위치를 핀으로 표시했습니다.
+              {pdfFileId
+                ? '페이지 1에서 업로드한 원본 PDF에 공고 기준 개선 코멘트를 핀으로 표시했습니다.'
+                : visualResume
+                  ? '선택한 이력서 데이터를 작성 양식으로 표시하고, 공고 기준 개선 코멘트를 해당 섹션에 핀으로 표시했습니다.'
+                  : '업로드한 PDF 원본 디자인 그대로 위에 공고 기준 추가·보완할 기술과 문장 위치를 핀으로 표시했습니다.'}
             </p>
           </div>
           {isAnnotating && (
@@ -331,8 +329,14 @@ export default function ReportPage({ reportData, onReset }) {
 
         {pdfFileId ? (
           <AnnotatedPdfViewer
-            pdfUrl={apiUrl(`/resumes/files/${pdfFileId}`)}
+            pdfUrl={apiUrl(`/resumes/files/${encodeURIComponent(pdfFileId)}`)}
             pins={pdfPins}
+          />
+        ) : visualResume ? (
+          <ResumeCoachingPreview
+            resume={visualResume}
+            pins={pdfPins}
+            anchors={visualResumeAnchors}
           />
         ) : (
           <div className="p-5 rounded-2xl bg-[#FAF8F5] border border-stone-200/80 space-y-3">
@@ -353,115 +357,6 @@ export default function ReportPage({ reportData, onReset }) {
         )}
       </section>
 
-      {/* 3. 부족한 경험·역량 보완 방법 & 이력서 근거 */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <section className="bg-white rounded-3xl border border-stone-200/90 p-6 md:p-8 shadow-xs space-y-4">
-          <h2 className="text-lg font-extrabold text-stone-900 flex items-center gap-2">
-            <Sparkles className="w-5 h-5 text-amber-500" />
-            <span>부족한 경험 및 역량 보완 가이드</span>
-          </h2>
-          <p className="text-xs text-stone-500">
-            공고 요구 조건 대비 현재 이력서에서 보완하거나 구체화해야 할 실행 항목입니다.
-          </p>
-
-          {analysis.recommendations?.length > 0 ? (
-            <div className="space-y-3">
-              {analysis.recommendations.map((rec, idx) => (
-                <div key={idx} className="p-4 rounded-2xl bg-amber-50/60 border border-amber-200/80 flex items-start justify-between gap-3">
-                  <p className="text-xs text-stone-800 leading-relaxed flex-1">• {rec}</p>
-                  <button
-                    type="button"
-                    onClick={() => handleCopy(rec, idx)}
-                    className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-stone-100 border border-stone-200 rounded-lg text-[11px] font-bold text-stone-600 cursor-pointer"
-                  >
-                    {copiedIdx === idx ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
-                    <span>{copiedIdx === idx ? '복사됨' : '복사'}</span>
-                  </button>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="text-xs text-stone-500 bg-[#FAF8F5] p-4 rounded-2xl">
-              모든 필수 요구 기술이 이력서에 반영되어 있습니다. 프로젝트의 정량적 성과 수치를 더해 경쟁력을 높여보세요.
-            </p>
-          )}
-        </section>
-
-        <section className="bg-white rounded-3xl border border-stone-200/90 p-6 md:p-8 shadow-xs space-y-4">
-          <h2 className="text-lg font-extrabold text-stone-900 flex items-center gap-2">
-            <Layers className="w-5 h-5 text-emerald-600" />
-            <span>이력서에서 확인된 역량 근거</span>
-          </h2>
-          <p className="text-xs text-stone-500">
-            채용 공고의 요구 역량과 일치하는 이력서 내 실제 기술 및 경험 근거입니다.
-          </p>
-
-          {analysis.evidence?.length > 0 ? (
-            <div className="space-y-3">
-              {analysis.evidence.map((ev, idx) => (
-                <div key={idx} className="p-4 rounded-2xl bg-[#FAF8F5] border border-stone-200/80 space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold">
-                      {ev.skill}
-                    </span>
-                    <span className="text-[11px] text-stone-400">출처 섹션: {ev.source_section}</span>
-                  </div>
-                  <p className="text-xs text-stone-700 leading-relaxed">{ev.resume_evidence}</p>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="text-xs text-stone-500 bg-[#FAF8F5] p-4 rounded-2xl">
-              이력서 본문과 직접 매칭된 상세 문장 근거가 아직 없습니다. 보유 기술 스택과 프로젝트 설명을 보강해 보세요.
-            </p>
-          )}
-        </section>
-      </div>
-
-      {/* 4. 실제 공고 내용 vs 외부 기업 정보 구분 요약 */}
-      {job && (
-        <section className="bg-white rounded-3xl border border-stone-200/90 p-6 md:p-8 shadow-xs space-y-4">
-          <h2 className="text-lg font-extrabold text-stone-900 flex items-center gap-2">
-            <CheckCircle2 className="w-5 h-5 text-stone-700" />
-            <span>분석 기준 정보 (공고 원문 · 외부 기업 정보 구분)</span>
-          </h2>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="p-4 rounded-2xl bg-[#FAF8F5] border border-stone-200/80 space-y-2">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-stone-800 text-white font-bold">
-                  <FileText className="w-3 h-3" /> 실제 채용 공고 원문 기준
-                </span>
-                {job.source_checked_at && (
-                  <span className="text-stone-500">확인일: {formatDate(job.source_checked_at)}</span>
-                )}
-              </div>
-              <p className="text-xs text-stone-700 leading-relaxed">{job.description || '공고 설명 미기재'}</p>
-            </div>
-
-            <div className="p-4 rounded-2xl bg-blue-50/40 border border-blue-200/70 space-y-2">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-600 text-white font-bold">
-                  <Globe className="w-3 h-3" /> 외부 사이트 기업 정보 (참고용)
-                </span>
-                {job.company_info_checked_at && (
-                  <span className="text-stone-500">확인일: {formatDate(job.company_info_checked_at)}</span>
-                )}
-              </div>
-              <p className="text-xs text-stone-700 leading-relaxed">
-                {job.company_info || '외부 기업 정보가 등록되지 않았습니다.'}
-              </p>
-              {job.company_info_status !== 'verified' && (
-                <p className="text-[11px] text-amber-800 bg-amber-50 px-2.5 py-1.5 rounded-lg border border-amber-200">
-                  {job.company_info_status === 'mismatch'
-                    ? '※ 공고 원문과 외부 사이트 간 일부 정보 차이가 확인되어 주의가 필요합니다.'
-                    : '※ 일부 외부 기업 정보는 공개 자료가 부족하여 미확인 항목이 포함되어 있습니다.'}
-                </p>
-              )}
-            </div>
-          </div>
-        </section>
-      )}
     </div>
   );
 }

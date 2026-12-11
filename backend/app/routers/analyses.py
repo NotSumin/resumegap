@@ -21,7 +21,7 @@ from app.config import get_openai_api_key
 from app.auth import get_optional_user
 from app import guest_store
 from app.schemas import AnalysisRequest, AnalysisResponse
-from app.services.matching import analyze_match, analyze_requirements, build_evidence
+from app.services.matching import analyze_match, analyze_resume_job, build_evidence
 
 router = APIRouter(prefix="/analyses", tags=["analyses"])
 matching_service = MatchingService()
@@ -89,11 +89,7 @@ def _create_analysis(
             detail="채용 공고를 찾을 수 없습니다.",
         )
 
-    result = analyze_match(resume["skills"], job["required_skills"])
-    requirement_matches, qualification_recommendations = analyze_requirements(
-        resume, job
-    )
-    result["recommendations"].extend(qualification_recommendations)
+    result, requirement_matches = analyze_resume_job(resume, job)
     analysis = AnalysisResponse(
         id=str(uuid4()),
         resume_id=payload.resume_id,
@@ -201,6 +197,7 @@ class PdfAnchorInput(BaseModel):
     x_pct: float
     y_pct: float
     text: str = Field(..., max_length=1200)
+    section_key: str = Field(default="", max_length=80)
 
     @field_validator("text", mode="before")
     @classmethod
@@ -210,6 +207,7 @@ class PdfAnchorInput(BaseModel):
 
 class AnnotateResumeRequest(BaseModel):
     pdf_anchors: list[PdfAnchorInput] = Field(default_factory=list)
+    resume_view: Literal["pdf", "visual"] = "pdf"
 
 
 class PdfCommentPin(BaseModel):
@@ -291,7 +289,7 @@ def annotate_resume(
     anchors = payload.pdf_anchors if payload else []
     anchor_map = {a.anchor_id: a for a in anchors}
     anchor_lines = "\n".join(
-        f"- [anchor_id={a.anchor_id} | p.{a.page}] {a.text}"
+        f"- [anchor_id={a.anchor_id} | section={a.section_key or 'PDF'} | p.{a.page}] {a.text}"
         for a in anchors[:60]
     )
 
@@ -311,6 +309,41 @@ def annotate_resume(
     )
 
     client = OpenAI(api_key=api_key, timeout=45.0, max_retries=1)
+    if payload and payload.resume_view == "visual":
+        annotation_instructions = (
+            "저장된 이력서 정보를 표준 시각 이력서 양식으로 렌더링한 화면에 표시할 4~7개의 핵심 첨삭 코멘트(pins)를 생성하세요.\n"
+            "규칙:\n"
+            "1) 제공된 이력서 섹션 목록에서 코멘트 대상과 가장 잘 맞는 anchor_id를 정확히 선택하세요.\n"
+            "2) target_quote에는 선택한 섹션의 원문 구절을 그대로 복사하세요. 해당 섹션에 내용이 없으면 빈 문자열을 사용하세요.\n"
+            "3) 사용자가 작성하는 이력서는 자유 형식 문서가 아니라 아래 정해진 입력 칸으로 구성됩니다. 코멘트와 수정 예시는 반드시 해당 칸에 바로 입력할 수 있어야 합니다.\n"
+            "4) 실제 입력 칸은 지원 기업·희망 직무, 학력의 학교·전공·기간·졸업 구분, 경력의 회사·직위·기간·담당 업무, "
+            "활동·교육의 기간·활동명·기관·내용, 자격증의 이름·취득일·번호·기관, 병역의 기간·군별·계급·상태, "
+            "프로그램명·수준, 핵심 역량 요약입니다.\n"
+            "5) 담당 업무는 2줄 입력란, 활동 내용은 한 줄 입력란, 핵심 요약은 3줄 입력란입니다. "
+            "긴 문단, 여러 문단, 자기소개서 문장, 새 섹션이나 양식에 없는 필드를 요구하거나 제안하지 마세요. "
+            "담당 업무는 한 문장, 활동 내용은 짧은 구절, 핵심 요약은 최대 1~2개의 짧은 문장으로 제안하세요. "
+            "프로그램·자격은 기존 항목에 맞게 이름과 수준/발행 정보를 보완하거나 새 항목 추가만 제안하세요.\n"
+            "6) 코멘트에는 수정할 입력 칸의 이름을 명시하고, 내용이 부족하면 새 문단 대신 해당 칸에 추가할 짧은 항목을 제안하세요. "
+            "근거가 없는 성과나 수치는 만들지 말고, 필요한 경우 [성과 수치 입력]처럼 짧은 자리표시자를 사용하세요.\n"
+            "7) 공고 요구사항 대비 누락된 기술·경험을 넣을 위치는 note_type='add', 성과 수치나 설명이 추상적인 경우는 'improve', "
+            "요구사항과 잘 맞는 강점은 'good'으로 표시하세요.\n"
+            "8) 각 핀은 선택한 anchor_id의 section에 표시됩니다. 섹션과 관계없는 위치를 선택하지 마세요.\n"
+            "9) korean_note는 입력 칸 이름을 포함한 한 문장(100자 이내), suggested_revision은 해당 칸에 바로 넣을 짧은 문장(140자 이내)으로 작성하세요. "
+            "목록이나 줄바꿈을 사용하지 마세요."
+        )
+    else:
+        annotation_instructions = (
+            "채용 공고의 필수 기술·자격요건·우대사항과 지원자 이력서를 비교하여, "
+            "원본 PDF 페이지 위에 핀으로 꽂아 보여줄 4~7개의 핵심 첨삭 코멘트(pins)를 생성하세요.\n"
+            "규칙:\n"
+            "1) 아래 제공된 [PDF 텍스트 좌표 목록]에서 코멘트를 달 문장이 포함된 항목의 anchor_id 번호를 정확히 선택하세요.\n"
+            "2) target_quote에는 선택한 anchor_id 항목의 원문 구절을 그대로 복사해 넣으세요.\n"
+            "3) 공고에 요구되지만 누락된 기술·경험이 들어갈 위치(예: 기술 스택 또는 프로젝트 섹션)에는 note_type='add', "
+            "korean_note='여기에 OO 기술(예: Node.js, AWS 등) 활용 경험을 추가하세요' 형태로 작성하세요.\n"
+            "4) 성과 수치가 없거나 추상적인 문장에는 note_type='improve'로 구체화 방법과 suggested_revision(수정 예시)을 제시하세요.\n"
+            "5) 공고 요구사항과 잘 맞는 강점에는 note_type='good'으로 강점을 짚어주세요.\n"
+            "6) 모든 코멘트는 자연스러운 한국어로 작성하세요."
+        )
     try:
         response = client.responses.parse(
             model="gpt-6-luna",
@@ -319,26 +352,15 @@ def annotate_resume(
             input=[
                 {
                     "role": "system",
-                    "content": (
-                        "당신은 한국 채용 전문 이력서 첨삭 코치입니다. "
-                        "채용 공고의 필수 기술·자격요건·우대사항과 지원자 이력서를 비교하여, "
-                        "원본 PDF 페이지 위에 핀으로 꽂아 보여줄 4~7개의 핵심 첨삭 코멘트(pins)를 생성하세요.\n"
-                        "규칙:\n"
-                        "1) 아래 제공된 [PDF 텍스트 좌표 목록]에서 코멘트를 달 문장이 포함된 항목의 anchor_id 번호를 정확히 선택하세요.\n"
-                        "2) target_quote에는 선택한 anchor_id 항목의 원문 구절을 그대로 복사해 넣으세요.\n"
-                        "3) 공고에 요구되지만 누락된 기술·경험이 들어갈 위치(예: 기술 스택 또는 프로젝트 섹션)에는 note_type='add', "
-                        "korean_note='여기에 OO 기술(예: Node.js, AWS 등) 활용 경험을 추가하세요' 형태로 작성하세요.\n"
-                        "4) 성과 수치가 없거나 추상적인 문장에는 note_type='improve'로 구체화 방법과 suggested_revision(수정 예시)을 제시하세요.\n"
-                        "5) 공고 요구사항과 잘 맞는 강점에는 note_type='good'으로 강점을 짚어주세요.\n"
-                        "6) 모든 코멘트는 자연스러운 한국어로 작성하세요."
-                    ),
+                    "content": f"당신은 한국 채용 전문 이력서 첨삭 코치입니다. {annotation_instructions}",
                 },
                 {
                     "role": "user",
                     "content": (
                         f"=== 채용 공고 ===\n{job_text}\n\n"
                         f"=== 지원자 이력서 ===\n{resume_text}\n\n"
-                        f"=== PDF 텍스트 좌표 목록 ===\n{anchor_lines or '(좌표 없음 - 1페이지 기준 y_pct 15~85 사이로 균등 배치)'}"
+                        f"=== {'이력서 섹션 목록' if payload and payload.resume_view == 'visual' else 'PDF 텍스트 좌표 목록'} ===\n"
+                        f"{anchor_lines or '(좌표 없음 - 1페이지 기준 y_pct 15~85 사이로 균등 배치)'}"
                     ),
                 },
             ],
