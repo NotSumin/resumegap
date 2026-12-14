@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { apiRequest, downloadResume } from './api'
 import Icon from './Icons.jsx'
 import { deduplicateJobs } from './utils/jobDuplicates.js'
 
 const emptyData = { resumes: [], jobs: [], documents: [], analyses: [], interviews: [], trash: [] }
+const profilePhotoKey = (userId) => `goodvibe_profile_photo_${userId || 'account'}`
 const resources = [
   ['resumes', '/resumes'],
   ['jobs', '/jobs'],
@@ -25,8 +27,51 @@ function shortText(value, limit = 170) {
   return text.length > limit ? `${text.slice(0, limit)}…` : text
 }
 
+function documentKind(document) {
+  if (document.kind) return document.kind
+  const title = String(document.title || '').trim()
+  if (/^(?:자소서|자기소개서)[:：]/.test(title)) return 'cover_letter'
+  if (/^(?:이력서 메모|resume note)/i.test(title)) return 'resume_note'
+  return 'other'
+}
+
+function deduplicateCoverLetterDocuments(records) {
+  const newestFirst = [...records].sort((left, right) => {
+    const leftTime = Date.parse(left.updated_at || left.created_at || '') || 0
+    const rightTime = Date.parse(right.updated_at || right.created_at || '') || 0
+    return rightTime - leftTime
+  })
+  const seen = new Set()
+  const uniqueDocuments = []
+  const duplicates = []
+
+  newestFirst.forEach((document) => {
+    if (documentKind(document) !== 'cover_letter') {
+      uniqueDocuments.push(document)
+      return
+    }
+    const title = String(document.title || '').replace(/^(?:자소서|자기소개서)[:：]\s*/, '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('ko-KR')
+    const content = String(document.content || '').replace(/\r\n?/g, '\n').replace(/[ \t]+/g, ' ').trim()
+    if (!title || !content) {
+      uniqueDocuments.push(document)
+      return
+    }
+    const key = JSON.stringify([title, content])
+    if (seen.has(key)) duplicates.push(document)
+    else {
+      seen.add(key)
+      uniqueDocuments.push(document)
+    }
+  })
+
+  return { uniqueDocuments, duplicates }
+}
+
 function Avatar({ user, large = false }) {
-  if (user.photo_url) return <img className={`avatar ${large ? 'avatar-large' : ''}`} src={user.photo_url} alt={`${user.name} 프로필`} />
+  let cachedPhoto = ''
+  try { cachedPhoto = user?.id ? localStorage.getItem(profilePhotoKey(user.id)) || '' : '' } catch { /* Storage may be unavailable in private browsing. */ }
+  const photo = user.photo_url || cachedPhoto
+  if (photo) return <img className={`avatar ${large ? 'avatar-large' : ''}`} src={photo} alt={`${user.name} 프로필`} />
   return <span className={`avatar ${large ? 'avatar-large' : ''}`} aria-hidden="true">{user.name?.slice(0, 1) || '나'}</span>
 }
 
@@ -86,48 +131,67 @@ function BulkDeleteToolbar({ items, selectedIds, setSelectedIds, onDeleteMany, l
   </div>
 }
 
-function Overview({ user, data, onSelect }) {
+function Overview({ user, data }) {
+  const analyzedPostingIds = new Set(data.analyses.map((item) => item.job_id).filter(Boolean))
+  data.jobs.forEach((job) => {
+    if (job.source_checked_at || job.company_info_checked_at) analyzedPostingIds.add(job.id)
+  })
+  const analyzedPostingCount = analyzedPostingIds.size
   const metrics = [
     { label: '내 이력서', value: data.resumes.length, icon: 'file', tone: 'orange' },
-    { label: '저장한 공고', value: data.jobs.length, icon: 'briefcase', tone: 'blue' },
     { label: '자소서·문서', value: data.documents.length, icon: 'edit', tone: 'green' },
-    { label: '분석 결과', value: data.analyses.length, icon: 'chart', tone: 'lavender' },
+    { label: '저장한 공고', value: data.jobs.length, icon: 'briefcase', tone: 'blue' },
     { label: '면접 연습', value: data.interviews.length, icon: 'mic', tone: 'green' },
+    { label: '분석 결과', value: data.analyses.length, icon: 'chart', tone: 'lavender' },
     { label: '휴지통', value: data.trash.length, icon: 'trash', tone: 'neutral' },
   ]
   const journey = [
-    { label: '이력서 정리', detail: '경험과 역량을 내 자료로 저장', count: data.resumes.length, section: 'resumes', icon: 'file' },
-    { label: '요건 분석', detail: '강점과 보완할 역량 확인', count: data.analyses.length, section: 'analyses', icon: 'chart' },
-    { label: '면접 연습', detail: '답변을 연습하고 피드백 저장', count: data.interviews.length, section: 'interviews', icon: 'mic' },
+    { label: '이력서 작성', detail: '경험과 역량을 정리해 저장', count: data.resumes.length, icon: 'file', to: '/resume-builder' },
+    { label: '자소서 작성', detail: '지원 동기와 직무 경험 작성', count: data.documents.filter((item) => documentKind(item) === 'cover_letter').length, icon: 'edit', to: '/cover-letter' },
+    { label: '공고 분석', detail: '직무 요건과 보완점 확인', count: analyzedPostingCount, icon: 'chart', to: '/analyze' },
+    { label: '면접 연습', detail: '답변을 연습하고 피드백 확인', count: data.interviews.length, icon: 'mic', to: '/interview' },
   ]
   const completedSteps = journey.filter((step) => step.count > 0).length
+  const progressPercent = Math.round((completedSteps / journey.length) * 100)
 
   return (
-    <>
-      <div className="welcome-card">
-        <div className="welcome-copy"><span className="eyebrow eyebrow-light">MY RESUMEGAP <i /></span><h2>{user.name}님, 오늘의 준비를 이어가 볼까요?</h2><p>이력서부터 면접 연습까지, 나의 준비 기록을 한곳에서 관리해요.</p><button className="welcome-cta" type="button" onClick={() => onSelect('resumes')}>내 이력서 보기 <Icon name="arrow" size={16} /></button></div>
-        <div className="welcome-illustration"><span className="welcome-ring ring-a" /><span className="welcome-ring ring-b" /><Icon name="check" size={31} /></div>
+    <section className="overview-dashboard" aria-labelledby="overview-title">
+      <header className="overview-dashboard-heading">
+        <div><span className="eyebrow">MY WORKSPACE</span><h2 id="overview-title">{user.name}님의 취업 준비 대시보드</h2><p>저장 자료와 다음 준비 단계를 한곳에서 관리하세요.</p></div>
+        <span className="overview-updated"><i /> 내 계정 자료 기준</span>
+      </header>
+
+      <div className="overview-dashboard-layout">
+        <section className="journey-panel" aria-labelledby="journey-title">
+          <div className="journey-heading"><div><span className="eyebrow">YOUR CAREER PATH</span><h3 id="journey-title">취업 준비 로드맵</h3><p>단계를 선택해 이어서 준비하세요.</p></div><span className="journey-progress-label"><b>{completedSteps}</b> / {journey.length} 완료</span></div>
+          <div className="journey-steps">
+            {journey.map((step, index) => <Link className={`journey-step ${step.count ? 'journey-step-done' : ''}`} to={step.to} key={step.label}>
+              <span className="journey-step-index">{step.count ? <Icon name="check" size={16} /> : `0${index + 1}`}</span>
+              <span className="journey-step-icon"><Icon name={step.icon} size={19} /></span>
+              <span className="journey-step-copy"><small>STEP 0{index + 1}</small><b>{step.label}</b><span>{step.count ? `${step.count}건 저장됨` : step.detail}</span></span>
+              <Icon className="journey-step-arrow" name="chevron" size={18} />
+            </Link>)}
+          </div>
+        </section>
+
+        <aside className="overview-side-column">
+          <section className="overview-progress-card" aria-label="취업 준비 진행률">
+            <div className="overview-progress-head"><span>PREP STATUS</span><b>{progressPercent}%</b></div>
+            <div className="overview-progress-copy"><strong>{completedSteps}단계 완료</strong><span>{completedSteps === journey.length ? '모든 준비 단계를 마쳤어요.' : `다음 단계: ${journey.find((step) => !step.count)?.label || '준비 완료'}`}</span></div>
+            <div className="overview-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={progressPercent}><i style={{ width: `${progressPercent}%` }} /></div>
+            <div className="overview-progress-foot"><span>이력서 · 자소서 · 공고 분석 · 면접</span><span>{completedSteps} / {journey.length}</span></div>
+          </section>
+          <section className="overview-stats-panel" aria-label="저장 자료 현황">
+            <div className="overview-stats-heading"><div><span className="eyebrow">MY MATERIALS</span><h3>저장 자료 현황</h3></div><span>총 {metrics.reduce((total, item) => total + item.value, 0)}건</span></div>
+            <div className="metric-grid">
+              {metrics.map((metric) => <article className="metric-card metric-card-static" key={metric.label}>
+                <span className={`metric-icon metric-${metric.tone}`}><Icon name={metric.icon} size={20} /></span><span className="metric-label">{metric.label}</span><b>{metric.value}<small>건</small></b>
+              </article>)}
+            </div>
+          </section>
+        </aside>
       </div>
-
-      <div className="metric-grid" aria-label="저장 자료 현황">
-        {metrics.map((metric) => <article className="metric-card metric-card-static" key={metric.label}>
-          <span className={`metric-icon metric-${metric.tone}`}><Icon name={metric.icon} size={20} /></span><span className="metric-label">{metric.label}</span><b>{metric.value}<small>건</small></b>
-        </article>)}
-      </div>
-
-      <section className="journey-panel" aria-labelledby="journey-title">
-        <div className="journey-heading"><div><span className="eyebrow">YOUR CAREER PATH</span><h3 id="journey-title">취업 준비 흐름</h3><p>필요한 단계를 하나씩 채워 보세요.</p></div><span className="journey-progress-label"><b>{completedSteps}</b> / 3 완료</span></div>
-        <div className="journey-steps">
-          {journey.map((step, index) => <button className={`journey-step ${step.count ? 'journey-step-done' : ''}`} type="button" key={step.section} onClick={() => onSelect(step.section)}>
-            <span className="journey-step-index">{step.count ? <Icon name="check" size={16} /> : `0${index + 1}`}</span>
-            <span className="journey-step-icon"><Icon name={step.icon} size={19} /></span>
-            <span className="journey-step-copy"><small>STEP 0{index + 1}</small><b>{step.label}</b><span>{step.count ? `${step.count}건 저장됨` : step.detail}</span></span>
-            <Icon className="journey-step-arrow" name="chevron" size={18} />
-          </button>)}
-        </div>
-      </section>
-
-    </>
+    </section>
   )
 }
 
@@ -137,11 +201,11 @@ function readResumeTag(content, tag) {
 }
 
 function ResumeTableSection({ title, columns, rows }) {
-  if (!rows.length) return null
+  const visibleRows = rows.length ? rows : [columns.map(() => '-')]
   return <section className="resume-template-section">
     <h3><i />{title}</h3>
     <div className="resume-template-table-wrap"><table className="resume-template-table"><thead><tr>{columns.map((column) => <th key={column}>{column}</th>)}</tr></thead><tbody>
-      {rows.map((row, index) => <tr key={`${title}-${index}`}>{row.map((cell, cellIndex) => <td key={`${index}-${cellIndex}`}>{cell || '-'}</td>)}</tr>)}
+      {visibleRows.map((row, index) => <tr key={`${title}-${index}`}>{row.map((cell, cellIndex) => <td key={`${index}-${cellIndex}`}>{cell || '-'}</td>)}</tr>)}
     </tbody></table></div>
   </section>
 }
@@ -150,8 +214,7 @@ function ResumeDetails({ resume }) {
   const sections = resume.sections || {}
   const education = sections.education || []
   const experience = sections.experience || []
-  const projects = sections.projects || []
-  const trainingAndActivities = [...(sections.training || []), ...(sections.activities || [])]
+  const trainingAndActivities = [...(sections.training || []), ...(sections.activities || []), ...(sections.projects || [])]
   const certificates = sections.certifications || []
   const skills = resume.skills || []
   const military = readResumeTag(resume.content, '병역').split('|').map((value) => value.trim())
@@ -175,7 +238,6 @@ function ResumeDetails({ resume }) {
     </tbody></table>
     <ResumeTableSection title="학력사항" columns={['재학기간', '학교명', '전공', '졸업구분']} rows={education.map((entry) => [dateRange(entry), entry.school, entry.field_of_study, entry.degree])} />
     <ResumeTableSection title="경력사항" columns={['근무기간', '회사명', '직위', '담당 업무']} rows={experience.map((entry) => [dateRange(entry), entry.company, entry.role, entry.description])} />
-    <ResumeTableSection title="주요 프로젝트" columns={['수행기간', '프로젝트명', '소속', '수행 내용']} rows={projects.map((entry) => [dateRange(entry), entry.name, entry.organization, entry.description])} />
     <ResumeTableSection title="대외 활동 및 교육사항" columns={['교육기간', '교육명', '교육내용', '교육기관']} rows={trainingAndActivities.map((entry) => [dateRange(entry), entry.name, entry.description, entry.institution || entry.organization])} />
     <ResumeTableSection title="자격증 및 수상경력" columns={['자격증명', '취득일', '자격증 번호', '발행기관']} rows={certificates.map((entry) => [entry.name, entry.issued_at, '', entry.issuer])} />
     {military.length > 1 && <ResumeTableSection title="병역사항" columns={['복무기간', '군별', '병과', '계급', '전역유무']} rows={[[...military.slice(0, 4), military[4] || '']]} />}
@@ -186,17 +248,16 @@ function ResumeDetails({ resume }) {
   </article>
 }
 
-function CoverLetterPreview({ documents, applicantName }) {
-  const order = ['성장과정', '직무 경험 및 역량', '지원 동기']
+function CoverLetterPreview({ documents, applicantName, targetRole }) {
+  const order = ['지원 동기', '직무 경험 및 역량', '성장과정']
   const sorted = [...documents].sort((left, right) => {
     const cleanTitle = (document) => (document.title || '').replace(/^자소서[:：]\s*/, '')
     const leftIndex = order.indexOf(cleanTitle(left))
     const rightIndex = order.indexOf(cleanTitle(right))
     return (leftIndex < 0 ? order.length : leftIndex) - (rightIndex < 0 ? order.length : rightIndex)
   })
-  return <article className="cover-letter-template-paper">
-    <header className="cover-letter-template-meta"><span>{dateLabel(new Date().toISOString())}</span><span>goodvibe · AI 커리어 코치</span></header>
-    <header className="cover-letter-template-heading"><div><p>지원 문서 : 자기소개서</p><h2>자 기 소 개 서</h2></div><strong>지원자 : {applicantName || '-'}</strong></header>
+  return <article className="cover-letter-template-paper" style={{ minHeight: 0, border: '1px solid #c9d9cf', borderRadius: 14, boxShadow: '0 2px 8px rgba(30, 42, 34, .06)' }}>
+    <header className="cover-letter-template-heading" style={{ alignItems: 'end', margin: '0 0 24px', paddingBottom: 13 }}><div><p style={{ display: 'inline-block', margin: '0 0 9px', padding: '5px 9px', borderRadius: 5, background: '#e6f1e8' }}>지원 직무 : {targetRole || '미입력'}</p><h2>자 기 소 개 서</h2></div><strong>지원자 : {applicantName || '-'}</strong></header>
     <div className="cover-letter-template-sections">
       {sorted.length ? sorted.map((document, index) => {
         const title = (document.title || '').replace(/^자소서[:：]\s*/, '') || '자기소개서'
@@ -208,71 +269,6 @@ function CoverLetterPreview({ documents, applicantName }) {
       }) : <p className="cover-letter-template-empty">저장된 자기소개서 내용이 없습니다.</p>}
     </div>
   </article>
-}
-
-function ResumeCreateForm({ onCancel, onCreate }) {
-  const initialForm = { name: '', headline: '', summary: '', content: '', skills: '', school: '', degree: '', field_of_study: '', company: '', role: '', experience: '', achievements: '' }
-  const [form, setForm] = useState(initialForm)
-  const [error, setError] = useState('')
-  const [saving, setSaving] = useState(false)
-  const change = (event) => setForm((current) => ({ ...current, [event.target.name]: event.target.value }))
-
-  const submit = async (event) => {
-    event.preventDefault()
-    setError('')
-    const hasCompany = Boolean(form.company.trim())
-    const hasRole = Boolean(form.role.trim())
-    if (hasCompany !== hasRole) {
-      setError('경력을 입력하려면 회사명과 직무를 모두 입력해 주세요.')
-      return
-    }
-    if (!form.school.trim() && (form.degree.trim() || form.field_of_study.trim())) {
-      setError('학력 정보를 입력하려면 학교명을 함께 입력해 주세요.')
-      return
-    }
-    if (!hasCompany && (form.experience.trim() || form.achievements.trim())) {
-      setError('경력 설명이나 성과를 입력하려면 회사명과 직무를 함께 입력해 주세요.')
-      return
-    }
-    const skills = form.skills.split(/[\n,]/).map((skill) => skill.trim()).filter(Boolean)
-    const achievements = form.achievements.split('\n').map((item) => item.trim()).filter(Boolean)
-    if (skills.length > 50 || achievements.length > 30) {
-      setError('기술은 50개 이하, 성과는 30개 이하로 입력해 주세요.')
-      return
-    }
-    setSaving(true)
-    try {
-      await onCreate({
-        name: form.name.trim(), headline: form.headline.trim(), summary: form.summary,
-        content: form.content,
-        skills,
-        sections: {
-          education: form.school.trim() ? [{ school: form.school.trim(), degree: form.degree.trim(), field_of_study: form.field_of_study.trim() }] : [],
-          experience: hasCompany ? [{ company: form.company.trim(), role: form.role.trim(), description: form.experience, achievements }] : [],
-        },
-      })
-      setForm(initialForm)
-      onCancel()
-    } catch (createError) {
-      setError(createError.message)
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  return <form className="panel add-resume-form" onSubmit={submit}>
-    <div className="panel-heading"><div><span className="panel-icon orange-soft"><Icon name="plus" size={18} /></span><div><h3>이력서 등록</h3><p>학력, 경력, 보유 기술과 원문을 입력해 저장합니다.</p></div></div><button className="icon-button" type="button" onClick={onCancel} aria-label="닫기">×</button></div>
-    {error && <div className="form-error" role="alert"><Icon name="alert" size={17} />{error}</div>}
-    <div className="form-two-columns"><label className="field-label">이름<input name="name" value={form.name} onChange={change} maxLength={100} required /></label><label className="field-label">희망 직무<input name="headline" value={form.headline} onChange={change} maxLength={200} placeholder="예: 백엔드 개발자" /></label></div>
-    <label className="field-label">요약<textarea name="summary" value={form.summary} onChange={change} maxLength={2000} rows={3} /></label>
-    <div className="form-three-columns"><label className="field-label">학교<input name="school" value={form.school} onChange={change} maxLength={150} /></label><label className="field-label">학위<input name="degree" value={form.degree} onChange={change} maxLength={100} /></label><label className="field-label">전공<input name="field_of_study" value={form.field_of_study} onChange={change} maxLength={150} /></label></div>
-    <div className="form-two-columns"><label className="field-label">회사<input name="company" value={form.company} onChange={change} maxLength={150} /></label><label className="field-label">직무<input name="role" value={form.role} onChange={change} maxLength={150} /></label></div>
-    <label className="field-label">경력 설명<textarea name="experience" value={form.experience} onChange={change} maxLength={3000} rows={3} /></label>
-    <label className="field-label">성과 (한 줄에 하나씩)<textarea name="achievements" value={form.achievements} onChange={change} maxLength={5000} rows={3} /></label>
-    <label className="field-label">기술 (쉼표 또는 줄바꿈으로 구분)<input name="skills" value={form.skills} onChange={change} maxLength={2000} placeholder="예: Python, FastAPI, PostgreSQL" /></label>
-    <label className="field-label">이력서 원문<textarea name="content" value={form.content} onChange={change} maxLength={20000} rows={6} /></label>
-    <div className="form-actions"><button className="button button-outline button-small" type="button" onClick={onCancel}>취소</button><button className="button button-primary button-small" type="submit" disabled={saving}>{saving ? '저장 중...' : '이력서 저장'}</button></div>
-  </form>
 }
 
 function ResumeCard({ resume, onSave, onDownload, downloading, notify, onDelete, selected, onToggleSelect }) {
@@ -319,9 +315,8 @@ function ResumeCard({ resume, onSave, onDownload, downloading, notify, onDelete,
   </>
 }
 
-function ResumesView({ resumes, error, onRetry, onSave, onCreate, onDelete, onDeleteMany, onTrash, notify }) {
+function ResumesView({ resumes, error, onRetry, onSave, onDelete, onDeleteMany, onTrash, notify }) {
   const [downloading, setDownloading] = useState('')
-  const [adding, setAdding] = useState(false)
   const [selectedIds, setSelectedIds] = useState([])
   const handleDownload = async (resume, format) => {
     setDownloading(`${resume.id}-${format}`)
@@ -335,11 +330,11 @@ function ResumesView({ resumes, error, onRetry, onSave, onCreate, onDelete, onDe
     }
   }
   return <>
-    <SectionHeading eyebrow="MY RESUMES" title="내 이력서" description="이력서를 등록하고 저장한 내용을 확인해 PDF 또는 Word로 내려받으세요." action={<div className="section-heading-actions"><button className="button button-primary" type="button" onClick={() => setAdding((value) => !value)}><Icon name="plus" size={17} /> 이력서 등록</button><button className="button button-soft" type="button" onClick={onTrash}><Icon name="trash" size={16} /> 휴지통</button></div>} />
+    <SectionHeading eyebrow="MY RESUMES" title="내 이력서" description="저장한 이력서를 확인하고 PDF 또는 Word로 내려받으세요." action={<div className="section-heading-actions"><Link className="button button-primary" to="/resume-builder"><Icon name="plus" size={17} /> 이력서 작성</Link><button className="button button-soft" type="button" onClick={onTrash}><Icon name="trash" size={16} /> 휴지통</button></div>} />
+    <div className="profile-ai-guidance"><Icon name="alert" size={16} /><p>AI가 생성한 이력서 및 자기소개서는 참고용 초안이므로, 본인의 실제 경험과 사실에 부합하는지 반드시 확인 후 수정하여 사용하시기 바랍니다.</p></div>
     <ResourceError error={error} onRetry={onRetry} />
-    {adding && <ResumeCreateForm onCancel={() => setAdding(false)} onCreate={onCreate} />}
     <BulkDeleteToolbar items={resumes} selectedIds={selectedIds} setSelectedIds={setSelectedIds} onDeleteMany={onDeleteMany} label="이력서" />
-    {resumes.length ? <div className="resume-grid">{resumes.map((resume) => <ResumeCard resume={resume} key={resume.id} onSave={onSave} onDownload={handleDownload} downloading={downloading} notify={notify} onDelete={onDelete} selected={selectedIds.includes(resume.id)} onToggleSelect={(id, checked) => setSelectedIds((current) => checked ? [...current, id] : current.filter((item) => item !== id))} />)}</div> : <div className="panel empty-state"><span className="empty-icon"><Icon name="file" size={23} /></span><h3>저장된 이력서가 없습니다</h3><p>이력서를 등록하면 여기서 확인하고 파일로 내려받을 수 있습니다.</p><button className="button button-outline button-small" type="button" onClick={() => setAdding(true)}>첫 이력서 등록</button></div>}
+    {resumes.length ? <div className="resume-grid">{resumes.map((resume) => <ResumeCard resume={resume} key={resume.id} onSave={onSave} onDownload={handleDownload} downloading={downloading} notify={notify} onDelete={onDelete} selected={selectedIds.includes(resume.id)} onToggleSelect={(id, checked) => setSelectedIds((current) => checked ? [...current, id] : current.filter((item) => item !== id))} />)}</div> : <div className="panel empty-state"><span className="empty-icon"><Icon name="file" size={23} /></span><h3>저장된 이력서가 없습니다</h3><p>이력서 작성 페이지에서 작성하고 저장하면 이곳에서 확인할 수 있습니다.</p><Link className="button button-outline button-small" to="/resume-builder">이력서 작성하기</Link></div>}
   </>
 }
 
@@ -378,7 +373,8 @@ function DocumentItem({ document, onSave, onDelete, notify, user, selected, onTo
     }
   }
 
-  const kindLabel = document.kind === 'cover_letter' ? '자기소개서' : document.kind === 'resume_note' ? '이력서 메모' : '기타 문서'
+  const kind = documentKind(document)
+  const kindLabel = kind === 'cover_letter' ? '자기소개서' : kind === 'resume_note' ? '이력서 메모' : '기타 문서'
   return <>
   <details className="document-card">
     <summary><label className="resource-select document-select" onClick={(event) => event.stopPropagation()}><input aria-label={`${document.title} 선택`} type="checkbox" checked={selected} onChange={(event) => onToggleSelect(document.id, event.target.checked)} /></label><span className="document-icon"><Icon name="edit" size={19} /></span><span className="document-summary"><span className="document-title-line"><b>{document.title}</b><em className="document-kind-tag">{kindLabel}</em></span><small>{document.revision_reason ? `수정 메모 · ${document.revision_reason}` : '저장된 문서'}</small><small className="document-excerpt">{shortText(document.content, 150) || '저장된 내용이 없습니다.'}</small></span><span className="document-date">{dateLabel(document.updated_at)}</span><Icon name="chevron" size={17} /></summary>
@@ -391,8 +387,8 @@ function DocumentItem({ document, onSave, onDelete, notify, user, selected, onTo
       {revisions && <div className="revision-list"><h4>수정 기록 {revisions.length}건</h4>{revisions.length ? revisions.map((revision) => <article className="revision-item" key={revision.id}><div><b>{dateLabel(revision.created_at)}</b><span>{revision.reason || '수정 이유 미입력'}</span></div><p><strong>이전 내용</strong> · {shortText(revision.previous_content, 240)}</p><p><strong>수정본</strong> · {shortText(revision.content, 420)}</p></article>) : <p className="revision-empty">아직 수정 이력이 없습니다.</p>}</div>}
     </div>
   </details>
-  {previewing && <DocumentPreviewModal title={document.title} subtitle={document.kind === 'cover_letter' ? '자기소개서' : document.kind === 'resume_note' ? '이력서 메모' : '문서'} onClose={() => setPreviewing(false)} variant={document.kind === 'cover_letter' ? 'cover-letter-template-modal' : ''}>
-    {document.kind === 'cover_letter' ? <CoverLetterPreview documents={[document]} applicantName={user?.name} /> : <>
+  {previewing && <DocumentPreviewModal title={document.title} subtitle={kind === 'cover_letter' ? '자기소개서' : kind === 'resume_note' ? '이력서 메모' : '문서'} onClose={() => setPreviewing(false)} variant={kind === 'cover_letter' ? 'cover-letter-template-modal' : ''}>
+    {kind === 'cover_letter' ? <CoverLetterPreview documents={[document]} applicantName={user?.name} /> : <>
       <div className="document-reading-paper"><h3>현재 내용</h3><pre>{document.content}</pre></div>
       {document.original_content !== document.content && <div className="document-reading-paper document-reading-original"><h3>원문</h3><pre>{document.original_content}</pre></div>}
     </>}
@@ -400,101 +396,24 @@ function DocumentItem({ document, onSave, onDelete, notify, user, selected, onTo
   </>
 }
 
-function DocumentCreateForm({ onCreate, onCancel, notify }) {
-  const [form, setForm] = useState({ title: '', kind: 'cover_letter', content: '', revision_reason: '' })
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
-  const change = (event) => setForm((current) => ({ ...current, [event.target.name]: event.target.value }))
-
-  const submit = async (event) => {
-    event.preventDefault()
-    setSaving(true)
-    setError('')
-    try {
-      await onCreate({
-        title: form.title.trim(), kind: form.kind,
-        content: form.content, revision_reason: form.revision_reason.trim(),
-      })
-      onCancel()
-    } catch (createError) {
-      setError(createError.message)
-      notify(createError.message, 'error')
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  return <form className="panel add-document-form" onSubmit={submit}>
-    <div className="panel-heading"><div><span className="panel-icon blue-soft"><Icon name="plus" size={18} /></span><div><h3>새 문서 저장</h3><p>자소서 원문과 수정 사유를 함께 기록합니다.</p></div></div><button className="icon-button" type="button" onClick={onCancel} aria-label="닫기">×</button></div>
-    {error && <div className="form-error" role="alert"><Icon name="alert" size={17} />{error}</div>}
-    <div className="form-two-columns"><label className="field-label">문서 제목<input name="title" value={form.title} onChange={change} maxLength={200} required placeholder="예: 백엔드 개발자 자기소개서" /></label><label className="field-label">문서 종류<select name="kind" value={form.kind} onChange={change}><option value="cover_letter">자기소개서</option><option value="resume_note">이력서 메모</option><option value="other">기타 문서</option></select></label></div>
-    <label className="field-label">문서 내용<textarea name="content" value={form.content} onChange={change} maxLength={20000} rows={9} required /></label>
-    <label className="field-label">작성 메모 (선택)<input name="revision_reason" value={form.revision_reason} onChange={change} maxLength={2000} placeholder="예: 지원 직무에 맞춘 첫 초안" /></label>
-    <div className="form-actions"><button className="button button-outline button-small" type="button" onClick={onCancel}>취소</button><button className="button button-primary button-small" type="submit" disabled={saving}>{saving ? '저장 중...' : '문서 저장'}</button></div>
-  </form>
-}
-
-function DocumentsView({ documents, error, onRetry, onSave, onCreate, onDelete, onDeleteMany, onTrash, notify, user }) {
-  const [adding, setAdding] = useState(false)
+function DocumentsView({ documents, resumes, error, onRetry, onSave, onDelete, onDeleteMany, onTrash, notify, user }) {
   const [filter, setFilter] = useState('all')
   const [selectedIds, setSelectedIds] = useState([])
-  const [previewingAll, setPreviewingAll] = useState(false)
-  const coverLetters = documents.filter((document) => document.kind === 'cover_letter')
+  const coverLetters = documents.filter((document) => documentKind(document) === 'cover_letter')
   const filters = [{ id: 'all', label: '전체' }, { id: 'cover_letter', label: '자기소개서' }, { id: 'resume_note', label: '이력서 메모' }, { id: 'other', label: '기타 문서' }]
-  const filteredDocuments = filter === 'all' ? documents : documents.filter((document) => document.kind === filter)
+  const filteredDocuments = filter === 'all' ? documents : documents.filter((document) => documentKind(document) === filter)
+  const showCombinedCoverLetter = ['all', 'cover_letter'].includes(filter) && coverLetters.length > 0
+  const visibleDocumentRecords = showCombinedCoverLetter ? filteredDocuments.filter((document) => document.kind !== 'cover_letter') : filteredDocuments
+  const coverLetterRole = resumes.find((resume) => resume.headline)?.headline
   const changeFilter = (nextFilter) => { setFilter(nextFilter); setSelectedIds([]) }
   return <>
-    <SectionHeading eyebrow="MY DOCUMENTS" title="자소서와 문서" description="원문, 수정본, 수정 이유를 저장된 기록으로 확인하세요." action={<div className="section-heading-actions"><button className="button button-primary" type="button" onClick={() => setAdding((value) => !value)}><Icon name="plus" size={17} /> 문서 추가</button><button className="button button-soft" type="button" onClick={onTrash}><Icon name="trash" size={16} /> 휴지통</button></div>} />
+    <SectionHeading eyebrow="MY DOCUMENTS" title="자소서와 문서" description="저장한 자기소개서는 지원 동기·직무 경험 및 역량·성장과정을 한 문서로 확인할 수 있습니다." action={<div className="section-heading-actions"><Link className="button button-primary" to="/cover-letter"><Icon name="plus" size={17} /> 자소서 작성</Link><button className="button button-soft" type="button" onClick={onTrash}><Icon name="trash" size={16} /> 휴지통</button></div>} />
     <ResourceError error={error} onRetry={onRetry} />
-    {adding && <DocumentCreateForm onCreate={onCreate} onCancel={() => setAdding(false)} notify={notify} />}
     <BulkDeleteToolbar items={documents} selectedIds={selectedIds} setSelectedIds={setSelectedIds} onDeleteMany={onDeleteMany} label="문서" />
-    {documents.length > 0 && <div className="document-library-bar"><div><b>내 문서 보관함</b><span>총 {documents.length}개</span></div><div className="document-filter-list" role="group" aria-label="문서 종류 필터">{filters.map((item) => <button type="button" key={item.id} className={filter === item.id ? 'active' : ''} onClick={() => changeFilter(item.id)}>{item.label}{item.id === 'all' ? ` ${documents.length}` : ` ${documents.filter((document) => document.kind === item.id).length}`}</button>)}{coverLetters.length > 0 && <button type="button" onClick={() => setPreviewingAll(true)}>자기소개서 전체 보기</button>}</div></div>}
-    {documents.length ? filteredDocuments.length ? <div className="document-list">{filteredDocuments.map((document) => <DocumentItem document={document} key={document.id} onSave={onSave} onDelete={onDelete} notify={notify} user={user} selected={selectedIds.includes(document.id)} onToggleSelect={(id, checked) => setSelectedIds((current) => checked ? [...current, id] : current.filter((item) => item !== id))} />)}</div> : <div className="panel empty-state"><span className="empty-icon"><Icon name="edit" size={23} /></span><h3>이 종류로 저장된 문서가 없습니다</h3><p>다른 종류를 선택하거나 새 문서를 저장해 보세요.</p></div> : <div className="panel empty-state"><span className="empty-icon"><Icon name="edit" size={23} /></span><h3>저장된 문서가 없습니다</h3><p>자소서 초안을 저장하면 수정 이력과 함께 확인할 수 있습니다.</p><button className="button button-outline button-small" type="button" onClick={() => setAdding(true)}>첫 문서 저장</button></div>}
-    {previewingAll && <DocumentPreviewModal title="자기소개서" subtitle="저장된 문항 모아보기" onClose={() => setPreviewingAll(false)} variant="cover-letter-template-modal"><CoverLetterPreview documents={coverLetters} applicantName={user?.name} /></DocumentPreviewModal>}
+    {documents.length > 0 && <div className="document-library-bar"><div><b>내 문서 보관함</b><span>총 {documents.length}개</span></div><div className="document-filter-list" role="group" aria-label="문서 종류 필터">{filters.map((item) => <button type="button" key={item.id} className={filter === item.id ? 'active' : ''} onClick={() => changeFilter(item.id)}>{item.label}{item.id === 'all' ? ` ${documents.length}` : ` ${documents.filter((document) => documentKind(document) === item.id).length}`}</button>)}</div></div>}
+    {showCombinedCoverLetter && <><CoverLetterPreview documents={coverLetters} applicantName={user?.name} targetRole={coverLetterRole} /><div className="profile-ai-guidance" style={{ marginTop: 12 }}><Icon name="alert" size={16} /><p>AI가 생성한 이력서 및 자기소개서는 참고용 초안이므로, 본인의 실제 경험과 사실에 부합하는지 반드시 확인 후 수정하여 사용하시기 바랍니다.</p></div><details style={{ marginTop: 12, padding: 14, border: '1px solid #e4ece7', borderRadius: 12, background: '#fff' }}><summary style={{ cursor: 'pointer', color: '#476151', fontSize: 12, fontWeight: 750 }}>자소서 문항별 수정·삭제</summary><div className="document-list" style={{ marginTop: 12 }}>{coverLetters.map((document) => <DocumentItem document={document} key={document.id} onSave={onSave} onDelete={onDelete} notify={notify} user={user} selected={selectedIds.includes(document.id)} onToggleSelect={(id, checked) => setSelectedIds((current) => checked ? [...current, id] : current.filter((item) => item !== id))} />)}</div></details></>}
+    {visibleDocumentRecords.length > 0 ? <div className="document-list">{visibleDocumentRecords.map((document) => <DocumentItem document={document} key={document.id} onSave={onSave} onDelete={onDelete} notify={notify} user={user} selected={selectedIds.includes(document.id)} onToggleSelect={(id, checked) => setSelectedIds((current) => checked ? [...current, id] : current.filter((item) => item !== id))} />)}</div> : documents.length === 0 ? <div className="panel empty-state"><span className="empty-icon"><Icon name="edit" size={23} /></span><h3>저장된 문서가 없습니다</h3><p>자소서 작성 페이지에서 작성하고 저장하면 이곳에서 한 번에 볼 수 있습니다.</p><Link className="button button-outline button-small" to="/cover-letter">자소서 작성하기</Link></div> : !showCombinedCoverLetter && <div className="panel empty-state"><span className="empty-icon"><Icon name="edit" size={23} /></span><h3>이 종류로 저장된 문서가 없습니다</h3><p>다른 종류를 선택해 확인해 보세요.</p></div>}
   </>
-}
-
-function JobCreateForm({ onCreate, onCancel }) {
-  const [form, setForm] = useState({ company: '', title: '', source_url: '', description: '', required_skills: '' })
-  const [saving, setSaving] = useState(false)
-  const [loadingUrl, setLoadingUrl] = useState(false)
-  const [error, setError] = useState('')
-  const fetchUrl = async () => {
-    if (!form.source_url.trim()) { setError('먼저 공고 URL을 입력해 주세요.'); return }
-    setLoadingUrl(true)
-    setError('')
-    try {
-      const extracted = await apiRequest('/jobs/extract-url', { method: 'POST', body: { url: form.source_url.trim() } })
-      setForm((current) => ({ ...current, company: extracted.company || current.company, title: extracted.title || current.title, source_url: extracted.source_url || current.source_url, description: (extracted.description || current.description).slice(0, 5_000) }))
-    } catch (requestError) {
-      setError(requestError.message || '공고 URL에서 내용을 가져오지 못했습니다.')
-    } finally {
-      setLoadingUrl(false)
-    }
-  }
-  const submit = async (event) => {
-    event.preventDefault()
-    setSaving(true)
-    setError('')
-    try {
-      const skills = form.required_skills.split(/[\n,]/).map((item) => item.trim()).filter(Boolean)
-      await onCreate({ company: form.company.trim(), title: form.title.trim(), source_url: form.source_url.trim() || null, description: form.description.trim(), content: form.description.trim(), required_skills: skills })
-      onCancel()
-    } catch (createError) {
-      setError(createError.message)
-    } finally {
-      setSaving(false)
-    }
-  }
-  return <form className="panel add-job-form" onSubmit={submit}>
-    <div className="panel-heading"><div><span className="panel-icon blue-soft"><Icon name="briefcase" size={18} /></span><div><h3>채용 공고 등록</h3><p>저장한 공고를 면접 조건과 분석에서 다시 선택할 수 있습니다.</p></div></div><button className="icon-button" type="button" onClick={onCancel} aria-label="닫기">×</button></div>
-    {error && <div className="form-error" role="alert"><Icon name="alert" size={17} />{error}</div>}
-    <div className="form-two-columns"><label className="field-label">회사명<input value={form.company} onChange={(event) => setForm((current) => ({ ...current, company: event.target.value }))} maxLength={150} required /></label><label className="field-label">모집 직무<input value={form.title} onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))} maxLength={150} required /></label></div>
-    <label className="field-label">공고 URL<div className="form-two-columns"><input type="url" value={form.source_url} onChange={(event) => setForm((current) => ({ ...current, source_url: event.target.value }))} maxLength={2000} placeholder="https://..." /><button className="button button-outline button-small" type="button" onClick={() => void fetchUrl()} disabled={loadingUrl || !form.source_url.trim()}>{loadingUrl ? '공고 읽는 중…' : 'URL에서 내용 불러오기'}</button></div></label>
-    <label className="field-label">공고 내용<textarea value={form.description} onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))} maxLength={5000} rows={5} /></label>
-    <label className="field-label">필수 역량 (쉼표 또는 줄바꿈)<textarea value={form.required_skills} onChange={(event) => setForm((current) => ({ ...current, required_skills: event.target.value }))} maxLength={5000} rows={2} /></label>
-    <div className="form-actions"><button className="button button-outline button-small" type="button" onClick={onCancel}>취소</button><button className="button button-primary button-small" type="submit" disabled={saving}>{saving ? '저장 중...' : '공고 저장'}</button></div>
-  </form>
 }
 
 function SavedJobCard({ job, resumes, analyses, onAnalyze, onDelete, selected, onToggleSelect, onOpenResumes }) {
@@ -547,100 +466,27 @@ function SavedJobCard({ job, resumes, analyses, onAnalyze, onDelete, selected, o
   </article>
 }
 
-function JobsView({ jobs, resumes, analyses, error, onRetry, onCreate, onDelete, onDeleteMany, onAnalyze, onOpenResumes, onTrash }) {
-  const [adding, setAdding] = useState(false)
+function JobsView({ jobs, resumes, analyses, error, onRetry, onDelete, onDeleteMany, onAnalyze, onOpenResumes, onTrash }) {
   const [selectedIds, setSelectedIds] = useState([])
   const [query, setQuery] = useState('')
   const filteredJobs = jobs.filter((job) => [job.company, job.title, job.description, job.content, ...(job.required_skills || []), ...(job.required_qualifications || []), ...(job.preferred_qualifications || [])].join(' ').toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
   const updateQuery = (value) => { setQuery(value); setSelectedIds([]) }
   return <>
-    <SectionHeading eyebrow="SAVED JOBS" title="저장한 공고" description="면접 연습과 분석에 사용할 공고를 찾고 관리하세요." action={<div className="section-heading-actions"><button className="button button-primary" type="button" onClick={() => setAdding((value) => !value)}><Icon name="plus" size={17} /> 공고 등록</button><button className="button button-soft" type="button" onClick={onTrash}><Icon name="trash" size={16} /> 휴지통</button></div>} />
+    <SectionHeading eyebrow="SAVED JOBS" title="저장한 공고" description="면접 연습과 분석에 사용할 공고를 찾고 관리하세요." action={<div className="section-heading-actions"><Link className="button button-primary" to="/analyze"><Icon name="plus" size={17} /> 공고 등록</Link><button className="button button-soft" type="button" onClick={onTrash}><Icon name="trash" size={16} /> 휴지통</button></div>} />
     <ResourceError error={error} onRetry={onRetry} />
-    {adding && <JobCreateForm onCreate={onCreate} onCancel={() => setAdding(false)} />}
     {jobs.length > 0 && <div className="saved-job-library-bar"><div className="saved-job-count"><span className="saved-job-count-icon"><Icon name="briefcase" size={17} /></span><span><b>내 공고 보관함</b><small>{jobs.length}건 저장됨</small></span></div><label className="saved-job-search"><Icon name="search" size={17} /><input value={query} onChange={(event) => updateQuery(event.target.value)} placeholder="회사명, 직무, 역량 검색" aria-label="저장한 공고 검색" />{query && <button type="button" onClick={() => updateQuery('')} aria-label="검색어 지우기">×</button>}</label></div>}
     <BulkDeleteToolbar items={filteredJobs} selectedIds={selectedIds} setSelectedIds={setSelectedIds} onDeleteMany={onDeleteMany} label="공고" />
-    {jobs.length ? filteredJobs.length ? <div className="saved-job-list">{filteredJobs.map((job) => <SavedJobCard key={job.id} job={job} resumes={resumes} analyses={analyses} onAnalyze={onAnalyze} onDelete={onDelete} selected={selectedIds.includes(job.id)} onToggleSelect={(id, checked) => setSelectedIds((current) => checked ? [...current, id] : current.filter((item) => item !== id))} onOpenResumes={onOpenResumes} />)}</div> : <div className="panel empty-state"><span className="empty-icon"><Icon name="search" size={23} /></span><h3>검색 결과가 없습니다</h3><p>회사명, 직무 또는 요건을 바꿔 다시 검색해 보세요.</p><button className="button button-outline button-small" type="button" onClick={() => updateQuery('')}>검색어 지우기</button></div> : <div className="panel empty-state"><span className="empty-icon"><Icon name="briefcase" size={23} /></span><h3>저장한 공고가 없습니다</h3><p>공고를 등록하면 면접과 분석에서 선택할 수 있습니다.</p><button className="button button-outline button-small" type="button" onClick={() => setAdding(true)}>첫 공고 등록</button></div>}
+    {jobs.length ? filteredJobs.length ? <div className="saved-job-list">{filteredJobs.map((job) => <SavedJobCard key={job.id} job={job} resumes={resumes} analyses={analyses} onAnalyze={onAnalyze} onDelete={onDelete} selected={selectedIds.includes(job.id)} onToggleSelect={(id, checked) => setSelectedIds((current) => checked ? [...current, id] : current.filter((item) => item !== id))} onOpenResumes={onOpenResumes} />)}</div> : <div className="panel empty-state"><span className="empty-icon"><Icon name="search" size={23} /></span><h3>검색 결과가 없습니다</h3><p>회사명, 직무 또는 요건을 바꿔 다시 검색해 보세요.</p><button className="button button-outline button-small" type="button" onClick={() => updateQuery('')}>검색어 지우기</button></div> : <div className="panel empty-state"><span className="empty-icon"><Icon name="briefcase" size={23} /></span><h3>저장한 공고가 없습니다</h3><p>기업 분석 페이지에서 공고를 불러와 저장하면 이곳에서 관리할 수 있습니다.</p><Link className="button button-outline button-small" to="/analyze">공고 등록하기</Link></div>}
   </>
 }
 
-function AnalysisCreateForm({ resumes, jobs, onCreated, onSelectSection, notify }) {
-  const initialForm = { resume_id: '', company: '', title: '', content: '', required_skills: '', required_qualifications: '', preferred_qualifications: '', motivation_statement: '' }
-  const [form, setForm] = useState(initialForm)
-  const [savedJob, setSavedJob] = useState(null)
-  const [error, setError] = useState('')
-  const [saving, setSaving] = useState(false)
-  const change = (event) => setForm((current) => ({ ...current, [event.target.name]: event.target.value }))
-  const splitList = (value) => value.split(/[\n,]/).map((item) => item.trim()).filter(Boolean)
-
-  const submit = async (event) => {
-    event.preventDefault()
-    setError('')
-    const requiredSkills = splitList(form.required_skills)
-    const requiredQualifications = splitList(form.required_qualifications)
-    const preferredQualifications = splitList(form.preferred_qualifications)
-    if (!form.company.trim() || !form.title.trim() || !form.content.trim()) {
-      setError('회사명, 직무, 공고 원문을 입력해 주세요.')
-      return
-    }
-    if (requiredSkills.length > 50 || requiredQualifications.length > 100 || preferredQualifications.length > 100) {
-      setError('필수 역량은 50개, 필수·우대 요건은 각각 100개 이하로 입력해 주세요.')
-      return
-    }
-    setSaving(true)
-    try {
-      let job = savedJob
-      if (!job) {
-        job = await apiRequest('/jobs', {
-          method: 'POST',
-          body: {
-            company: form.company.trim(), title: form.title.trim(),
-            description: form.content.slice(0, 5000), content: form.content,
-            required_skills: requiredSkills,
-            required_qualifications: requiredQualifications,
-            preferred_qualifications: preferredQualifications,
-          },
-        })
-        setSavedJob(job)
-      }
-      await apiRequest('/analyses', {
-        method: 'POST',
-        body: { resume_id: form.resume_id, job_id: job.id, motivation_statement: form.motivation_statement.trim() || null },
-      })
-      await onCreated()
-      setForm(initialForm)
-      setSavedJob(null)
-      notify('공고를 저장하고 분석 결과를 만들었습니다.')
-    } catch (requestError) {
-      setError(requestError.message)
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  return <form className="panel add-analysis-form" onSubmit={submit}>
-    <div className="panel-heading"><div><span className="panel-icon blue-soft"><Icon name="chart" size={18} /></span><div><h3>공고 등록 및 분석</h3><p>이력서와 공고 내용을 바탕으로 요건별 근거를 확인합니다.</p></div></div></div>
-    {error && <div className="form-error" role="alert"><Icon name="alert" size={17} />{error}</div>}
-    {savedJob && <div className="form-notice" role="status"><Icon name="check" size={17} /><span>공고를 저장했습니다. 분석 요청을 다시 시도할 수 있어요.</span><button type="button" onClick={() => setSavedJob(null)}>새 공고 입력</button></div>}
-    {!resumes.length && <div className="form-notice" role="status"><Icon name="alert" size={17} /><span>분석할 이력서가 먼저 필요합니다.</span><button type="button" onClick={() => onSelectSection('resumes')}>이력서 등록</button></div>}
-    <label className="field-label">분석할 이력서<select name="resume_id" value={form.resume_id} onChange={change} required><option value="">이력서를 선택하세요</option>{resumes.map((resume) => <option value={resume.id} key={resume.id}>{resume.name}{resume.headline ? ` · ${resume.headline}` : ''}</option>)}</select></label>
-    <div className="form-two-columns"><label className="field-label">회사명<input name="company" value={form.company} onChange={change} maxLength={150} required disabled={Boolean(savedJob)} /></label><label className="field-label">채용 직무<input name="title" value={form.title} onChange={change} maxLength={150} required disabled={Boolean(savedJob)} /></label></div>
-    <label className="field-label">공고 원문<textarea name="content" value={form.content} onChange={change} maxLength={20000} rows={6} required disabled={Boolean(savedJob)} /></label>
-    <div className="form-two-columns"><label className="field-label">필수 역량 (쉼표 또는 줄바꿈)<textarea name="required_skills" value={form.required_skills} onChange={change} maxLength={5000} rows={3} disabled={Boolean(savedJob)} /></label><label className="field-label">필수 요건 (쉼표 또는 줄바꿈)<textarea name="required_qualifications" value={form.required_qualifications} onChange={change} maxLength={5000} rows={3} disabled={Boolean(savedJob)} /></label></div>
-    <label className="field-label">우대 요건 (쉼표 또는 줄바꿈)<textarea name="preferred_qualifications" value={form.preferred_qualifications} onChange={change} maxLength={5000} rows={3} disabled={Boolean(savedJob)} /></label>
-    <label className="field-label">지원 동기 초안 (선택)<textarea name="motivation_statement" value={form.motivation_statement} onChange={change} maxLength={5000} rows={3} /></label>
-    <div className="form-actions"><button className="button button-primary button-small" type="submit" disabled={saving || !resumes.length}>{saving ? '분석 중...' : '공고 저장 후 분석'}</button></div>
-  </form>
-}
-
-function AnalysesView({ analyses, jobs, resumes, error, onRetry, onCreated, onSelectSection, onDelete, onDeleteMany, notify }) {
-  const [adding, setAdding] = useState(false)
+function AnalysesView({ analyses, jobs, resumes, error, onRetry, onDelete, onDeleteMany }) {
   const [selectedIds, setSelectedIds] = useState([])
   const statusLabels = { matched: '충족', partial: '일부 충족', missing: '미충족', review: '확인 필요' }
   const categoryLabels = { required_skill: '필수 역량', required_qualification: '필수 요건', preferred_qualification: '우대 요건' }
   return <>
-    <SectionHeading eyebrow="MATCH HISTORY" title="분석 결과" description="공고를 등록해 이력서와 분석하고, 요건별 근거와 보완 제안을 확인하세요. 점수는 합격 가능성을 뜻하지 않습니다." action={<button className="button button-primary" type="button" onClick={() => setAdding((value) => !value)}><Icon name="plus" size={17} /> 공고 분석</button>} />
+    <SectionHeading eyebrow="MATCH HISTORY" title="분석 결과" description="공고를 등록해 이력서와 분석하고, 요건별 근거와 보완 제안을 확인하세요. 점수는 합격 가능성을 뜻하지 않습니다." action={<Link className="button button-primary" to="/analyze"><Icon name="plus" size={17} /> 공고 분석</Link>} />
     <ResourceError error={error} onRetry={onRetry} />
-    {adding && <AnalysisCreateForm resumes={resumes} onCreated={onCreated} onSelectSection={onSelectSection} notify={notify} />}
     <BulkDeleteToolbar items={analyses} selectedIds={selectedIds} setSelectedIds={setSelectedIds} onDeleteMany={onDeleteMany} label="분석 결과" />
     {analyses.length ? <div className="analysis-list">{analyses.map((analysis) => {
       const job = jobs.find((item) => item.id === analysis.job_id)
@@ -662,39 +508,8 @@ function AnalysesView({ analyses, jobs, resumes, error, onRetry, onCreated, onSe
           {analysis.evidence?.length > 0 && <div className="skill-evidence-list"><h4>역량 근거</h4>{analysis.evidence.map((item, index) => <article key={`${index}-${item.skill}`}><b>{item.skill}</b><span>{item.source_section}</span><p>{item.resume_evidence}</p><small>공고 요건 · {item.job_requirement}</small></article>)}</div>}
         </details>}
       </div>
-    </article>})}</div> : <div className="panel empty-state"><span className="empty-icon"><Icon name="chart" size={23} /></span><h3>저장된 분석이 없습니다</h3><p>이력서와 공고를 분석하면 결과와 제안이 여기에 저장됩니다.</p><button className="button button-outline button-small" type="button" onClick={() => setAdding(true)}>첫 공고 분석 시작</button></div>}
+    </article>})}</div> : <div className="panel empty-state"><span className="empty-icon"><Icon name="chart" size={23} /></span><h3>저장된 분석이 없습니다</h3><p>이력서와 공고를 분석하면 결과와 제안이 여기에 저장됩니다.</p><Link className="button button-outline button-small" to="/analyze">첫 공고 분석 시작</Link></div>}
   </>
-}
-
-function InterviewCreateForm({ jobs, resumes, onCreate, onCancel }) {
-  const [form, setForm] = useState({ job_id: '', resume_id: '', mode: 'competency' })
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
-  const change = (event) => setForm((current) => ({ ...current, [event.target.name]: event.target.value }))
-  const submit = async (event) => {
-    event.preventDefault()
-    setSaving(true)
-    setError('')
-    try {
-      await onCreate({
-        job_id: form.job_id,
-        resume_id: form.resume_id,
-        mode: form.mode,
-      })
-      onCancel()
-    } catch (createError) {
-      setError(createError.message)
-    } finally {
-      setSaving(false)
-    }
-  }
-  return <form className="panel add-interview-form" onSubmit={submit}>
-    <div className="panel-heading"><div><span className="panel-icon lavender-soft"><Icon name="mic" size={18} /></span><div><h3>새 면접 연습</h3><p>분석에 사용한 직무 정보와 이력서를 연결해 질문을 만들 수 있습니다.</p></div></div><button className="icon-button" type="button" onClick={onCancel} aria-label="닫기">×</button></div>
-    {error && <div className="form-error" role="alert"><Icon name="alert" size={17} />{error}</div>}
-    <label className="field-label">채용 공고<select name="job_id" value={form.job_id} onChange={change} required><option value="">저장된 공고 선택</option>{jobs.map((job) => <option value={job.id} key={job.id}>{job.company} · {job.title}</option>)}</select></label>
-    <div className="form-two-columns"><label className="field-label">내 이력서<select name="resume_id" value={form.resume_id} onChange={change} required><option value="">저장된 이력서 선택</option>{resumes.map((resume) => <option value={resume.id} key={resume.id}>{resume.name}{resume.headline ? ` · ${resume.headline}` : ''}</option>)}</select></label><label className="field-label">연습 방식<select name="mode" value={form.mode} onChange={change}><option value="competency">직무 역량</option><option value="star">STAR 답변</option><option value="follow_up">역량 갭</option></select></label></div>
-    <div className="form-actions"><button className="button button-outline button-small" type="button" onClick={onCancel}>취소</button><button className="button button-primary button-small" type="submit" disabled={saving}>{saving ? '질문 만드는 중...' : '연습 시작'}</button></div>
-  </form>
 }
 
 function InterviewSession({ interview, job, resume, onSave, onDelete, notify }) {
@@ -771,23 +586,35 @@ function InterviewSession({ interview, job, resume, onSave, onDelete, notify }) 
   </details>
 }
 
-function InterviewsView({ interviews, jobs, resumes, error, onRetry, onCreate, onSave, onDelete, onDeleteMany, notify }) {
-  const [adding, setAdding] = useState(false)
+function InterviewsView({ interviews, jobs, resumes, error, onRetry, onSave, onDelete, onDeleteMany, notify }) {
   const [selectedIds, setSelectedIds] = useState([])
   return <>
-    <SectionHeading eyebrow="INTERVIEW PRACTICE" title="면접 연습 기록" description="질문에 답하고, 저장된 직무 연관성 및 STAR 피드백을 살펴보세요." action={<button className="button button-primary" type="button" onClick={() => setAdding((value) => !value)}><Icon name="plus" size={17} /> 연습 시작</button>} />
+    <SectionHeading eyebrow="INTERVIEW PRACTICE" title="면접 연습 기록" description="질문에 답하고, 저장된 직무 연관성 및 STAR 피드백을 살펴보세요." action={<Link className="button button-primary" to="/interview"><Icon name="plus" size={17} /> 연습 시작</Link>} />
     <ResourceError error={error} onRetry={onRetry} />
-    {adding && <InterviewCreateForm jobs={jobs} resumes={resumes} onCreate={onCreate} onCancel={() => setAdding(false)} />}
     <BulkDeleteToolbar items={interviews} selectedIds={selectedIds} setSelectedIds={setSelectedIds} onDeleteMany={onDeleteMany} label="면접 연습" />
-    {interviews.length ? <div className="interview-list">{interviews.map((interview) => <div className="interview-select-row" key={interview.id}><label className="resource-select"><input type="checkbox" checked={selectedIds.includes(interview.id)} onChange={(event) => setSelectedIds((current) => event.target.checked ? [...current, interview.id] : current.filter((id) => id !== interview.id))} /><span>선택</span></label><InterviewSession interview={interview} job={jobs.find((item) => item.id === interview.job_id)} resume={resumes.find((item) => item.id === interview.resume_id)} onSave={onSave} onDelete={onDelete} notify={notify} /></div>)}</div> : <div className="panel empty-state"><span className="empty-icon"><Icon name="mic" size={23} /></span><h3>면접 연습 기록이 없습니다</h3><p>연습 세션을 시작하고 답변을 저장해 피드백을 확인하세요.</p><button className="button button-outline button-small" type="button" onClick={() => setAdding(true)}>첫 연습 시작</button></div>}
+    {interviews.length ? <div className="interview-list">{interviews.map((interview) => <div className="interview-select-row" key={interview.id}><label className="resource-select"><input type="checkbox" checked={selectedIds.includes(interview.id)} onChange={(event) => setSelectedIds((current) => event.target.checked ? [...current, interview.id] : current.filter((id) => id !== interview.id))} /><span>선택</span></label><InterviewSession interview={interview} job={jobs.find((item) => item.id === interview.job_id)} resume={resumes.find((item) => item.id === interview.resume_id)} onSave={onSave} onDelete={onDelete} notify={notify} /></div>)}</div> : <div className="panel empty-state"><span className="empty-icon"><Icon name="mic" size={23} /></span><h3>면접 연습 기록이 없습니다</h3><p>연습 세션을 시작하고 답변을 저장해 피드백을 확인하세요.</p><Link className="button button-outline button-small" to="/interview">첫 연습 시작</Link></div>}
   </>
 }
 
 function ProfileView({ user, onUserUpdate, notify }) {
-  const [form, setForm] = useState({ name: user.name || '', phone: user.phone || '', location: user.location || '', birth_date: user.birth_date || '', photo_url: user.photo_url || '' })
+  const photoInputRef = useRef(null)
+  let savedPhoto = ''
+  try { savedPhoto = user?.id ? localStorage.getItem(profilePhotoKey(user.id)) || '' : '' } catch { /* Storage may be unavailable in private browsing. */ }
+  const [form, setForm] = useState({ name: user.name || '', phone: user.phone || '', location: user.location || '', birth_date: user.birth_date || '', photo_url: user.photo_url || savedPhoto })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const change = (event) => setForm((current) => ({ ...current, [event.target.name]: event.target.value }))
+  const selectPhoto = (event) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    if (!file.type.startsWith('image/')) { setError('이미지 파일을 선택해 주세요.'); return }
+    if (file.size > 2 * 1024 * 1024) { setError('프로필 사진은 2MB 이하로 선택해 주세요.'); return }
+    const reader = new FileReader()
+    reader.onload = () => { setForm((current) => ({ ...current, photo_url: String(reader.result || '') })); setError('') }
+    reader.onerror = () => setError('사진을 읽지 못했습니다. 다른 파일을 선택해 주세요.')
+    reader.readAsDataURL(file)
+  }
   const submit = async (event) => {
     event.preventDefault()
     setError('')
@@ -798,10 +625,16 @@ function ProfileView({ user, onUserUpdate, notify }) {
         body: {
           name: form.name.trim(), phone: form.phone.trim() || null,
           location: form.location.trim() || null, birth_date: form.birth_date || null,
-          photo_url: form.photo_url.trim() || null,
+          photo_url: form.photo_url.trim().startsWith('data:') ? null : form.photo_url.trim() || null,
         },
       })
-      onUserUpdate(updated)
+      try {
+        if (form.photo_url.startsWith('data:image/')) localStorage.setItem(profilePhotoKey(user.id), form.photo_url)
+        else localStorage.removeItem(profilePhotoKey(user.id))
+      } catch {
+        throw new Error('프로필 사진을 이 브라우저에 저장하지 못했습니다. 다른 사진을 선택하거나 사진 없이 저장해 주세요.')
+      }
+      onUserUpdate({ ...updated, photo_url: form.photo_url.startsWith('data:') ? null : form.photo_url || null })
       notify('프로필을 저장했습니다.')
     } catch (saveError) {
       setError(saveError.message)
@@ -814,13 +647,13 @@ function ProfileView({ user, onUserUpdate, notify }) {
     <SectionHeading eyebrow="ACCOUNT SETTINGS" title="내 프로필" description="계정 정보를 관리합니다. 생년월일과 사진은 선택 입력입니다." />
     {error && <div className="form-error profile-error" role="alert"><Icon name="alert" size={18} />{error}</div>}
     <form className="panel profile-form" onSubmit={submit}>
-      <div className="profile-form-top"><Avatar user={{ ...user, photo_url: form.photo_url.trim() }} large /><div><h3>기본 정보</h3><p>회원 계정에 저장되는 프로필 정보입니다.</p></div></div>
+      <div className="profile-form-top"><div aria-label="프로필 사진 미리보기" style={{ width: 72, height: 96, display: 'grid', flexShrink: 0, placeItems: 'center', overflow: 'hidden', border: '1px solid #dbe5de', borderRadius: 8, color: '#8a9890', background: '#f5f8f6', fontSize: 10, textAlign: 'center' }}>{form.photo_url ? <img src={form.photo_url} alt="프로필 사진" style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top' }} /> : <span>증명사진<br />(3×4)</span>}</div><div><h3>기본 정보</h3><p>회원 계정에 저장되는 프로필 정보입니다.</p></div></div>
       <label className="field-label">이름<input name="name" value={form.name} onChange={change} maxLength={100} required /></label>
       <label className="field-label">이메일<input value={user.email} readOnly disabled /><small className="field-help">이메일 변경은 현재 지원하지 않습니다.</small></label>
       <div className="form-two-columns"><label className="field-label">연락처<input name="phone" type="tel" value={form.phone} onChange={change} maxLength={40} placeholder="010-1234-5678" /></label><label className="field-label">거주지 주소<input name="location" value={form.location} onChange={change} maxLength={150} placeholder="예: 서울시 강남구" /></label></div>
-      <div className="form-two-columns"><label className="field-label">생년월일<input name="birth_date" type="date" value={form.birth_date} onChange={change} /></label><label className="field-label">프로필 사진 URL<input name="photo_url" type="url" value={form.photo_url} onChange={change} placeholder="https://..." /><small className="field-help">사진 주소를 입력하면 위에서 미리 볼 수 있습니다.</small></label></div>
+      <div className="form-two-columns"><label className="field-label">생년월일<input name="birth_date" type="date" value={form.birth_date} onChange={change} /></label><div className="field-label">프로필 사진<input ref={photoInputRef} type="file" accept="image/*" className="sr-only" onChange={selectPhoto} /><div className="profile-photo-actions" style={{ display: 'flex', gap: 8 }}><button className="button button-outline button-small" type="button" onClick={() => photoInputRef.current?.click()}>사진 선택</button>{form.photo_url && <button className="button button-quiet button-small" type="button" onClick={() => setForm((current) => ({ ...current, photo_url: '' }))}>사진 삭제</button>}</div><small className="field-help">이미지 파일을 선택하면 위에서 미리 봅니다. 사진은 현재 브라우저에 저장됩니다.</small></div></div>
       <div className="privacy-inline"><Icon name="check" size={16} /><span>주민등록번호는 수집하지 않습니다. 생년월일은 선택 항목입니다.</span></div>
-      <div className="profile-ai-guidance"><Icon name="alert" size={16} /><p>AI가 작성한 이력서와 자기소개서는 실제 경험과 사실에 맞는지 확인하고, 필요한 내용을 직접 수정해 사용해 주세요.</p></div>
+      <div className="profile-ai-guidance"><Icon name="alert" size={16} /><p>AI가 생성한 이력서 및 자기소개서는 참고용 초안이므로, 본인의 실제 경험과 사실에 부합하는지 반드시 확인 후 수정하여 사용하시기 바랍니다.</p></div>
       <div className="form-actions"><button className="button button-primary" type="submit" disabled={saving}>{saving ? '저장 중...' : '변경사항 저장'}</button></div>
     </form>
   </>
@@ -853,8 +686,8 @@ function TrashView({ items, error, onRetry, onRestore, onRestoreMany, onPermanen
 
 const navItems = [
   ['overview', '한눈에 보기', 'grid'],
-  ['resumes', '내 이력서', 'file'], ['jobs', '저장한 공고', 'briefcase'], ['documents', '자소서·문서', 'edit'],
-  ['analyses', '분석 결과', 'chart'], ['interviews', '면접 연습', 'mic'],
+  ['resumes', '내 이력서', 'file'], ['documents', '자소서·문서', 'edit'], ['jobs', '저장한 공고', 'briefcase'],
+  ['interviews', '면접 연습', 'mic'], ['analyses', '분석 결과', 'chart'],
   ['trash', '휴지통', 'trash'],
   ['profile', '프로필 설정', 'user'],
 ]
@@ -867,6 +700,7 @@ export default function MyPage({ user, onUserUpdate, onReauth }) {
   const [sessionExpired, setSessionExpired] = useState(false)
   const [toast, setToast] = useState(null)
   const jobCleanupInFlight = useRef(new Set())
+  const documentCleanupInFlight = useRef(new Set())
 
   const loadData = useCallback(async (showLoading = true) => {
     if (showLoading) setLoading(true)
@@ -917,6 +751,43 @@ export default function MyPage({ user, onUserUpdate, onReauth }) {
         nextData.jobs = uniqueJobs
       }
     }
+
+    const documentsResult = results[resources.findIndex(([key]) => key === 'documents')]
+    if (documentsResult?.status === 'fulfilled') {
+      const records = Array.isArray(documentsResult.value) ? documentsResult.value : []
+      const { uniqueDocuments, duplicates } = deduplicateCoverLetterDocuments(records)
+      if (duplicates.length) {
+        const availableDuplicates = duplicates.filter((document) => !documentCleanupInFlight.current.has(document.id))
+        availableDuplicates.forEach((document) => documentCleanupInFlight.current.add(document.id))
+        const deleteResults = await Promise.allSettled(availableDuplicates.map((document) => apiRequest(`/documents/${encodeURIComponent(document.id)}`, { method: 'DELETE' })))
+        deleteResults.forEach((result, index) => {
+          const duplicate = availableDuplicates[index]
+          documentCleanupInFlight.current.delete(duplicate.id)
+          if (result.status === 'rejected' && result.reason.status !== 404) {
+            nextErrors.documents = `중복 자소서를 휴지통으로 옮기지 못했습니다. 다시 새로고침해 주세요. (${result.reason.message})`
+            if (result.reason.status === 401) expired = true
+          }
+        })
+        const failedIds = new Set(deleteResults.flatMap((result, index) => result.status === 'rejected' && result.reason.status !== 404 ? [availableDuplicates[index].id] : []))
+        nextData.documents = [...uniqueDocuments, ...duplicates.filter((document) => failedIds.has(document.id))]
+        const movedCount = availableDuplicates.length - failedIds.size
+        if (movedCount > 0) {
+          try {
+            const trash = await apiRequest('/trash')
+            if (Array.isArray(trash)) nextData.trash = trash
+          } catch (trashError) {
+            if (!nextErrors.trash) nextErrors.trash = trashError.message
+            if (trashError.status === 401) expired = true
+          }
+          setToast((current) => ({
+            message: [current?.message, `중복 자기소개서 문항 ${movedCount}개를 휴지통으로 옮겼습니다. 최신본과 내용이 다른 문항은 유지했습니다.`].filter(Boolean).join(' '),
+            type: 'success',
+          }))
+        }
+      } else {
+        nextData.documents = records
+      }
+    }
     setData(nextData)
     setErrors(nextErrors)
     setSessionExpired(expired)
@@ -935,16 +806,6 @@ export default function MyPage({ user, onUserUpdate, onReauth }) {
 
   const notify = (message, type = 'success') => setToast({ message, type })
   const retry = () => { void loadData() }
-  const createResume = async (payload) => {
-    await apiRequest('/resumes', { method: 'POST', body: payload })
-    notify('이력서를 저장했습니다.')
-    await loadData()
-  }
-  const createJob = async (payload) => {
-    await apiRequest('/jobs', { method: 'POST', body: payload })
-    notify('채용 공고를 저장했습니다.')
-    await loadData()
-  }
   const analyzeSavedJob = async (jobId, resumeId) => {
     await apiRequest('/analyses', { method: 'POST', body: { job_id: jobId, resume_id: resumeId } })
     notify('공고와 이력서 분석 결과를 저장했습니다.')
@@ -955,20 +816,9 @@ export default function MyPage({ user, onUserUpdate, onReauth }) {
     notify('문서를 수정하고 이력을 저장했습니다.')
     await loadData()
   }
-  const createDocument = async (payload) => {
-    await apiRequest('/documents', { method: 'POST', body: payload })
-    notify('문서를 저장했습니다.')
-    await loadData()
-  }
   const updateResume = async (id, payload) => {
     await apiRequest(`/resumes/${encodeURIComponent(id)}`, { method: 'PATCH', body: payload })
     notify('이력서를 수정했습니다.')
-    await loadData()
-  }
-  const refreshAfterAnalysis = async () => { await loadData() }
-  const createInterview = async (payload) => {
-    await apiRequest('/interviews', { method: 'POST', body: payload })
-    notify('면접 연습 세션을 만들었습니다.')
     await loadData()
   }
   const updateInterview = async (id, payload) => {
@@ -982,8 +832,15 @@ export default function MyPage({ user, onUserUpdate, onReauth }) {
       : `선택한 ${label} ${ids.length}개를 휴지통으로 옮길까요? 휴지통에서 다시 복구할 수 있습니다.`
     if (!window.confirm(prompt)) return false
     const results = await Promise.allSettled(ids.map((id) => apiRequest(`/${resource}/${encodeURIComponent(id)}`, { method: 'DELETE' })))
+    const deletedIds = new Set(results.flatMap((result, index) => result.status === 'fulfilled' ? [ids[index]] : []))
+    if (deletedIds.size) {
+      setData((current) => ({
+        ...current,
+        [resource]: current[resource].filter((record) => !deletedIds.has(record.id)),
+      }))
+    }
     const failed = results.filter((result) => result.status === 'rejected').length
-    await loadData()
+    await loadData(false)
     if (failed) {
       notify(`${label} ${ids.length - failed}개를 휴지통으로 옮겼고 ${failed}개는 처리하지 못했습니다.`, 'error')
       return false
@@ -1028,12 +885,12 @@ export default function MyPage({ user, onUserUpdate, onReauth }) {
           {sessionExpired && <div className="session-alert" role="alert"><Icon name="alert" size={18} /><span>로그인 정보가 만료되었습니다. 다시 로그인해 주세요.</span><button type="button" onClick={onReauth}>다시 로그인</button></div>}
           {loading && <div className="loading-line"><span className="loader loader-small" /> 저장한 자료를 불러오는 중...</div>}
 
-          {section === 'overview' && <Overview user={user} data={data} onSelect={setSection} />}
-          {section === 'resumes' && <ResumesView resumes={data.resumes} error={errors.resumes} onRetry={retry} onSave={updateResume} onCreate={createResume} onDelete={(id, label) => deleteRecords('resumes', [id], label)} onDeleteMany={(ids, label) => deleteRecords('resumes', ids, label)} onTrash={() => setSection('trash')} notify={notify} />}
-          {section === 'jobs' && <JobsView jobs={data.jobs} resumes={data.resumes} analyses={data.analyses} error={errors.jobs} onRetry={retry} onCreate={createJob} onAnalyze={analyzeSavedJob} onOpenResumes={() => setSection('resumes')} onDelete={(id, label) => deleteRecords('jobs', [id], label)} onDeleteMany={(ids, label) => deleteRecords('jobs', ids, label)} onTrash={() => setSection('trash')} />}
-          {section === 'documents' && <DocumentsView documents={data.documents} error={errors.documents} onRetry={retry} onSave={updateDocument} onCreate={createDocument} onDelete={(id, label) => deleteRecords('documents', [id], label)} onDeleteMany={(ids, label) => deleteRecords('documents', ids, label)} onTrash={() => setSection('trash')} notify={notify} user={user} />}
-          {section === 'analyses' && <AnalysesView analyses={data.analyses} jobs={data.jobs} resumes={data.resumes} error={errors.analyses} onRetry={retry} onCreated={refreshAfterAnalysis} onSelectSection={setSection} onDelete={(id, label) => deleteRecords('analyses', [id], label)} onDeleteMany={(ids, label) => deleteRecords('analyses', ids, label)} notify={notify} />}
-          {section === 'interviews' && <InterviewsView interviews={data.interviews} jobs={data.jobs} resumes={data.resumes} error={errors.interviews} onRetry={retry} onCreate={createInterview} onSave={updateInterview} onDelete={(id, label) => deleteRecords('interviews', [id], label)} onDeleteMany={(ids, label) => deleteRecords('interviews', ids, label)} notify={notify} />}
+          {section === 'overview' && <Overview user={user} data={data} />}
+          {section === 'resumes' && <ResumesView resumes={data.resumes} error={errors.resumes} onRetry={retry} onSave={updateResume} onDelete={(id, label) => deleteRecords('resumes', [id], label)} onDeleteMany={(ids, label) => deleteRecords('resumes', ids, label)} onTrash={() => setSection('trash')} notify={notify} />}
+          {section === 'jobs' && <JobsView jobs={data.jobs} resumes={data.resumes} analyses={data.analyses} error={errors.jobs} onRetry={retry} onAnalyze={analyzeSavedJob} onOpenResumes={() => setSection('resumes')} onDelete={(id, label) => deleteRecords('jobs', [id], label)} onDeleteMany={(ids, label) => deleteRecords('jobs', ids, label)} onTrash={() => setSection('trash')} />}
+          {section === 'documents' && <DocumentsView documents={data.documents} resumes={data.resumes} error={errors.documents} onRetry={retry} onSave={updateDocument} onDelete={(id, label) => deleteRecords('documents', [id], label)} onDeleteMany={(ids, label) => deleteRecords('documents', ids, label)} onTrash={() => setSection('trash')} notify={notify} user={user} />}
+          {section === 'analyses' && <AnalysesView analyses={data.analyses} jobs={data.jobs} resumes={data.resumes} error={errors.analyses} onRetry={retry} onDelete={(id, label) => deleteRecords('analyses', [id], label)} onDeleteMany={(ids, label) => deleteRecords('analyses', ids, label)} />}
+          {section === 'interviews' && <InterviewsView interviews={data.interviews} jobs={data.jobs} resumes={data.resumes} error={errors.interviews} onRetry={retry} onSave={updateInterview} onDelete={(id, label) => deleteRecords('interviews', [id], label)} onDeleteMany={(ids, label) => deleteRecords('interviews', ids, label)} notify={notify} />}
           {section === 'trash' && <TrashView items={data.trash} error={errors.trash} onRetry={retry} onRestore={(id) => trashAction([id], 'restore')} onRestoreMany={(ids) => trashAction(ids, 'restore')} onPermanentlyDelete={(id) => trashAction([id], 'delete')} onPermanentlyDeleteMany={(ids) => trashAction(ids, 'delete')} onEmpty={emptyTrash} />}
           {section === 'profile' && <ProfileView user={user} onUserUpdate={onUserUpdate} notify={notify} />}
         </div>
