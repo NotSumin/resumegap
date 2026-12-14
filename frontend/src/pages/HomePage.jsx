@@ -261,7 +261,7 @@ export default function HomePage({ onOpenLogin, onLogin }) {
                     {isMember ? <Users className="w-5 h-5" /> : <Target className="w-5 h-5" />}
                   </div>
                   <p className={`text-3xl md:text-4xl font-black ${primaryMetricCount > 0 ? 'text-[#2f6f44]' : 'text-[#162419]'}`}>{primaryMetricCount == null ? '—' : `${primaryMetricCount.toLocaleString()}건`}</p>
-                  <p className="text-xs font-bold text-[#546657]">{isMember ? '저장된 이력서 · 자소서' : '이번 방문 활동 수'}</p>
+                  <p className="text-xs font-bold text-[#546657]">{isMember ? '저장된 이력서 · 자소서' : '이번 방문 활동'}</p>
                 </div>
                 <div className="pt-4 md:pt-0 space-y-1">
                   <div className="inline-flex p-2.5 bg-[#e3f0e5] text-[#2f6f44] rounded-xl mb-1">
