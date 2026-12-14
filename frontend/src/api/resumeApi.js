@@ -17,7 +17,7 @@ function setLocalList(userId, list) {
 
 function splitPeriod(periodStr) {
   if (!periodStr) return { start_date: null, end_date: null };
-  const parts = periodStr.split(/[~-]/).map((s) => s.trim());
+  const parts = periodStr.split(/\s*(?:~|～|〜|–|—)\s*|\s+-\s+/).map((s) => s.trim());
   return { start_date: parts[0] || null, end_date: parts[1] || null };
 }
 
@@ -94,17 +94,24 @@ function toBackendPayload(form) {
     militaryLine,
     form.summary ? `\n[핵심요약]\n${form.summary}` : '',
   ].filter(Boolean);
+  const formatPeriod = (start, end) => [start, end].filter(Boolean).join(' ~ ');
+  const structuredLines = [
+    ...education.map((item) => `[학력] ${[formatPeriod(item.start_date, item.end_date), item.school, item.field_of_study, item.degree].filter(Boolean).join(' | ')}`),
+    ...experience.map((item) => `[경력] ${[formatPeriod(item.start_date, item.end_date), item.company, item.role, item.description].filter(Boolean).join(' | ')}`),
+    ...projects.map((item) => `[활동] ${[formatPeriod(item.start_date, item.end_date), item.name, item.organization, item.description].filter(Boolean).join(' | ')}`),
+    ...certifications.map((item) => `[자격증] ${[item.name, item.issued_at, item.issuer].filter(Boolean).join(' | ')}`),
+  ];
 
   return {
     name: (form.profile?.name || '지원자').trim(),
     headline: (form.title || form.profile?.targetRole || '표준 이력서').trim(),
     summary: (form.summary || '').trim(),
-    content: profileLines.join('\n'),
+    content: [...profileLines, ...structuredLines].join('\n').slice(0, 20_000),
     skills: skillsArr,
     sections: { education, experience, projects, certifications },
   };
 }
-function fromBackendRecord(rec) {
+export function fromBackendRecord(rec) {
   const sec = rec.sections || {};
   const content = rec.content || '';
   const extractTag = (tag) => {
@@ -140,6 +147,10 @@ function fromBackendRecord(rec) {
     issuer: cert.issuer || '',
   }));
 
+  const militaryMatch = content.match(/^\[병역\]\s*(.*)$/m);
+  const militaryFields = militaryMatch
+    ? militaryMatch[1].split('|').map((field) => field.trim())
+    : [];
   const programSkills = (rec.skills || []).map((s) => {
     const m = s.match(/^(.+?)\((상|중|하)\)$/);
     return m ? { name: m[1], level: m[2] } : { name: s, level: '중' };
@@ -162,7 +173,13 @@ function fromBackendRecord(rec) {
     careers: careers.length ? careers : [{ company: '', role: '', period: '', duties: '' }],
     activities: activities.length ? activities : [{ period: '', title: '', content: '', org: '' }],
     certificates: certificates.length ? certificates : [{ name: '', date: '', number: '', issuer: '' }],
-    military: { period: '', branch: '', specialty: '', rank: '', status: '군필' },
+    military: {
+      period: militaryFields[0] || '',
+      branch: militaryFields[1] || '',
+      specialty: militaryFields[2] || '',
+      rank: militaryFields[3] || '',
+      status: militaryFields[4] || '군필',
+    },
     programSkills: programSkills.length ? programSkills : [{ name: '', level: '중' }],
     summary: rec.summary || '',
   };

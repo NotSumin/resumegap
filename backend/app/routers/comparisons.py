@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from app import database, guest_store
 from app.auth import get_optional_user
 from app.schemas import ComparisonRequest, ComparisonResponse, JobComparison
-from app.services.matching import analyze_match
+from app.services.matching import analyze_resume_job
 
 router = APIRouter(prefix="/comparisons", tags=["comparisons"])
 
@@ -36,7 +36,7 @@ def compare_jobs(
                 status_code=404,
                 detail=f"비교할 채용 공고를 찾을 수 없습니다: {job_id}",
             )
-        result = analyze_match(resume["skills"], job["required_skills"])
+        result, _ = analyze_resume_job(resume, job)
         comparisons.append(
             JobComparison(
                 job_id=job_id,

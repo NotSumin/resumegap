@@ -10,3 +10,4 @@ openpyxl
 python-multipart
 pypdf>=4,<7
 python-multipart>=0.0.9,<1.0
+pywin32; sys_platform == 'win32'
