@@ -6,6 +6,41 @@ import {
 } from 'lucide-react';
 import HeroMotionStage from '../components/HeroMotionStage';
 import { apiRequest } from '../api.js';
+import { useCareer } from '../CareerContext.js';
+
+async function getGuestSessionStats() {
+  try {
+    return await apiRequest('/stats/guest');
+  } catch {
+    // Older local API processes may not yet have the dedicated guest stats route.
+    // These list endpoints are already scoped to the current guest cookie.
+    const [resumes, documents, analyses, interviews] = await Promise.all([
+      apiRequest('/resumes'),
+      apiRequest('/documents'),
+      apiRequest('/analyses'),
+      apiRequest('/interviews'),
+    ]);
+    const analysisRecords = Array.isArray(analyses) ? analyses : [];
+    const jobIds = [...new Set(analysisRecords.map((item) => item.job_id).filter(Boolean))];
+    const analyzedJobs = await Promise.all(jobIds.map((id) => apiRequest(`/jobs/${encodeURIComponent(id)}`).catch(() => null)));
+    const companies = new Set(analyzedJobs.map((item) => item?.company?.trim().toLocaleLowerCase()).filter(Boolean));
+    const documentRecords = Array.isArray(documents) ? documents : [];
+    return {
+      resumes: Array.isArray(resumes) ? resumes.length : 0,
+      jobs: jobIds.length,
+      analyses: analysisRecords.length,
+      documents: documentRecords.length,
+      cover_letters: documentRecords.filter((item) => String(item.title || '').trim().startsWith('자소서:') || String(item.title || '').trim().startsWith('자기소개서:')).length,
+      interviews: Array.isArray(interviews) ? interviews.length : 0,
+      companies: companies.size,
+      activities: (Array.isArray(resumes) ? resumes.length : 0)
+        + documentRecords.length
+        + jobIds.length
+        + analysisRecords.length
+        + (Array.isArray(interviews) ? interviews.length : 0),
+    };
+  }
+}
 
 const SERVICES = [
   {
@@ -125,6 +160,8 @@ function RevealOnScroll({ children, delay = 0, className = '' }) {
   );
 }
 export default function HomePage({ onOpenLogin, onLogin }) {
+  const { user } = useCareer() || {};
+  const isMember = Boolean(user);
   const [openFaq, setOpenFaq] = useState(0);
   const [stats, setStats] = useState(null);
   const [chatOpen, setChatOpen] = useState(false);
@@ -156,7 +193,7 @@ export default function HomePage({ onOpenLogin, onLogin }) {
 
   useEffect(() => {
     let active = true;
-    apiRequest('/stats')
+    (isMember ? apiRequest('/stats') : getGuestSessionStats())
       .then((result) => {
         if (active) setStats(result);
       })
@@ -166,7 +203,12 @@ export default function HomePage({ onOpenLogin, onLogin }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [isMember]);
+
+  const savedResumeAndCoverLetterCount = stats?.resumes == null || stats?.cover_letters == null
+    ? null
+    : stats.resumes + stats.cover_letters;
+  const primaryMetricCount = isMember ? savedResumeAndCoverLetterCount : stats?.activities;
 
   const sendChatMessage = async (event) => {
     event.preventDefault();
@@ -208,31 +250,32 @@ export default function HomePage({ onOpenLogin, onLogin }) {
             <div className="text-center">
               <span className="text-xs font-extrabold text-[#2f6f44] tracking-widest uppercase">PROVEN PERFORMANCE</span>
               <h2 className="mt-1 text-xl font-black text-[#162419] md:text-2xl">
-                굿바이브에 저장된 준비 기록
+                {isMember ? '굿바이브에 저장된 준비 기록' : '이번 방문 준비 기록'}
               </h2>
+              {!isMember && <p className="mt-2 text-xs text-[#718278]">이번 브라우저에서 진행한 작업 수예요. 비회원 자료는 저장되지 않습니다.</p>}
             </div>
 
             <div className="mt-7 grid grid-cols-1 md:grid-cols-3 gap-5 text-center divide-y md:divide-y-0 md:divide-x divide-[#e3f0e5]">
                 <div className="pt-4 md:pt-0 space-y-1">
                   <div className="inline-flex p-2.5 bg-[#e3f0e5] text-[#2f6f44] rounded-xl mb-1">
-                    <Users className="w-5 h-5" />
+                    {isMember ? <Users className="w-5 h-5" /> : <Target className="w-5 h-5" />}
                   </div>
-                  <p className={`text-3xl md:text-4xl font-black ${stats?.analyses > 0 ? 'text-[#2f6f44]' : 'text-[#162419]'}`}>{stats?.analyses == null ? '—' : `${stats.analyses.toLocaleString()}건`}</p>
-                  <p className="text-xs font-bold text-[#546657]">저장된 이력서 · 공고 분석</p>
+                  <p className={`text-3xl md:text-4xl font-black ${primaryMetricCount > 0 ? 'text-[#2f6f44]' : 'text-[#162419]'}`}>{primaryMetricCount == null ? '—' : `${primaryMetricCount.toLocaleString()}건`}</p>
+                  <p className="text-xs font-bold text-[#546657]">{isMember ? '저장된 이력서 · 자소서' : '이번 방문 활동 수'}</p>
                 </div>
                 <div className="pt-4 md:pt-0 space-y-1">
                   <div className="inline-flex p-2.5 bg-[#e3f0e5] text-[#2f6f44] rounded-xl mb-1">
                     <Award className="w-5 h-5" />
                   </div>
                   <p className={`text-3xl md:text-4xl font-black ${stats?.companies > 0 ? 'text-[#2f6f44]' : 'text-[#162419]'}`}>{stats?.companies == null ? '—' : `${stats.companies.toLocaleString()}곳`}</p>
-                  <p className="text-xs font-bold text-[#546657]">등록된 채용 기업</p>
+                  <p className="text-xs font-bold text-[#546657]">{isMember ? '분석된 채용 기업' : '분석한 채용 기업'}</p>
                 </div>
                 <div className="pt-4 md:pt-0 space-y-1">
                   <div className="inline-flex p-2.5 bg-[#e3f0e5] text-[#2f6f44] rounded-xl mb-1">
                     <TrendingUp className="w-5 h-5" />
                   </div>
                   <p className={`text-3xl md:text-4xl font-black ${stats?.interviews > 0 ? 'text-[#2f6f44]' : 'text-[#162419]'}`}>{stats?.interviews == null ? '—' : `${stats.interviews.toLocaleString()}회`}</p>
-                  <p className="text-xs font-bold text-[#546657]">저장된 면접 연습</p>
+                  <p className="text-xs font-bold text-[#546657]">{isMember ? '저장된 면접 연습' : '진행한 면접 연습'}</p>
                 </div>
             </div>
 

@@ -22,13 +22,9 @@ Python 3.10 이상과 Node.js 22 이상이 필요합니다.
    Copy-Item .env.example .env
    ```
 
-   `.env`에 사용할 OpenAI API 키를 설정한 뒤 다음 명령으로 서버를 실행합니다.
+   `.env`에 사용할 OpenAI API 키를 설정합니다. 프로젝트 루트에서 `npm run dev`를 실행하면 API와 프런트엔드가 함께 시작됩니다.
 
-   ```powershell
-   uvicorn app.main:app --reload --port 8000
-   ```
-
-2. 프로젝트 루트에서 프런트엔드를 실행합니다.
+2. 프런트엔드 의존성을 설치하고 프로젝트 루트에서 API와 프런트엔드를 시작합니다.
 
    ```powershell
    npm --prefix frontend ci
