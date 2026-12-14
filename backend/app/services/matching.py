@@ -345,3 +345,15 @@ def analyze_requirements(resume: dict, job: dict) -> tuple[list[dict], list[str]
                 )
 
     return matches, recommendations
+
+
+def analyze_resume_job(resume: dict, job: dict) -> tuple[dict, list[dict]]:
+    """Build the stored analysis result from a resume and a saved job posting."""
+    result = analyze_match(resume.get("skills", []), job.get("required_skills", []))
+    requirement_matches, qualification_recommendations = analyze_requirements(
+        resume, job
+    )
+    result["recommendations"] = list(
+        dict.fromkeys([*result["recommendations"], *qualification_recommendations])
+    )
+    return result, requirement_matches

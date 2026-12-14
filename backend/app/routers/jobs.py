@@ -567,7 +567,12 @@ def _jsonld_list(value: object, limit: int = 20) -> list[str]:
     return result
 
 
-def _posting_from_jsonld(raw: dict[str, object]) -> ParsedJobPosting | None:
+def _posting_from_jsonld(raw: dict[str, object] | None) -> ParsedJobPosting | None:
+    # Many job boards omit JobPosting JSON-LD or serve it only after JavaScript runs.
+    # Treat that as an unavailable structured source and let the existing text/AI
+    # fallback handle the posting instead of raising an AttributeError (500).
+    if not isinstance(raw, dict):
+        return None
     organization = raw.get("hiringOrganization")
     company = _jsonld_text(organization)
     if isinstance(organization, dict):

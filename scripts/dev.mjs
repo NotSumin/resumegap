@@ -7,7 +7,10 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const backend = path.join(root, 'backend');
 const healthUrl = 'http://127.0.0.1:8000/health';
-const pythonCheck = 'import fastapi, uvicorn';
+const pythonCheck = 'import fastapi, uvicorn, pypdf';
+const backendInstallCommand = process.platform === 'win32'
+  ? 'py -3.12 -m pip install -r backend/requirements.txt'
+  : 'python3 -m pip install -r backend/requirements.txt';
 const children = new Set();
 let shuttingDown = false;
 
@@ -118,7 +121,7 @@ async function main() {
     const python = findPython();
     if (!python) {
       console.error(
-        'Python 3.12 with FastAPI and Uvicorn is required. Install the backend dependencies with: python -m pip install -r backend/requirements.txt',
+        `Python 3.12 with the backend dependencies is required. Install Python 3.12, then run: ${backendInstallCommand}`,
       );
       process.exitCode = 1;
       return;
