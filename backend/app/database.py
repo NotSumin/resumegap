@@ -104,6 +104,7 @@ _TABLE_FIELDS = {
         "mode",
         "questions",
         "answers",
+        "completed",
         "created_at",
         "updated_at",
     ),
@@ -362,11 +363,13 @@ def initialize_database() -> None:
                 mode TEXT NOT NULL,
                 questions TEXT NOT NULL,
                 answers TEXT NOT NULL,
+                completed INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             )
             """
         )
+        _ensure_column(connection, "interviews", "completed", "INTEGER NOT NULL DEFAULT 0")
         connection.execute(
             """
             CREATE TABLE IF NOT EXISTS trash (
@@ -469,7 +472,7 @@ def _encode_values(table: str, record: dict[str, Any]) -> tuple[Any, ...]:
             record.get(field, {} if field == "sections" else []), ensure_ascii=False
         )
         if field in _JSON_FIELDS
-        else record.get(field)
+        else record.get(field, False if field == "completed" else None)
         for field in fields
     )
 
@@ -480,6 +483,8 @@ def _decode_row(table: str, row: sqlite3.Row | None) -> dict[str, Any] | None:
     record = dict(row)
     for field in _JSON_FIELDS.intersection(_TABLE_FIELDS[table]):
         record[field] = json.loads(record[field])
+    if table == "interviews":
+        record["completed"] = bool(record.get("completed", False))
     return record
 
 
@@ -882,6 +887,24 @@ def delete_interview(interview_id: str, user_id: str) -> bool:
     return move_to_trash("interviews", interview_id, user_id)
 
 
+def public_analyzed_company_names() -> list[str]:
+    """Return companies with a parsed posting or at least one resume match."""
+    with _connect() as connection:
+        rows = connection.execute(
+            """
+            SELECT DISTINCT LOWER(TRIM(jobs.company)) AS company
+            FROM jobs
+            WHERE TRIM(jobs.company) <> ''
+              AND (
+                jobs.source_checked_at IS NOT NULL
+                OR jobs.company_info_checked_at IS NOT NULL
+                OR EXISTS (SELECT 1 FROM analyses WHERE analyses.job_id = jobs.id)
+              )
+            """
+        ).fetchall()
+    return [str(row["company"]) for row in rows if row["company"]]
+
+
 def public_usage_stats() -> dict[str, int]:
     """Return aggregate counts only; no account or document data is exposed."""
     tables = {
@@ -889,16 +912,19 @@ def public_usage_stats() -> dict[str, int]:
         "jobs": "jobs",
         "analyses": "analyses",
         "documents": "documents",
-        "interviews": "interviews",
     }
     with _connect() as connection:
         stats = {
             key: int(connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0])
             for key, table in tables.items()
         }
-        stats["companies"] = int(
+        stats["interviews"] = int(
+            connection.execute("SELECT COUNT(*) FROM interviews WHERE completed = 1").fetchone()[0]
+        )
+        stats["cover_letters"] = int(
             connection.execute(
-                "SELECT COUNT(DISTINCT company) FROM jobs WHERE TRIM(company) <> ''"
+                "SELECT COUNT(*) FROM documents WHERE TRIM(title) LIKE '자소서:%' OR TRIM(title) LIKE '자기소개서:%'"
             ).fetchone()[0]
         )
+    stats["companies"] = len(public_analyzed_company_names())
     return stats

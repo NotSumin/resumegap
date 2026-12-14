@@ -1,5 +1,5 @@
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
-const TOKEN_KEY = 'resumegap_access_token'
+export const TOKEN_KEY = 'resumegap_access_token'
 
 export function apiUrl(path) {
   return `${API_BASE}${path}`
@@ -14,12 +14,12 @@ export class ApiError extends Error {
 }
 
 export function getAccessToken() {
-  return sessionStorage.getItem(TOKEN_KEY) || localStorage.getItem(TOKEN_KEY)
+  return localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY)
 }
 
-export function saveSession(session, remember = false) {
+export function saveSession(session) {
   clearSession()
-  const storage = remember ? localStorage : sessionStorage
+  const storage = session.rememberMe ? localStorage : sessionStorage
   storage.setItem(TOKEN_KEY, session.access_token)
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   Plus,
   Trash2,
@@ -14,9 +14,7 @@ import { useCareer } from '../CareerContext.js';
 import CoverLetterCoachSidebar from './CoverLetterCoachSidebar';
 import CoverLetterPreviewModal from './CoverLetterPreviewModal';
 import { OPTIONAL_PRESETS, WRITING_HINTS } from './coverLetterHints';
-import { apiRequest } from '../api.js';
-
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000';
+import { apiRequest, apiUpload } from '../api.js';
 
 const inferSectionKey = (questionText = '') => {
   if (questionText.includes('지원 동기')) return 'motivation';
@@ -69,6 +67,7 @@ export default function CoverLetterPage() {
   const [documentIds, setDocumentIds] = useState({});
   const [isSaving, setIsSaving] = useState(false);
   const [pageError, setPageError] = useState('');
+  const textAreaRefs = useRef({});
 
   const [items, setItems] = useState([
     { id: 1, isRequired: true, question: '지원 동기', limit: 800, content: '' },
@@ -79,34 +78,29 @@ export default function CoverLetterPage() {
   const [activeId, setActiveId] = useState(1);
   const activeItem = items.find((item) => item.id === activeId) || items[0];
 
-  useEffect(() => {
-    let active = true;
-    apiRequest('/documents')
-      .then((records) => {
-        if (!active || !Array.isArray(records)) return;
-        const saved = records.filter((record) => record.title?.startsWith('자소서: '));
-        if (!saved.length) return;
-        const restored = saved.map((record, index) => ({
-          id: Date.now() + index,
-          isRequired: index < 3,
-          question: record.title.slice('자소서: '.length),
-          limit: 20000,
-          content: record.content || '',
-        }));
-        setItems(restored);
-        setActiveId(restored[0].id);
-        setDocumentIds(Object.fromEntries(restored.map((item, index) => [item.id, saved[index].id])));
-      })
-      .catch((error) => {
-        if (active) setPageError(error.message || '저장된 자소서를 불러오지 못했습니다.');
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
   const handleUpdateContent = (id, newText) => {
     setItems((prev) => prev.map((item) => (item.id === id ? { ...item, content: newText } : item)));
+  };
+
+  const handleLocateEdit = (targetId, edit) => {
+    const target = items.find((item) => item.id === targetId);
+    const textarea = textAreaRefs.current[targetId];
+    if (!target || !textarea) return;
+    if (edit.type === 'append') {
+      textarea.focus();
+      textarea.setSelectionRange(target.content.length, target.content.length);
+      showToast?.('새 문장이 추가될 위치를 본문 끝에 표시했습니다.');
+      return;
+    }
+
+    const before = edit.type === 'full_replace' ? target.content : edit.before;
+    const start = before ? target.content.indexOf(before) : -1;
+    if (start < 0) {
+      showToast?.('선택한 교정 문구를 현재 본문에서 찾지 못했습니다. 문항을 다시 분석해 주세요.');
+      return;
+    }
+    textarea.focus();
+    textarea.setSelectionRange(start, start + before.length);
   };
 
   const handleAppendHint = (id, sentence) => {
@@ -140,17 +134,7 @@ export default function CoverLetterPage() {
       const formData = new FormData();
       formData.append('file', file);
 
-      const res = await fetch(`${API_BASE_URL}/api/cover-letter/parse`, {
-        method: 'POST',
-        body: formData,
-      });
-
-      if (!res.ok) {
-        const errText = await res.text();
-        throw new Error(errText || `HTTP ${res.status}`);
-      }
-
-      const data = await res.json();
+      const data = await apiUpload('/cover-letter/parse', formData);
       const parsed = data.data || data.sections || data;
 
       const motivationText =
@@ -299,23 +283,26 @@ export default function CoverLetterPage() {
     setPageError('');
 
     try {
-      const res = await fetch(`${API_BASE_URL}/api/cover-letter/proofread`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          section_key: inferSectionKey(activeItem.question),
-          section_title: activeItem.question,
-          content: activeItem.content,
-        }),
-      });
-
-      if (!res.ok) {
-        const errText = await res.text();
-        throw new Error(errText || `HTTP ${res.status}`);
+      let payload;
+      let usedRuleFallback = false;
+      try {
+        const data = await apiRequest('/cover-letter/proofread', {
+          method: 'POST',
+          body: {
+            section_key: inferSectionKey(activeItem.question),
+            section_title: activeItem.question,
+            content: activeItem.content,
+          },
+        });
+        payload = data.data || data;
+      } catch (coachingError) {
+        console.warn('AI 코칭 요청 실패, 기본 교정 규칙으로 다시 확인합니다.', coachingError);
+        payload = await apiRequest('/documents/coach', {
+          method: 'POST',
+          body: { question: activeItem.question, content: activeItem.content },
+        });
+        usedRuleFallback = true;
       }
-
-      const data = await res.json();
-      const payload = data.data || data;
       const edits = normalizeEdits(payload, activeItem.content);
 
       setCoachResult({
@@ -323,7 +310,11 @@ export default function CoverLetterPage() {
         edits,
       });
 
-      if (edits.length === 0 && showToast) {
+      if (usedRuleFallback && showToast) {
+        showToast(edits.length
+          ? 'AI 코칭 연결이 원활하지 않아 기본 맞춤법 규칙의 제안을 표시했습니다.'
+          : 'AI 코칭 연결이 원활하지 않았고, 기본 맞춤법 규칙에서 추가 수정 제안을 찾지 못했습니다.');
+      } else if (edits.length === 0 && showToast) {
         showToast('추가로 수정할 제안이 없습니다.');
       }
     } catch (err) {
@@ -372,6 +363,8 @@ export default function CoverLetterPage() {
   };
 
   const handleApplySingleEdit = (targetId, edit) => {
+    const textarea = textAreaRefs.current[targetId];
+    if (textarea) textarea.setSelectionRange(textarea.selectionEnd, textarea.selectionEnd);
     setItems((prev) =>
       prev.map((item) => {
         if (item.id !== targetId) return item;
@@ -584,6 +577,10 @@ export default function CoverLetterPage() {
                 )}
 
                 <textarea
+                  ref={(node) => {
+                    if (node) textAreaRefs.current[item.id] = node;
+                    else delete textAreaRefs.current[item.id];
+                  }}
                   rows={5}
                   value={item.content}
                   onFocus={() => setActiveId(item.id)}
@@ -646,6 +643,7 @@ export default function CoverLetterPage() {
           isCoaching={isCoaching}
           coachResult={coachResult}
           onRunCoaching={handleRunCoaching}
+          onLocateEdit={handleLocateEdit}
           onApplySingleEdit={handleApplySingleEdit}
           onApplyAllEdits={handleApplyAllEdits}
         />

@@ -454,17 +454,12 @@ def _score_requirement_matches(requirement_matches: list[dict]) -> int:
 
 
 def analyze_resume_job(resume: dict, job: dict) -> tuple[dict, list[dict]]:
-    other_requirements = [
-        *job.get("required_qualifications", []),
-        *job.get("preferred_qualifications", []),
-    ]
-    result = analyze_match(
-        resume.get("skills", []),
-        job.get("required_skills", []),
-        candidate_text=_resume_text(resume),
-        additional_requirements=other_requirements,
+    """Build the stored analysis result from a resume and a saved job posting."""
+    result = analyze_match(resume.get("skills", []), job.get("required_skills", []))
+    requirement_matches, qualification_recommendations = analyze_requirements(
+        resume, job
     )
-    requirement_matches, qualification_recommendations = analyze_requirements(resume, job)
-    result["match_score"] = _score_requirement_matches(requirement_matches)
-    result["recommendations"].extend(qualification_recommendations)
+    result["recommendations"] = list(
+        dict.fromkeys([*result["recommendations"], *qualification_recommendations])
+    )
     return result, requirement_matches

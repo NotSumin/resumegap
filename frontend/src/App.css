@@ -703,7 +703,7 @@ select:focus {
 .auth-page-signup .back-home { margin-top: 10px; }
 
 .mypage-shell { padding: 28px 0 64px; }
-.mypage-container { width: min(1320px, calc(100% - 48px)); grid-template-columns: 252px minmax(0, 1fr); gap: 25px; }
+.mypage-container { width: min(1600px, calc(100% - 40px)); grid-template-columns: 252px minmax(0, 1fr); gap: 25px; }
 .mypage-sidebar { top: 82px; min-height: 660px; padding: 20px 14px; border-radius: 21px; box-shadow: 0 14px 38px rgba(30, 83, 57, .065); }
 .sidebar-profile { padding: 5px 7px 19px; }
 .sidebar-profile b { font-size: 14px; }
@@ -717,15 +717,24 @@ select:focus {
 .sidebar-help p { font-size: 10px; }
 .mypage-topline { min-height: 40px; margin-bottom: 15px; }
 .breadcrumb, .topline-right { font-size: 11px; }
+.overview-hero-grid { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(230px, .75fr); gap: 12px; }
 .welcome-card { position: relative; min-height: 214px; padding: 32px 36px; overflow: hidden; border-radius: 22px; }
 .welcome-card::after { position: absolute; right: 17%; bottom: -110px; width: 250px; height: 250px; border: 1px solid rgba(14, 142, 105, .12); border-radius: 50%; content: ''; }
 .welcome-card .eyebrow { display: inline-flex; align-items: center; gap: 10px; font-size: 9px; letter-spacing: .15em; }
 .welcome-card h2 { max-width: 600px; margin: 14px 0 8px; font-size: clamp(22px, 2.2vw, 29px); line-height: 1.35; letter-spacing: -.04em; }
 .welcome-card p { font-size: 12px; line-height: 1.7; }
-.welcome-cta { display: inline-flex; align-items: center; gap: 8px; min-height: 38px; margin-top: 17px; padding: 0 14px; border: 1px solid #c6e5d8; border-radius: 10px; color: #087b60; background: rgba(255,255,255,.82); font: inherit; font-size: 11px; font-weight: 800; cursor: pointer; transition: transform .18s ease, box-shadow .18s ease; }
-.welcome-cta:hover { transform: translateY(-1px); box-shadow: 0 7px 16px rgba(14, 142, 105, .1); }
 .welcome-illustration { z-index: 1; width: 90px; height: 90px; margin-right: 18px; border: 1px solid rgba(8, 137, 102, .13); border-radius: 27px; background: rgba(255,255,255,.54); }
 .welcome-illustration > svg { width: 48px; height: 48px; padding: 13px; border-radius: 16px; box-shadow: 0 7px 18px rgba(14, 142, 105, .1); }
+.overview-progress-card { min-width: 0; min-height: 214px; display: flex; flex-direction: column; justify-content: space-between; padding: 24px; border: 1px solid #dfece5; border-radius: 22px; background: linear-gradient(145deg, #fff, #f7fbf8); box-shadow: 0 6px 22px rgba(28, 65, 48, .035); }
+.overview-progress-head, .overview-progress-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.overview-progress-head > span { color: #07866a; font-size: 8px; font-weight: 850; letter-spacing: .14em; }
+.overview-progress-head > b { color: #07866a; font-size: 14px; }
+.overview-progress-copy { display: grid; gap: 5px; }
+.overview-progress-copy strong { color: #284638; font-size: 20px; letter-spacing: -.03em; }
+.overview-progress-copy span { color: #72867b; font-size: 10px; }
+.overview-progress-track { height: 8px; overflow: hidden; border-radius: 999px; background: #e8f0eb; }
+.overview-progress-track i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #12a17a, #78cbaa); transition: width .25s ease; }
+.overview-progress-foot { color: #8a9b91; font-size: 8px; }
 .ring-a { width: 120px; height: 120px; }
 .ring-b { width: 153px; height: 153px; }
 .metric-grid { gap: 13px; margin: 17px 0; }
@@ -741,7 +750,7 @@ select:focus {
 .journey-heading p { margin: 0; color: #829188; font-size: 10px; }
 .journey-progress-label { padding: 8px 11px; border: 1px solid #dceee5; border-radius: 999px; color: #6d877b; background: #f4faf6; font-size: 10px; white-space: nowrap; }
 .journey-progress-label b { color: #07866a; font-size: 13px; }
-.journey-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.journey-steps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .journey-step { min-width: 0; display: grid; grid-template-columns: 27px 40px minmax(0, 1fr) 14px; align-items: center; gap: 9px; padding: 13px 11px; border: 1px solid #e5eee9; border-radius: 14px; background: #fbfdfc; text-align: left; cursor: pointer; transition: border-color .18s ease, transform .18s ease, box-shadow .18s ease; }
 .journey-step:hover { transform: translateY(-2px); border-color: #b9dfd0; box-shadow: 0 8px 20px rgba(8, 137, 102, .07); }
 .journey-step-index { width: 25px; height: 25px; display: grid; place-items: center; border-radius: 50%; color: #82958b; background: #edf3ef; font-size: 9px; font-weight: 800; }
@@ -769,7 +778,8 @@ select:focus {
   .auth-layout { grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); }
   .auth-aside { padding: 36px; }
   .auth-form-wrap { padding: 38px; }
-  .journey-steps { grid-template-columns: 1fr; }
+  .overview-hero-grid { grid-template-columns: minmax(0, 1.2fr) minmax(210px, .8fr); }
+  .journey-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .journey-step { min-height: 70px; }
 }
 @media (max-width: 700px) {
@@ -780,8 +790,12 @@ select:focus {
   .auth-form-heading { margin: 23px 0 20px; }
   .auth-form-wrap h2 { font-size: 26px; }
   .mypage-container { width: calc(100% - 24px); grid-template-columns: 1fr; gap: 12px; }
+  .mypage-sidebar { min-height: 0; }
+  .journey-steps { grid-template-columns: 1fr; }
   .journey-panel { padding: 16px; }
   .welcome-card { min-height: 190px; padding: 23px; }
+  .overview-hero-grid { grid-template-columns: 1fr; gap: 7px; }
+  .overview-progress-card { min-height: 104px; padding: 12px 14px; border-radius: 15px; }
   .welcome-illustration { width: 62px; height: 62px; margin-right: 0; border-radius: 20px; }
   .welcome-illustration > svg { width: 39px; height: 39px; padding: 10px; }
   .auth-page-signup { padding-top: 8px; padding-bottom: 16px; }
@@ -1256,6 +1270,7 @@ select:focus {
 .document-card { padding: 0; overflow: hidden; border-color: #e2ebe5; border-radius: 15px; box-shadow: 0 5px 18px rgba(26, 66, 44, .035); }
 .document-card > summary { min-height: 82px; display: grid; grid-template-columns: 42px minmax(0, 1fr) auto 17px; align-items: center; gap: 13px; padding: 16px 19px; list-style: none; cursor: pointer; }
 .document-card > summary::-webkit-details-marker { display: none; }
+.cover-letter-edit-panel > h3 { margin: 0; color: #476151; font-size: 12px; font-weight: 750; }
 .document-card[open] > summary { border-bottom: 1px solid #edf2ee; background: #fbfdfb; }
 .document-summary { min-width: 0; display: grid; gap: 4px; }
 .document-summary b { overflow: hidden; color: #304f3f; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
@@ -1306,4 +1321,239 @@ select:focus {
   .document-preview-header { padding: 16px; }
   .document-preview-body { padding: 12px; }
   .document-reading-paper, .resume-detail-body section { padding: 16px; }
+}
+
+@media (max-height: 2000px) and (min-width: 701px) {
+  .mypage-shell { min-height: 0; padding-top: 10px; padding-bottom: 12px; }
+  .mypage-topline { min-height: 28px; margin-bottom: 8px; }
+  .mypage-sidebar { min-height: 0; padding: 12px; }
+  .sidebar-profile { padding-bottom: 12px; }
+  .sidebar-label { margin: 14px 7px 7px; }
+  .workspace-nav { gap: 3px; }
+  .workspace-nav-item { min-height: 34px; padding: 0 9px; font-size: 11px; }
+  .sidebar-help { margin-bottom: 2px; padding: 10px; }
+  .sidebar-help p { margin-top: 4px; font-size: 9px; }
+  .welcome-card { min-height: 118px; padding: 17px 22px; }
+  .overview-hero-grid { gap: 8px; }
+  .overview-progress-card { min-height: 118px; padding: 14px; border-radius: 15px; }
+  .overview-progress-copy strong { font-size: 16px; }
+  .overview-progress-copy span { font-size: 9px; }
+  .overview-progress-track { height: 6px; }
+  .welcome-card h2 { margin: 8px 0 4px; font-size: 22px; }
+  .welcome-card p { font-size: 11px; }
+  .welcome-illustration { width: 64px; height: 64px; margin-right: 10px; border-radius: 20px; }
+  .welcome-illustration > svg { width: 38px; height: 38px; padding: 10px; }
+  .ring-a { width: 88px; height: 88px; }
+  .ring-b { width: 112px; height: 112px; }
+  .metric-grid { gap: 8px; margin: 10px 0; }
+  .metric-card { min-height: 86px; grid-template-columns: 34px 1fr; grid-template-rows: 20px 1fr 6px; gap: 0 9px; padding: 10px; border-radius: 12px; }
+  .metric-icon { width: 32px; height: 32px; border-radius: 10px; }
+  .metric-label { font-size: 10px; }
+  .metric-card > b { font-size: 21px; }
+  .journey-panel { margin-top: 10px; padding: 14px; }
+  .journey-heading { margin-bottom: 9px; }
+  .journey-heading h3 { font-size: 14px; }
+  .journey-heading p { font-size: 9px; }
+  .journey-progress-label { padding: 5px 9px; }
+  .journey-steps { gap: 7px; }
+  .journey-step { grid-template-columns: 22px 32px minmax(0, 1fr) 12px; gap: 6px; min-height: 52px; padding: 8px 7px; border-radius: 11px; }
+  .journey-step-index { width: 21px; height: 21px; }
+  .journey-step-icon { width: 31px; height: 31px; border-radius: 9px; }
+  .journey-step-copy b { font-size: 10px; }
+  .journey-step-copy span { font-size: 7px; }
+}
+
+@media (min-height: 901px) and (max-height: 2000px) and (min-width: 701px) {
+  .mypage-shell { padding-top: 18px; padding-bottom: 20px; }
+  .mypage-topline { min-height: 34px; margin-bottom: 12px; }
+  .mypage-sidebar { padding: 16px 13px; }
+  .sidebar-profile { padding-bottom: 16px; }
+  .sidebar-label { margin-top: 19px; margin-bottom: 9px; }
+  .workspace-nav { gap: 4px; }
+  .workspace-nav-item { min-height: 40px; padding: 0 10px; font-size: 11px; }
+  .sidebar-help { padding: 13px; }
+  .welcome-card { min-height: 164px; padding: 25px 28px; }
+  .overview-progress-card { min-height: 164px; padding: 19px; }
+  .welcome-card h2 { margin: 11px 0 6px; font-size: 25px; }
+  .welcome-card p { font-size: 12px; }
+  .welcome-illustration { width: 78px; height: 78px; margin-right: 14px; }
+  .welcome-illustration > svg { width: 44px; height: 44px; padding: 12px; }
+  .ring-a { width: 105px; height: 105px; }
+  .ring-b { width: 136px; height: 136px; }
+  .metric-grid { gap: 10px; margin: 13px 0; }
+  .metric-card { min-height: 112px; grid-template-columns: 40px 1fr; grid-template-rows: 21px 1fr 6px; gap: 0 11px; padding: 14px; border-radius: 14px; }
+  .metric-icon { width: 37px; height: 37px; border-radius: 11px; }
+  .metric-label { font-size: 11px; }
+  .metric-card > b { font-size: 23px; }
+  .journey-panel { margin-top: 13px; padding: 18px; }
+  .journey-heading { margin-bottom: 12px; }
+  .journey-heading h3 { font-size: 15px; }
+  .journey-heading p { font-size: 10px; }
+  .journey-progress-label { padding: 7px 10px; }
+  .journey-step { grid-template-columns: 24px 36px minmax(0, 1fr) 12px; gap: 7px; min-height: 62px; padding: 10px 9px; }
+  .journey-step-index { width: 23px; height: 23px; }
+  .journey-step-icon { width: 35px; height: 35px; }
+  .journey-step-copy b { font-size: 10px; }
+  .journey-step-copy span { font-size: 8px; }
+}
+
+@media (max-width: 700px) {
+  .mypage-shell { min-height: 0; padding: 4px 0 8px; }
+  .mypage-container { width: calc(100% - 16px); gap: 6px; }
+  .mypage-sidebar { padding: 5px; }
+  .workspace-nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; overflow: visible; }
+  .workspace-nav-item { min-width: 0; min-height: 30px; justify-content: center; gap: 4px; padding: 0 3px; font-size: 9px; }
+  .workspace-nav-item svg { width: 15px; height: 15px; }
+  .workspace-nav-item span { overflow: hidden; text-overflow: ellipsis; }
+  .mypage-topline { min-height: 22px; margin-bottom: 5px; }
+  .breadcrumb, .topline-right { font-size: 9px; }
+  .icon-button { width: 28px; height: 28px; }
+  .welcome-card { min-height: 88px; padding: 11px 13px; border-radius: 15px; }
+  .overview-hero-grid { grid-template-columns: 1fr; gap: 6px; }
+  .overview-progress-card { min-height: 80px; padding: 9px 12px; border-radius: 13px; }
+  .overview-progress-head > b { font-size: 11px; }
+  .overview-progress-copy { gap: 2px; }
+  .overview-progress-copy strong { font-size: 13px; }
+  .overview-progress-copy span { font-size: 8px; }
+  .overview-progress-foot { font-size: 7px; }
+  .welcome-card::after { right: 5%; bottom: -125px; width: 190px; height: 190px; }
+  .welcome-card .eyebrow { font-size: 7px; }
+  .welcome-card h2 { margin: 5px 0 3px; font-size: 17px; }
+  .welcome-card p { font-size: 9px; }
+  .welcome-illustration { width: 44px; height: 44px; margin-right: 0; border-radius: 14px; }
+  .welcome-illustration > svg { width: 31px; height: 31px; padding: 8px; border-radius: 10px; }
+  .ring-a { width: 60px; height: 60px; }
+  .ring-b { width: 76px; height: 76px; }
+  .metric-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin: 7px 0; }
+  .metric-card { min-height: 65px; grid-template-columns: 25px minmax(0, 1fr); grid-template-rows: 15px 1fr 0; gap: 0 6px; padding: 7px; border-radius: 10px; }
+  .metric-icon { width: 24px; height: 24px; border-radius: 8px; }
+  .metric-label { overflow: hidden; font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
+  .metric-card > b { font-size: 16px; }
+  .metric-card > b small { font-size: 8px; }
+  .journey-panel { margin-top: 7px; padding: 10px; border-radius: 14px; }
+  .journey-heading { gap: 8px; margin-bottom: 7px; }
+  .journey-heading .eyebrow { font-size: 7px; }
+  .journey-heading h3 { margin: 3px 0 2px; font-size: 13px; }
+  .journey-heading p { font-size: 8px; }
+  .journey-progress-label { padding: 5px 7px; font-size: 8px; }
+  .journey-progress-label b { font-size: 11px; }
+  .journey-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+  .journey-step { grid-template-columns: 18px 27px minmax(0, 1fr) 10px; gap: 4px; min-height: 46px; padding: 6px; border-radius: 9px; }
+  .journey-step-index { width: 18px; height: 18px; font-size: 7px; }
+  .journey-step-icon { width: 27px; height: 27px; border-radius: 8px; }
+  .journey-step-copy { gap: 2px; }
+  .journey-step-copy small { font-size: 6px; }
+  .journey-step-copy b { font-size: 8px; }
+  .journey-step-copy span { font-size: 6px; }
+}
+
+@media (max-width: 559px) {
+  .workspace-nav { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .workspace-nav-item { flex-direction: column; min-height: 42px; gap: 2px; font-size: 7px; }
+  .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .journey-steps { grid-template-columns: 1fr; }
+  .journey-step { min-height: 38px; }
+  .overview-progress-card { min-height: 74px; }
+}
+
+/* MyPage dashboard: horizontal workspace navigation and a split roadmap layout. */
+.mypage-container { display: block; width: min(1600px, calc(100% - 40px)); }
+.mypage-sidebar { position: static; min-height: 0; display: grid; grid-template-columns: 190px minmax(0, 1fr); align-items: center; gap: 14px; margin-bottom: 16px; padding: 11px 15px; }
+.sidebar-profile { min-width: 0; padding: 0 14px 0 2px; border: 0; border-right: 1px solid #e8eee8; }
+.sidebar-label, .sidebar-help { display: none; }
+.workspace-nav { min-width: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
+.workspace-nav-item { min-height: 36px; gap: 7px; padding: 0 9px; font-size: 11px; white-space: nowrap; }
+.mypage-content { min-width: 0; }
+.mypage-topline { min-height: 32px; margin-bottom: 12px; }
+.overview-dashboard-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; margin: 0 0 15px; border: 0 !important; background: transparent !important; }
+.overview-dashboard-heading .eyebrow, .overview-stats-heading .eyebrow { color: #07866a; font-size: 8px; font-weight: 850; letter-spacing: .14em; }
+.overview-dashboard-heading h2 { margin: 5px 0 4px; color: #234336; font-size: clamp(21px, 2vw, 27px); letter-spacing: -.035em; }
+.overview-dashboard-heading p { margin: 0; color: #75887c; font-size: 11px; }
+.overview-updated { display: inline-flex; align-items: center; gap: 7px; padding: 8px 11px; border: 1px solid #dceee5; border-radius: 999px; color: #6d877b; background: #f4faf6; font-size: 9px; white-space: nowrap; }
+.overview-updated i { width: 7px; height: 7px; border-radius: 50%; background: #13a17b; }
+.overview-dashboard-layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(320px, .85fr); align-items: start; gap: 14px; }
+.overview-dashboard .journey-panel { min-width: 0; margin-top: 0; padding: 20px; }
+.overview-dashboard .journey-steps { grid-template-columns: 1fr; gap: 9px; }
+.overview-dashboard .journey-step { min-height: 62px; }
+.overview-side-column { min-width: 0; display: grid; gap: 12px; }
+.overview-dashboard .overview-progress-card { min-height: 144px; padding: 17px 19px; border-radius: 17px; }
+.overview-progress-copy strong { font-size: 19px; }
+.overview-stats-panel { min-width: 0; padding: 16px; border: 1px solid #e0ebe5; border-radius: 17px; background: #fff; box-shadow: 0 6px 22px rgba(28, 65, 48, .035); }
+.overview-stats-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.overview-stats-heading h3 { margin: 4px 0 0; color: #234336; font-size: 15px; }
+.overview-stats-heading > span { color: #71867a; font-size: 9px; white-space: nowrap; }
+.overview-stats-panel .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin: 12px 0 0; }
+.overview-stats-panel .metric-card { min-height: 68px; grid-template-columns: 32px minmax(0, 1fr); grid-template-rows: 19px 1fr 0; gap: 0 8px; padding: 8px 9px; border-radius: 11px; cursor: default; }
+.overview-stats-panel .metric-card:hover { border-color: var(--border-base); box-shadow: none; }
+.overview-stats-panel .metric-icon { width: 29px; height: 29px; grid-row: 1 / 3; border-radius: 9px; }
+.overview-stats-panel .metric-label { overflow: hidden; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.overview-stats-panel .metric-card > b { font-size: 18px; }
+.overview-stats-panel .metric-card > b small { font-size: 8px; }
+
+@media (max-height: 900px) and (min-width: 701px) {
+  .mypage-shell { padding-top: 8px; padding-bottom: 8px; }
+  .mypage-sidebar { margin-bottom: 9px; padding-top: 8px; padding-bottom: 8px; }
+  .workspace-nav-item { min-height: 32px; }
+  .mypage-topline { min-height: 26px; margin-bottom: 6px; }
+  .overview-dashboard-heading { margin-bottom: 8px; }
+  .overview-dashboard-heading h2 { font-size: 21px; }
+  .overview-dashboard-layout { gap: 9px; }
+  .overview-dashboard .journey-panel { padding: 13px; }
+  .overview-dashboard .journey-heading { margin-bottom: 8px; }
+  .overview-dashboard .journey-steps { gap: 6px; }
+  .overview-dashboard .journey-step { min-height: 49px; grid-template-columns: 22px 31px minmax(0, 1fr) 12px; gap: 6px; padding: 7px; }
+  .overview-dashboard .journey-step-index { width: 21px; height: 21px; }
+  .overview-dashboard .journey-step-icon { width: 30px; height: 30px; }
+  .overview-dashboard .overview-progress-card { min-height: 118px; padding: 13px 15px; }
+  .overview-stats-panel { padding: 12px; }
+  .overview-stats-panel .metric-grid { gap: 5px; margin-top: 8px; }
+  .overview-stats-panel .metric-card { min-height: 56px; }
+}
+
+@media (max-width: 1050px) {
+  .mypage-sidebar { grid-template-columns: 150px minmax(0, 1fr); gap: 8px; }
+  .workspace-nav { gap: 3px; }
+  .workspace-nav-item { gap: 5px; padding: 0 6px; font-size: 10px; }
+  .overview-dashboard-layout { grid-template-columns: minmax(0, 1.05fr) minmax(280px, .95fr); }
+}
+
+@media (max-width: 700px) {
+  .mypage-container { width: calc(100% - 20px); }
+  .mypage-sidebar { display: block; margin-bottom: 8px; padding: 7px; }
+  .sidebar-profile { display: none; }
+  .workspace-nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; }
+  .workspace-nav-item { min-width: 0; min-height: 34px; justify-content: center; gap: 4px; padding: 0 3px; font-size: 8px; }
+  .workspace-nav-item svg { width: 15px; height: 15px; }
+  .workspace-nav-item span { overflow: hidden; text-overflow: ellipsis; }
+  .overview-dashboard-heading { align-items: flex-start; margin-bottom: 8px; }
+  .overview-dashboard-heading h2 { font-size: 18px; }
+  .overview-dashboard-heading p { font-size: 9px; }
+  .overview-updated { padding: 6px 8px; font-size: 7px; }
+  .overview-dashboard-layout { grid-template-columns: 1fr; gap: 8px; }
+  .overview-dashboard .journey-panel { padding: 12px; }
+  .overview-dashboard .journey-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .overview-dashboard .journey-step { grid-template-columns: 18px 27px minmax(0, 1fr) 10px; gap: 4px; min-height: 44px; padding: 6px; }
+  .overview-dashboard .journey-step-index { width: 18px; height: 18px; font-size: 7px; }
+  .overview-dashboard .journey-step-icon { width: 26px; height: 26px; }
+  .overview-dashboard .journey-step-copy small { font-size: 6px; }
+  .overview-dashboard .journey-step-copy b { font-size: 8px; }
+  .overview-dashboard .journey-step-copy span { font-size: 6px; }
+  .overview-side-column { grid-template-columns: 1fr 1fr; gap: 7px; }
+  .overview-dashboard .overview-progress-card { min-height: 112px; padding: 10px; }
+  .overview-progress-copy strong { font-size: 14px; }
+  .overview-progress-copy span, .overview-progress-foot { font-size: 7px; }
+  .overview-stats-panel { padding: 9px; }
+  .overview-stats-heading h3 { font-size: 12px; }
+  .overview-stats-panel .metric-grid { gap: 4px; margin-top: 7px; }
+  .overview-stats-panel .metric-card { min-height: 44px; grid-template-columns: 21px minmax(0, 1fr); grid-template-rows: 14px 1fr 0; gap: 0 5px; padding: 5px; }
+  .overview-stats-panel .metric-icon { width: 20px; height: 20px; }
+  .overview-stats-panel .metric-label { font-size: 7px; }
+  .overview-stats-panel .metric-card > b { font-size: 13px; }
+}
+
+@media (max-width: 559px) {
+  .overview-dashboard-heading { display: block; }
+  .overview-updated { margin-top: 7px; }
+  .overview-dashboard .journey-steps { grid-template-columns: 1fr; }
+  .overview-side-column { grid-template-columns: 1fr; }
 }
