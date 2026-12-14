@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, useEffect, useLayoutEffect } from 'react';
+import { lazy, Suspense, useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   FileText, PenTool, Target, MessageSquareHeart, Hand,
@@ -25,6 +25,7 @@ function NavLayout({ children, toast, user, onOpenLogin, onLogout }) {
   const location = useLocation();
   const isHome = location.pathname === '/';
   const [scrolled, setScrolled] = useState(false);
+  const mainNavigationRef = useRef(null);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -34,6 +35,21 @@ function NavLayout({ children, toast, user, onOpenLogin, onLogout }) {
     window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
   }, [location.pathname]);
+
+  useLayoutEffect(() => {
+    const header = mainNavigationRef.current;
+    if (!header) return undefined;
+    const updateHeight = () => {
+      document.documentElement.style.setProperty('--main-navigation-height', `${header.getBoundingClientRect().height}px`);
+    };
+    updateHeight();
+    const observer = new ResizeObserver(updateHeight);
+    observer.observe(header);
+    return () => {
+      observer.disconnect();
+      document.documentElement.style.removeProperty('--main-navigation-height');
+    };
+  }, []);
 
   const showHeader = !isHome || scrolled;
 
@@ -73,7 +89,8 @@ function NavLayout({ children, toast, user, onOpenLogin, onLogout }) {
 
       {/* 상단 고정 헤더 */}
       <header
-        className={`fixed top-0 left-0 right-0 z-40 bg-[#FBFDFB]/95 backdrop-blur-md border-b border-[#D7E2D8] transition-all duration-300 print:hidden ${
+        ref={mainNavigationRef}
+        className={`main-navigation-header fixed top-0 left-0 right-0 z-40 bg-[#FBFDFB]/95 backdrop-blur-md border-b border-[#D7E2D8] transition-all duration-300 print:hidden ${
           showHeader ? 'translate-y-0 opacity-100 shadow-xs' : '-translate-y-full opacity-0 pointer-events-none'
         }`}
       >
