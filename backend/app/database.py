@@ -104,6 +104,7 @@ _TABLE_FIELDS = {
         "mode",
         "questions",
         "answers",
+        "completed",
         "created_at",
         "updated_at",
     ),
@@ -362,11 +363,13 @@ def initialize_database() -> None:
                 mode TEXT NOT NULL,
                 questions TEXT NOT NULL,
                 answers TEXT NOT NULL,
+                completed INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             )
             """
         )
+        _ensure_column(connection, "interviews", "completed", "INTEGER NOT NULL DEFAULT 0")
         connection.execute(
             """
             CREATE TABLE IF NOT EXISTS trash (
@@ -469,7 +472,7 @@ def _encode_values(table: str, record: dict[str, Any]) -> tuple[Any, ...]:
             record.get(field, {} if field == "sections" else []), ensure_ascii=False
         )
         if field in _JSON_FIELDS
-        else record.get(field)
+        else record.get(field, False if field == "completed" else None)
         for field in fields
     )
 
@@ -480,6 +483,8 @@ def _decode_row(table: str, row: sqlite3.Row | None) -> dict[str, Any] | None:
     record = dict(row)
     for field in _JSON_FIELDS.intersection(_TABLE_FIELDS[table]):
         record[field] = json.loads(record[field])
+    if table == "interviews":
+        record["completed"] = bool(record.get("completed", False))
     return record
 
 
@@ -907,13 +912,15 @@ def public_usage_stats() -> dict[str, int]:
         "jobs": "jobs",
         "analyses": "analyses",
         "documents": "documents",
-        "interviews": "interviews",
     }
     with _connect() as connection:
         stats = {
             key: int(connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0])
             for key, table in tables.items()
         }
+        stats["interviews"] = int(
+            connection.execute("SELECT COUNT(*) FROM interviews WHERE completed = 1").fetchone()[0]
+        )
         stats["cover_letters"] = int(
             connection.execute(
                 "SELECT COUNT(*) FROM documents WHERE TRIM(title) LIKE '자소서:%' OR TRIM(title) LIKE '자기소개서:%'"

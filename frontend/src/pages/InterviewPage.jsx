@@ -291,6 +291,7 @@ export default function InterviewPage({ user, onLogin }) {
       setInput('');
       setQuestionPreviewOpen(false);
       setStage('main');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       setMessages([{ sender: 'ai', text: `안녕하세요. ${job?.title || resume?.headline || '지원 직무'} 면접을 시작하겠습니다. 답변은 편하게 작성해 주세요.\n\n${session.questions[0].prompt}`, kind: 'question' }]);
     } catch (requestError) {
       setError(requestError.message || '면접을 시작하지 못했습니다.');
@@ -359,13 +360,13 @@ export default function InterviewPage({ user, onLogin }) {
       setJobs(uniqueJobs);
       setJobId(selectedJob.id);
       setJobAttachment(null);
-      setJobCompany('');
-      setJobTitle('');
-      setJobSourceUrl('');
-      setJobDescription('');
+      setJobCompany(selectedJob.company || company.trim());
+      setJobTitle(selectedJob.title || title.trim());
+      setJobSourceUrl(selectedJob.source_url || sourceUrl || '');
+      setJobDescription((selectedJob.description || description).slice(0, 5_000));
       setNotice(isMember
-        ? '공고를 불러와 회원 자료에 저장하고 채용 공고 선택란에 바로 선택했습니다.'
-        : '공고를 불러와 채용 공고 선택란에 바로 선택했습니다. 비회원 자료는 저장되지 않습니다.');
+        ? '공고를 회원 자료에 저장하고 선택했습니다. 회사명·모집 직무·공고 내용을 입력란에서 확인할 수 있어요.'
+        : '공고를 선택했습니다. 회사명·모집 직무·공고 내용을 입력란에서 확인할 수 있어요. 비회원 자료는 저장되지 않습니다.');
       return selectedJob;
     } finally {
       setAttachedJobBusy(false);
@@ -414,10 +415,17 @@ export default function InterviewPage({ user, onLogin }) {
       const extracted = await apiRequest('/jobs/extract-url', { method: 'POST', body: { url: jobSourceUrl.trim() } });
       const sourceUrl = extracted.source_url || jobSourceUrl.trim();
       const sourceHost = (() => { try { return new URL(sourceUrl).hostname.replace(/^www\./, ''); } catch { return ''; } })();
+      const company = extracted.company || sourceHost || '회사명 확인 필요';
+      const title = extracted.title || '모집 직무 확인 필요';
+      const description = (extracted.description || '').slice(0, 5_000);
+      setJobCompany(company);
+      setJobTitle(title);
+      setJobDescription(description);
+      setJobSourceUrl(sourceUrl);
       await registerAttachedJob({
-        company: extracted.company || sourceHost || '회사명 확인 필요',
-        title: extracted.title || '모집 직무 확인 필요',
-        description: (extracted.description || '').slice(0, 5_000),
+        company,
+        title,
+        description,
         sourceUrl,
       });
     } catch (requestError) {
@@ -494,13 +502,6 @@ export default function InterviewPage({ user, onLogin }) {
       const updatedAnswers = [...answers.filter((item) => item.question_id !== question.id), entry];
       await saveAnswers(updatedAnswers);
       const nextIndex = questionIndex + 1;
-      let nextQuestion = questions[nextIndex];
-      if (!nextQuestion) {
-        const generated = await apiRequest(`/interviews/${encodeURIComponent(interview.id)}/next-question`, { method: 'POST' });
-        nextQuestion = generated.question;
-        setInterview((current) => current ? { ...current, questions: [...current.questions, nextQuestion] } : current);
-        if (generated.source === 'rules') setNotice(generated.notice);
-      }
       const feedbackText = feedback
         ? [
           `답변 구성 · ${Object.entries(feedback.star_coverage || {}).filter(([, present]) => present).map(([key]) => STAR_LABELS[key] || key).join(' · ') || '구성 보완 권장'}`,
@@ -512,10 +513,10 @@ export default function InterviewPage({ user, onLogin }) {
         ...current,
         ...(addUserMessage && followUpAnswer ? [{ sender: 'user', text: followUpAnswer, kind: 'answer' }] : []),
         { sender: 'ai', text: feedback ? '답변을 정리했습니다. 다음 내용을 참고해 보세요.' : '답변을 저장했습니다.', kind: 'feedback', feedback: feedbackText, notice: feedback?.notice },
-        ...(nextQuestion ? [{ sender: 'ai', text: `다음 질문입니다.\n\n${nextQuestion.prompt}`, kind: 'question' }] : [{ sender: 'ai', text: '준비한 질문을 모두 마쳤습니다. 오늘 연습한 답변과 코칭을 아래에서 확인해 보세요.', kind: 'question' }]),
+        { sender: 'ai', text: '현재 질문의 답변을 마쳤습니다. 다음 질문을 이어가거나 면접을 종료할 수 있어요.', kind: 'system' },
       ]);
       setQuestionIndex(nextIndex);
-      setStage('main');
+      setStage('between_questions');
       setInput('');
     } catch (requestError) {
       setError(requestError.message || '답변을 저장하지 못했습니다. 입력한 답변은 유지했습니다.');
@@ -561,6 +562,23 @@ export default function InterviewPage({ user, onLogin }) {
     await finishQuestion(currentAnswer.answer, '', false);
   };
 
+  const continueInterview = async () => {
+    if (!interview || stage !== 'between_questions' || loading) return;
+    setLoading(true);
+    setError('');
+    try {
+      const generated = await apiRequest(`/interviews/${encodeURIComponent(interview.id)}/next-question`, { method: 'POST' });
+      setInterview((current) => current ? { ...current, questions: [...current.questions, generated.question] } : current);
+      setMessages((current) => [...current, { sender: 'ai', text: `다음 질문입니다.\n\n${generated.question.prompt}`, kind: 'question' }]);
+      if (generated.source === 'rules') setNotice(generated.notice);
+      setStage('main');
+    } catch (requestError) {
+      setError(requestError.message || '다음 질문을 준비하지 못했습니다. 다시 시도해 주세요.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const restart = () => {
     setStage('setup');
     setInterview(null);
@@ -572,20 +590,60 @@ export default function InterviewPage({ user, onLogin }) {
     setQuestionIndex(0);
   };
 
-  const endInterview = () => {
-    setStage('setup');
-    setInterview(null);
-    setMessages([]);
-    setAnswers([]);
-    setInput('');
-    setQuestionIndex(0);
+  const endInterview = async () => {
+    if (!interview || stage !== 'between_questions' || !questions.length || answers.filter((answer) => answer.answer?.trim()).length < questions.length) {
+      setError('현재 질문의 답변을 마친 뒤 면접을 종료할 수 있습니다.');
+      return;
+    }
+    setLoading(true);
     setError('');
-    setNotice('면접을 종료했습니다. 답변과 피드백은 저장되어 마이페이지에서 다시 볼 수 있습니다. 같은 조건으로 다시 면접을 시작할 수 있어요.');
+    try {
+      await apiRequest(`/interviews/${encodeURIComponent(interview.id)}`, {
+        method: 'PATCH',
+        body: { completed: true },
+      });
+      setStage('setup');
+      setInterview(null);
+      setMessages([]);
+      setAnswers([]);
+      setInput('');
+      setQuestionIndex(0);
+      setNotice('면접 연습을 완료했습니다. 답변과 피드백은 마이페이지에서 다시 볼 수 있습니다.');
+    } catch (requestError) {
+      setError(requestError.message || '면접 완료 상태를 저장하지 못했습니다. 다시 시도해 주세요.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const abandonInterview = async () => {
+    if (!interview || loading) return;
+    const confirmMessage = isMember
+      ? '면접 연습을 포기할까요? 완료 횟수에는 포함되지 않으며, 작성한 기록은 마이페이지 휴지통으로 이동합니다.'
+      : '면접 연습을 포기할까요? 완료 횟수에는 포함되지 않으며, 이번 방문 기록은 삭제됩니다.';
+    if (!window.confirm(confirmMessage)) return;
+    setLoading(true);
+    setError('');
+    try {
+      await apiRequest(`/interviews/${encodeURIComponent(interview.id)}`, { method: 'DELETE' });
+      setStage('setup');
+      setInterview(null);
+      setMessages([]);
+      setAnswers([]);
+      setInput('');
+      setQuestionIndex(0);
+      setNotice('면접 연습을 포기했습니다. 완료 횟수에는 포함되지 않습니다.');
+    } catch (requestError) {
+      setError(requestError.message || '미완료 상태를 저장하지 못했습니다. 다시 시도해 주세요.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
     <main className="interview-page mx-auto max-w-7xl space-y-3 pb-3">
-      <section className="relative overflow-hidden rounded-[24px] border border-emerald-100 bg-gradient-to-br from-[#f1fbf5] via-white to-[#f7f4ff] p-4 sm:p-5">
+      <section className={`relative overflow-hidden rounded-[24px] border border-emerald-100 bg-gradient-to-br from-[#f1fbf5] via-white to-[#f7f4ff] ${stage === 'setup' ? 'p-4 sm:p-5' : 'p-3 sm:p-3.5'}`}>
+        {stage === 'setup' && <>
         <div className="pointer-events-none absolute -right-12 -top-24 h-72 w-72 rounded-full bg-emerald-100/70 blur-3xl" />
         <div className="relative flex flex-wrap items-center justify-between gap-3">
           <div className="max-w-2xl">
@@ -593,13 +651,13 @@ export default function InterviewPage({ user, onLogin }) {
             <h1 className="text-xl font-black tracking-tight text-slate-900 sm:text-2xl">실전처럼 묻고, 답변을 다듬어요</h1>
             <p className="mt-1 text-xs leading-5 text-slate-600">지원 직무에 맞춘 질문과 꼬리 질문을 연습하고 답변을 점검하세요.</p>
           </div>
-          {stage !== 'setup' && <div className="flex flex-wrap gap-2"><button type="button" onClick={endInterview} disabled={stage === 'complete' || loading} className="inline-flex items-center gap-2 rounded-xl border border-white bg-white/90 px-4 py-2.5 text-sm font-bold text-slate-700 shadow-sm transition hover:bg-white disabled:opacity-50">면접 종료</button></div>}
         </div>
-        <div className="relative mt-3">
-          <div className="mb-2">
+        </>}
+        <div className={`relative ${stage === 'setup' ? 'mt-3' : 'mt-0'}`}>
+          {stage === 'setup' && <div className="mb-2">
             <h2 className="text-xs font-extrabold text-slate-800">면접 유형 선택</h2>
             <p className="mt-0.5 text-[10px] text-slate-500">원하는 유형을 고르세요. 진행 중 바꾸면 같은 자료로 새 연습을 시작합니다.</p>
-          </div>
+          </div>}
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
           {MODES.map((item, index) => {
             const Icon = item.icon;
@@ -666,13 +724,14 @@ export default function InterviewPage({ user, onLogin }) {
                 </div>}
             </div>)}
             {loading && <div className="flex items-center gap-2 text-xs font-medium text-slate-400"><span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />답변을 정리하고 있어요…</div>}
+            {stage === 'between_questions' && <div className="rounded-2xl border border-emerald-100 bg-white p-4"><p className="text-sm font-bold text-slate-800">현재 질문을 완료했습니다.</p><p className="mt-1 text-xs leading-5 text-slate-500">계속 연습하려면 다음 질문을 받고, 오늘 연습을 마치려면 면접 종료를 눌러 주세요. 완료 수는 종료할 때 반영됩니다.</p><div className="mt-3 flex flex-wrap gap-2"><button type="button" onClick={() => void continueInterview()} disabled={loading} className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-emerald-800 disabled:cursor-wait disabled:opacity-60">{loading ? '다음 질문 준비 중…' : '다음 질문'}</button><button type="button" onClick={() => void endInterview()} disabled={loading} className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-white px-4 py-2.5 text-sm font-bold text-emerald-800 transition hover:bg-emerald-50 disabled:opacity-50">면접 종료</button><button type="button" onClick={() => void abandonInterview()} disabled={loading} className="inline-flex items-center gap-2 rounded-xl px-3 py-2.5 text-xs font-bold text-slate-500 transition hover:bg-slate-50 hover:text-rose-700 disabled:opacity-50">연습 포기</button></div></div>}
             {stage === 'complete' && <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5"><div className="flex items-center gap-2 text-emerald-900"><CheckCircle2 className="h-5 w-5" /><h3 className="font-extrabold">연습을 마쳤어요</h3></div><p className="mt-2 text-sm leading-6 text-emerald-900/80">질문별 코칭을 다시 읽고, 답변에서 본인 역할과 확인 가능한 결과가 드러나는지 살펴보세요. 연습 기록은 마이페이지에서 확인할 수 있습니다.</p><div className="mt-4 flex flex-wrap gap-2"><button type="button" onClick={restart} className="rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-800">다른 유형 선택</button><a href="/mypage" className="rounded-xl border border-emerald-200 bg-white px-4 py-2.5 text-sm font-bold text-emerald-900 hover:bg-emerald-100">저장 기록 보기</a></div></div>}
           </div>
-          {stage !== 'complete' && <form onSubmit={handleSend} className="border-t border-slate-100 bg-white p-4 sm:p-5"><label htmlFor="interview-answer" className="mb-2 block text-xs font-bold text-slate-600">{stage === 'follow_up' ? '꼬리 질문 답변' : '내 답변'}</label><div className="flex items-end gap-2"><textarea id="interview-answer" ref={answerRef} rows={3} maxLength={5000} disabled={loading} value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} placeholder={stage === 'follow_up' ? '본인이 맡은 역할과 결과를 구체적으로 덧붙여 보세요. (Enter 전송 · Shift+Enter 줄바꿈)' : '답변을 입력해 주세요. 상황, 행동, 결과를 구체적으로 적으면 더 도움이 돼요. (Enter 전송 · Shift+Enter 줄바꿈)'} className="min-h-[82px] flex-1 resize-y rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm leading-6 text-slate-800 outline-none transition focus:border-emerald-500 focus:bg-white disabled:opacity-60" /><button type="submit" disabled={!input.trim() || loading} className="inline-flex h-11 shrink-0 items-center gap-2 rounded-xl bg-emerald-700 px-4 text-sm font-bold text-white transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-45"><Send className="h-4 w-4" /><span className="hidden sm:inline">{stage === 'follow_up' ? '답변 마치기' : '답변 전송'}</span></button></div><div className="mt-2 flex items-center justify-between text-[11px] text-slate-400"><span>{stage === 'follow_up' ? '후속 답변을 마치면 피드백과 다음 질문이 나옵니다.' : '답변을 전송하면 이어서 꼬리 질문이 나옵니다.'}</span><span>{input.length} / 5,000</span></div>{stage === 'follow_up' && <button type="button" disabled={loading} onClick={() => void skipFollowUp()} className="mt-2 text-xs font-semibold text-slate-500 underline decoration-slate-300 underline-offset-4 hover:text-slate-800 disabled:opacity-50">꼬리 질문 건너뛰고 피드백 보기</button>}</form>}
+          {stage !== 'complete' && stage !== 'between_questions' && <form onSubmit={handleSend} className="border-t border-slate-100 bg-white p-4 sm:p-5"><label htmlFor="interview-answer" className="mb-2 block text-xs font-bold text-slate-600">{stage === 'follow_up' ? '꼬리 질문 답변' : '내 답변'}</label><div className="flex items-end gap-2"><textarea id="interview-answer" ref={answerRef} rows={3} maxLength={5000} disabled={loading} value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} placeholder={stage === 'follow_up' ? '본인이 맡은 역할과 결과를 구체적으로 덧붙여 보세요. (Enter 전송 · Shift+Enter 줄바꿈)' : '답변을 입력해 주세요. 상황, 행동, 결과를 구체적으로 적으면 더 도움이 돼요. (Enter 전송 · Shift+Enter 줄바꿈)'} className="min-h-[82px] flex-1 resize-y rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm leading-6 text-slate-800 outline-none transition focus:border-emerald-500 focus:bg-white disabled:opacity-60" /><button type="submit" disabled={!input.trim() || loading} className="inline-flex h-11 shrink-0 items-center gap-2 rounded-xl bg-emerald-700 px-4 text-sm font-bold text-white transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-45"><Send className="h-4 w-4" /><span className="hidden sm:inline">{stage === 'follow_up' ? '답변 마치기' : '답변 전송'}</span></button></div><div className="mt-2 flex items-center justify-between text-[11px] text-slate-400"><span>{stage === 'follow_up' ? '후속 답변을 마치면 피드백과 다음 질문이 나옵니다.' : '답변을 전송하면 이어서 꼬리 질문이 나옵니다.'}</span><span>{input.length} / 5,000</span></div>{stage === 'follow_up' && <button type="button" disabled={loading} onClick={() => void skipFollowUp()} className="mt-2 text-xs font-semibold text-slate-500 underline decoration-slate-300 underline-offset-4 hover:text-slate-800 disabled:opacity-50">꼬리 질문 건너뛰고 피드백 보기</button>}</form>}
+          {stage !== 'complete' && stage !== 'between_questions' && <div className="border-t border-slate-100 bg-white px-4 pb-2 text-right sm:px-5"><button type="button" onClick={() => void abandonInterview()} disabled={loading} className="text-[11px] font-semibold text-slate-400 underline underline-offset-4 transition hover:text-rose-700 disabled:opacity-50">연습 포기</button></div>}
         </div>
 
         <aside className="space-y-4">
-          <QuestionListChatbot expanded={questionPreviewOpen} onToggle={() => setQuestionPreviewOpen((value) => !value)} mode={mode} job={job} resume={resume} questions={selectedPreviewQuestions} personalized={Boolean(selectedPreviewQuestions?.length)} loading={questionPreviewLoading} notice={questionPreview?.key === questionPreviewKey ? questionPreview.notice : ''} />
           <section className="rounded-3xl border border-slate-200 bg-[#f6f8fb] p-5 shadow-sm"><h2 className="flex items-center gap-2 text-sm font-extrabold text-slate-900"><Clock3 className="h-4 w-4 text-emerald-700" />진행 방식</h2><ol className="mt-4 space-y-4">{[['질문에 답하기', '선택한 공고와 이력서의 내용을 바탕으로 답해요.'], ['꼬리 질문 받기', '답변에 따라 역할·기술 판단·근거를 더 확인해요.'], ['계속 이어가기', '직접 면접 종료를 누를 때까지 질문과 코칭이 이어져요.']].map(([title, text], index) => <li key={title} className="flex gap-3"><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-xs font-black text-emerald-700 shadow-sm">{index + 1}</span><div><p className="text-sm font-bold text-slate-800">{title}</p><p className="mt-0.5 text-xs leading-5 text-slate-500">{text}</p></div></li>)}</ol><p className="mt-5 rounded-xl bg-white p-3 text-[11px] leading-5 text-slate-500">답변을 저장하고 경험의 근거, 본인 역할, 결과를 점검합니다.</p></section>
           <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="flex items-center gap-2 text-sm font-extrabold text-slate-900"><BriefcaseBusiness className="h-4 w-4 text-emerald-700" />이번 연습</h2><dl className="mt-4 space-y-3 text-xs"><div><dt className="text-slate-400">면접 유형</dt><dd className="mt-1 font-bold text-slate-800">{selectedMode.label}</dd></div><div><dt className="text-slate-400">채용 공고</dt><dd className="mt-1 font-bold text-slate-800">{job ? `${job.company} · ${job.title}` : '선택 안 함'}</dd></div><div><dt className="text-slate-400">이력서</dt><dd className="mt-1 font-bold text-slate-800">{resume?.headline || resume?.name || '선택 안 함'}</dd></div>{interview?.created_at && <div><dt className="text-slate-400">시작 시간</dt><dd className="mt-1 font-bold text-slate-800">{formatDate(interview.created_at)}</dd></div>}</dl></section>
           <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="flex items-center gap-2 text-sm font-extrabold text-slate-900"><Award className="h-4 w-4 text-emerald-700" />답변 점검</h2><p className="mt-1 text-xs text-slate-500">연습을 마친 답변 {completedAnswers.length}개</p><div className="mt-4 space-y-3">{[[`본인 역할 명확히 하기`, roleCount, '답변에서 내가 직접 한 행동을 보여 줬나요?'], [`결과와 근거 제시하기`, resultCount, '수치나 확인 가능한 변화가 있나요?']].map(([title, count, description]) => <div key={title} className="rounded-2xl bg-slate-50 p-3"><div className="flex items-center justify-between"><p className="text-xs font-bold text-slate-800">{title}</p><span className="text-[11px] font-bold text-emerald-700">{count} / {completedAnswers.length || 0}</span></div><p className="mt-1 text-[11px] leading-5 text-slate-500">{description}</p></div>)}</div></section>
