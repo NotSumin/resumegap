@@ -20,23 +20,15 @@ from docx.shared import Mm
 from docx.oxml.ns import qn
 from docx.text.paragraph import Paragraph
 import openpyxl
-try:
-    import olefile
-except ImportError:  # Optional unless a legacy .hwp file is being processed.
-    olefile = None
-try:
-    import fitz  # PyMuPDF
-except ImportError:
-    fitz = None
+import olefile
+import fitz  # PyMuPDF
 import httpx
 from openai import OpenAI
 from dotenv import load_dotenv
-try:
-    import pythoncom
-    import win32com.client
-except ImportError:
-    pythoncom = None
-    win32com = None
+import pythoncom
+import win32com.client
+from openpyxl.drawing.image import Image as XLImage
+
 
 router = APIRouter(prefix="/api/resume", tags=["Resume Template"])
 
@@ -145,7 +137,6 @@ def ai_map_inplace_slots(slots: dict, resume_data: dict) -> dict:
     if not slots:
         return {}
 
-    # 150개 제한 때문에 엑셀 하단 학력/경력/자격증이 잘리던 문제 해결 (최대 450개)
     filtered_slots = {
         k: v for k, v in list(slots.items())[:450]
         if v == "(빈칸)" or len(str(v)) <= 45
@@ -155,7 +146,7 @@ def ai_map_inplace_slots(slots: dict, resume_data: dict) -> dict:
 
     clean_resume = json.loads(json.dumps(resume_data))
     if clean_resume.get("profile", {}).get("photo"):
-        clean_resume["profile"]["photo"] = "(첨부됨)"
+        clean_resume["profile"]["photo"]
 
     prompt = (
         "너는 기업 입사지원서 원본 양식 파일 내부의 칸(슬롯)에 [지원자 이력서 데이터]를 정확히 기입하는 전문가다.\n"
@@ -184,39 +175,192 @@ def get_all_xml_roots(doc) -> list:
                 roots.append((ftr._element, ftr.part))
     return roots
 
-
 def insert_or_replace_docx_photo(doc, photo_data_url: str):
-    """원본 양식 내 기존 샘플 이미지(3KB 초과)를 교체하거나 '사진' 셀에 증명사진을 직접 삽입합니다."""
+    """원본 .docx 내 샘플 이미지, 표 셀, 또는 도형/텍스트 상자(인크루트 양식 등)에 증명사진을 삽입합니다."""
+    if not photo_data_url or not photo_data_url.startswith("data:image"):
+        print(f">>> [DOCX 사진 스킵] photo 데이터 없음 (길이: {len(photo_data_url or '')})", flush=True)
+        return
+    try:
+        _, b64_data = photo_data_url.split(",", 1)
+        img_bytes = base64.b64decode(b64_data)
+
+        # 1순위: 실제 샘플 인물 사진 이미지(15KB 초과)가 있는 경우에만 교체 (작은 아이콘/테두리 더미 이미지 제외)
+        for blip in doc.element.body.iter(qn("a:blip")):
+            r_id = blip.get(qn("r:embed"))
+            if r_id and r_id in doc.part.related_parts:
+                part = doc.part.related_parts[r_id]
+                if len(part._blob) > 15000:
+                    part._blob = img_bytes
+                    print(">>> [DOCX 사진 성공] 1순위 기존 샘플 사진 교체", flush=True)
+                    return
+
+        # 2순위: 표 셀(w:tc) 전체 텍스트가 '사진' 관련 문구인 경우 해당 셀에 삽입
+        for root_el, _ in get_all_xml_roots(doc):
+            for tc_el in root_el.iter(qn("w:tc")):
+                tc_txt = "".join(t.text or "" for t in tc_el.iter(qn("w:t"))).strip().replace(" ", "").replace("(", "").replace(")", "")
+                if tc_txt in ["사진", "사진3X4", "사진3x4", "3X4", "3x4", "증명사진", "반명함판"]:
+                    p_els = list(tc_el.iter(qn("w:p")))
+                    if p_els:
+                        p_obj = Paragraph(p_els[0], doc)
+                        for r in p_obj.runs:
+                            r.text = ""
+                        for extra_p in p_els[1:]:
+                            for r in Paragraph(extra_p, doc).runs:
+                                r.text = ""
+                        run = p_obj.add_run()
+                        run.add_picture(io.BytesIO(img_bytes), width=Mm(27), height=Mm(35))
+                        print(">>> [DOCX 사진 성공] 2순위 '사진' 표 셀 삽입", flush=True)
+                        return
+
+        # 3순위: 중첩 표(w:tbl)까지 모두 탐색해 '성명'·'생년월일'이 포함된 표의 첫 번째 빈 셀(w:tc)에 삽입
+        for root_el, _ in get_all_xml_roots(doc):
+            for tbl_el in root_el.iter(qn("w:tbl")):
+                tbl_txt = "".join(t.text or "" for t in tbl_el.iter(qn("w:t"))).replace(" ", "")
+                if ("성명" in tbl_txt or "생년월일" in tbl_txt) and "학력" not in tbl_txt:
+                    tc_list = list(tbl_el.iter(qn("w:tc")))
+                    if tc_list:
+                        first_tc = tc_list[0]
+                        first_tc_txt = "".join(t.text or "" for t in first_tc.iter(qn("w:t"))).strip()
+                        if not first_tc_txt:
+                            p_els = list(first_tc.iter(qn("w:p")))
+                            if p_els:
+                                p_obj = Paragraph(p_els[0], doc)
+                                run = p_obj.add_run()
+                                run.add_picture(io.BytesIO(img_bytes), width=Mm(27), height=Mm(35))
+                                print(">>> [DOCX 사진 성공] 3순위 기본사항 첫 번째 빈 셀 삽입", flush=True)
+                                return
+
+        # 4순위: 도형/텍스트 상자(w:txbxContent) 내부의 '사진' 칸 또는 상단 빈 텍스트 상자에 삽입
+        for root_el, _ in get_all_xml_roots(doc):
+            for txbx in root_el.iter(qn("w:txbxContent")):
+                txbx_txt = "".join(t.text or "" for t in txbx.iter(qn("w:t"))).strip().replace(" ", "").replace("(", "").replace(")", "")
+                if txbx_txt in ["사진", "사진3X4", "사진3x4", "3X4", "3x4", "증명사진", ""]:
+                    p_els = list(txbx.iter(qn("w:p")))
+                    if p_els:
+                        p_obj = Paragraph(p_els[0], doc)
+                        for r in p_obj.runs:
+                            r.text = ""
+                        run = p_obj.add_run()
+                        run.add_picture(io.BytesIO(img_bytes), width=Mm(27), height=Mm(35))
+                        print(">>> [DOCX 사진 성공] 4순위 도형/텍스트 상자 삽입", flush=True)
+                        return
+
+        print(">>> [DOCX 사진 경고] 문서 내 증명사진 영역을 찾지 못했습니다.", flush=True)
+    except Exception as e:
+        print(f">>> [DOCX 사진 삽입 오류] {e}", flush=True)
+
+from openpyxl.drawing.image import Image as XLImage
+
+def _insert_xlsx_photo(sheet, photo_data_url: str):
+    if not photo_data_url or not photo_data_url.startswith("data:image"):
+        print(f">>> [XLSX 사진 스킵] photo 데이터 없음 (길이: {len(photo_data_url or '')})", flush=True)
+        return
+    try:
+        _, b64_data = photo_data_url.split(",", 1)
+        img_bytes = base64.b64decode(b64_data)
+
+        target_coord = None
+
+        # 1순위: 텍스트로 '사진' 관련 문구가 적힌 셀 찾기
+        for row in sheet.iter_rows(max_row=25, max_col=15):
+            for cell in row:
+                raw_val = str(cell.value or "")
+                cleaned = "".join(raw_val.split()).replace("(", "").replace(")", "")
+                if cleaned in ["사진", "사진3X4", "사진3x4", "3X4", "3x4", "증명사진", "반명함판"]:
+                    target_coord = cell.coordinate
+                    for m_range in sheet.merged_cells.ranges:
+                        if cell.coordinate in m_range:
+                            target_coord = sheet.cell(m_range.min_row, m_range.min_col).coordinate
+                            break
+                    break
+            if target_coord:
+                break
+
+        # 2순위: '사진' 글자가 도형(Shape)으로 되어 있어 cell.value가 빈 경우, 상단 좌측 세로 병합 셀(A3:A7 등)을 사진 칸으로 인식
+        if not target_coord:
+            for m_range in sorted(sheet.merged_cells.ranges, key=lambda r: (r.min_row, r.min_col)):
+                row_span = m_range.max_row - m_range.min_row + 1
+                col_span = m_range.max_col - m_range.min_col + 1
+                if m_range.min_row <= 12 and m_range.min_col <= 3 and row_span >= 3 and col_span <= 2:
+                    top_left = sheet.cell(m_range.min_row, m_range.min_col)
+                    if not str(top_left.value or "").strip():
+                        target_coord = top_left.coordinate
+                        break
+
+        if not target_coord:
+            print(">>> [XLSX 사진 경고] 시트 내에서 증명사진 영역을 찾지 못했습니다.", flush=True)
+            return
+
+        sheet[target_coord].value = ""
+        xl_img = XLImage(io.BytesIO(img_bytes))
+        xl_img.width = 105
+        xl_img.height = 135
+        sheet.add_image(xl_img, target_coord)
+        print(f">>> [XLSX 사진 삽입 성공] 좌표: {target_coord}", flush=True)
+    except Exception as e:
+        print(f">>> [XLSX 사진 삽입 오류] {e}", flush=True)
+
+
+def _insert_xlsx_photo(sheet, photo_data_url: str):
+    """엑셀 시트에서 '사진' 셀 또는 세로 병합된 증명사진 영역(A3:A7 등)을 찾아 증명사진을 삽입합니다."""
+    print(f">>> [XLSX 사진 진입] photo 길이: {len(photo_data_url or '')}", flush=True)
     if not photo_data_url or not photo_data_url.startswith("data:image"):
         return
     try:
         _, b64_data = photo_data_url.split(",", 1)
         img_bytes = base64.b64decode(b64_data)
 
-        for blip in doc.element.body.iter(qn("a:blip")):
-            r_id = blip.get(qn("r:embed"))
-            if r_id and r_id in doc.part.related_parts:
-                part = doc.part.related_parts[r_id]
-                if len(part._blob) > 3000:
-                    part._blob = img_bytes
-                    return
+        target_coord = None
+        for row in sheet.iter_rows(max_row=25, max_col=15):
+            for cell in row:
+                raw_val = str(cell.value or "")
+                cleaned = "".join(raw_val.split()).replace("(", "").replace(")", "")
+                if cleaned in ["사진", "사진3X4", "사진3x4", "3X4", "3x4", "증명사진", "반명함판"]:
+                    target_coord = cell.coordinate
+                    for m_range in sheet.merged_cells.ranges:
+                        if cell.coordinate in m_range:
+                            target_coord = sheet.cell(m_range.min_row, m_range.min_col).coordinate
+                            break
+                    break
+            if target_coord:
+                break
 
-        for root_el, _ in get_all_xml_roots(doc):
-            for p_el in root_el.iter(qn("w:p")):
-                full_txt = "".join(t.text or "" for t in p_el.iter(qn("w:t"))).strip().replace(" ", "")
-                if full_txt in ["사진", "사진3X4", "사진3x4", "3X4", "3x4", "증명사진"]:
-                    p_obj = Paragraph(p_el, doc)
-                    for r in p_obj.runs:
-                        r.text = ""
-                    run = p_obj.add_run()
-                    run.add_picture(io.BytesIO(img_bytes), width=Mm(27), height=Mm(35))
-                    return
+        if not target_coord:
+            for m_range in sorted(sheet.merged_cells.ranges, key=lambda r: (r.min_row, r.min_col)):
+                row_span = m_range.max_row - m_range.min_row + 1
+                col_span = m_range.max_col - m_range.min_col + 1
+                if m_range.min_row <= 12 and m_range.min_col <= 3 and row_span >= 3 and col_span <= 2:
+                    top_left = sheet.cell(m_range.min_row, m_range.min_col)
+                    if not str(top_left.value or "").strip():
+                        target_coord = top_left.coordinate
+                        break
+
+        if not target_coord:
+            print(">>> [XLSX 사진 경고] 증명사진 영역 미발견", flush=True)
+            return
+
+        sheet[target_coord].value = ""
+        xl_img = XLImage(io.BytesIO(img_bytes))
+        xl_img.width = 105
+        xl_img.height = 135
+        sheet.add_image(xl_img, target_coord)
+        print(f">>> [XLSX 사진 삽입 성공] 좌표: {target_coord}", flush=True)
     except Exception as e:
-        print(f"[Photo Insert Skipped] {e}")
+        print(f">>> [XLSX 사진 삽입 오류] {e}", flush=True)
+
+def get_all_xml_roots(doc) -> list:
+    roots = [(doc.element.body, doc.part)]
+    for section in doc.sections:
+        for hdr in [section.header, section.first_page_header, section.even_page_header]:
+            if hdr and hdr._element is not None:
+                roots.append((hdr._element, hdr.part))
+        for ftr in [section.footer, section.first_page_footer, section.even_page_footer]:
+            if ftr and ftr._element is not None:
+                roots.append((ftr._element, ftr.part))
+    return roots
 
 
 def fill_native_docx_inplace(file_bytes: bytes, resume_data: dict) -> bytes:
-    """원본 .docx 파일의 표 셀과 문단 구조를 단 1mm도 바꾸지 않고 빈칸/예시칸에만 직접 값을 채웁니다."""
     doc = docx.Document(io.BytesIO(file_bytes))
     insert_or_replace_docx_photo(doc, resume_data.get("profile", {}).get("photo", ""))
 
@@ -289,10 +433,13 @@ def fill_native_docx_inplace(file_bytes: bytes, resume_data: dict) -> bytes:
     out_stream = io.BytesIO()
     doc.save(out_stream)
     return out_stream.getvalue()
+
 def fill_native_xlsx_inplace(file_bytes: bytes, resume_data: dict) -> bytes:
-    """원본 .xlsx 시트의 셀 병합/너비/서식을 유지하며 빈칸과 예시칸에만 직접 값을 채웁니다."""
+    """원본 .xlsx 시트의 셀 병합/너비/서식을 유지하며 증명사진과 빈칸/예시칸을 직접 채웁니다."""
     wb = openpyxl.load_workbook(io.BytesIO(file_bytes))
     sheet = wb.active
+
+    _insert_xlsx_photo(sheet, resume_data.get("profile", {}).get("photo", ""))
 
     merged_skips = set()
     for m_range in sheet.merged_cells.ranges:
@@ -320,9 +467,7 @@ def fill_native_xlsx_inplace(file_bytes: bytes, resume_data: dict) -> bytes:
     wb.save(out_stream)
     return out_stream.getvalue()
 
-
 def fill_native_hwpx_inplace(file_bytes: bytes, resume_data: dict) -> bytes:
-    """원본 .hwpx 압축 내부의 section XML 문단 텍스트를 직접 채워 원본 .hwpx로 반환합니다."""
     in_zip = zipfile.ZipFile(io.BytesIO(file_bytes), "r")
     out_buf = io.BytesIO()
     out_zip = zipfile.ZipFile(out_buf, "w", zipfile.ZIP_DEFLATED)
@@ -364,119 +509,8 @@ def fill_native_hwpx_inplace(file_bytes: bytes, resume_data: dict) -> bytes:
     in_zip.close()
     out_zip.close()
     return out_buf.getvalue()
-def _fill_hwp_via_com(hwp_bytes: bytes, resume_data: dict, export_pdf: bool = False) -> bytes:
-    """한컴오피스 COM 엔진을 사용해 .hwp 원본의 빈칸과 예시를 찾아 기입하고 .hwp 또는 .pdf로 반환합니다."""
-    if olefile is None or pythoncom is None or win32com is None:
-        raise RuntimeError(".hwp 파일 처리에 필요한 olefile 및 Windows COM 패키지가 설치되어 있지 않습니다.")
-    in_ole = olefile.OleFileIO(io.BytesIO(hwp_bytes))
-    header = in_ole.openstream("FileHeader").read()
-    is_compressed = (header[36] & 1) == 1
 
-    slots = {}
-    slot_idx = 0
-    for sec in sorted([s for s in in_ole.listdir() if s[0] == "BodyText" and s[1].startswith("Section")]):
-        raw = in_ole.openstream(sec).read()
-        data = bytearray(zlib.decompress(raw, -15) if is_compressed else raw)
-        pos = 0
-        while pos + 4 <= len(data):
-            rec_header = struct.unpack("<I", data[pos : pos + 4])[0]
-            rec_tag = rec_header & 0x3FF
-            rec_len = (rec_header >> 20) & 0xFFF
-            hdr_size = 4
-            if rec_len == 0xFFF:
-                if pos + 8 > len(data):
-                    break
-                rec_len = struct.unpack("<I", data[pos + 4 : pos + 8])[0]
-                hdr_size = 8
-            payload_start = pos + hdr_size
-            payload_end = payload_start + rec_len
-            if payload_end > len(data) or payload_end <= pos:
-                break
-
-            if rec_tag == 67:  # HWPTAG_PARA_TEXT
-                payload = data[payload_start:payload_end]
-                chars = []
-                i = 0
-                while i + 1 < len(payload):
-                    code = struct.unpack("<H", payload[i : i + 2])[0]
-                    if code in (1, 2, 3, 11, 12, 14, 15, 16, 17, 18, 21, 22, 23):
-                        i += 16
-                    elif code in (4, 5, 6, 7, 8, 9, 19, 20):
-                        i += 8
-                    elif code >= 32:
-                        chars.append(chr(code))
-                        i += 2
-                    else:
-                        i += 2
-                txt = "".join(chars).strip()
-                if txt not in ["사진"]:
-                    slots[f"b_{slot_idx}"] = txt if txt else "(빈칸)"
-                    slot_idx += 1
-            pos = payload_end
-    in_ole.close()
-
-    mapped = ai_map_inplace_slots(slots, resume_data)
-
-    pythoncom.CoInitialize()
-    uid = uuid.uuid4().hex
-    src_hwp = TEMP_DIR / f"{uid}.hwp"
-    out_pdf = TEMP_DIR / f"{uid}.pdf"
-    src_hwp.write_bytes(hwp_bytes)
-
-    try:
-        hwp = win32com.client.gencache.EnsureDispatch("HWPFrame.HwpObject")
-        hwp.RegisterModule("FilePathCheckDLL", "FilePathCheckerModule")
-        hwp.Open(str(src_hwp), "HWP", "forceopen:true")
-
-        hwp.Run("MoveDocBegin")
-        current_idx = 0
-        max_loops = 1000
-        while max_loops > 0:
-            max_loops -= 1
-            hwp.Run("MoveParaBegin")
-            hwp.Run("MoveSelParaEnd")
-            sel_text = (hwp.GetTextFile("TEXT", "saveblock") or "").strip()
-
-            if sel_text != "사진":
-                sid = f"b_{current_idx}"
-                if sid in mapped:
-                    new_val = str(mapped[sid])
-                    hwp.Run("Delete")
-                    if new_val:
-                        act = hwp.CreateAction("InsertText")
-                        pset = act.CreateSet()
-                        pset.SetItem("Text", new_val)
-                        act.Execute(pset)
-                else:
-                    hwp.Run("Cancel")
-                current_idx += 1
-            else:
-                hwp.Run("Cancel")
-
-            prev_pos = hwp.GetPos()
-            hwp.Run("MoveDown")
-            if hwp.GetPos() == prev_pos:
-                break
-
-        if export_pdf:
-            hwp.SaveAs(str(out_pdf), "PDF")
-            hwp.Quit()
-            return out_pdf.read_bytes()
-        else:
-            hwp.SaveAs(str(src_hwp), "HWP")
-            hwp.Quit()
-            return src_hwp.read_bytes()
-    finally:
-        src_hwp.unlink(missing_ok=True)
-        out_pdf.unlink(missing_ok=True)
-        pythoncom.CoUninitialize()
-
-
-def fill_native_hwp_inplace(file_bytes: bytes, resume_data: dict) -> bytes:
-    """구형 바이너리 .hwp(HWP 5.0)의 표/레이아웃은 유지한 채 텍스트만 기입해 실제 .hwp로 반환합니다."""
-    return _fill_hwp_via_com(file_bytes, resume_data, export_pdf=False)
 def build_filled_native_file(filename: str, raw_bytes: bytes, parsed_data: dict) -> tuple[bytes, str, str]:
-    """모든 확장자의 기업 양식을 새 문서로 만들지 않고 원본 양식 그대로 채워 반환합니다."""
     stem = Path(filename or "resume").stem
     ext = Path(filename or ".docx").suffix.lower()
 
@@ -498,16 +532,13 @@ def build_filled_native_file(filename: str, raw_bytes: bytes, parsed_data: dict)
         output_bytes = fill_native_xlsx_inplace(raw_bytes, parsed_data)
         return output_bytes, f"filled_{filename}", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
-    if ext == ".hwpx":
-        output_bytes = fill_native_hwpx_inplace(raw_bytes, parsed_data)
-        return output_bytes, f"filled_{filename}", "application/haansofthwpx"
-
-    if ext == ".hwp":
-        output_bytes = fill_native_hwp_inplace(raw_bytes, parsed_data)
-        return output_bytes, f"filled_{filename}", "application/x-hwp"
+    if ext in [".hwp", ".hwpx"]:
+        raise HTTPException(
+            status_code=400,
+            detail="한컴오피스(.hwp, .hwpx) 양식은 지원하지 않습니다. 워드(.docx) 또는 엑셀(.xlsx) 양식을 첨부해 주세요.",
+        )
 
     return raw_bytes, f"filled_{filename}", "application/octet-stream"
-
 
 @router.post("/fill-native-template")
 async def fill_native_template(
@@ -551,27 +582,19 @@ async def parse_custom_template(
     print(f">>> [템플릿 1/3] 양식 수신: {filename} ({len(raw_bytes)} bytes)", flush=True)
 
     try:
-        if ext == ".hwp":
-            # .hwp는 한컴오피스 엔진으로 직접 채우고 PDF로 출력하여 미리보기 글자 깨짐 방지
-            pdf_bytes = await asyncio.to_thread(_fill_hwp_via_com, raw_bytes, parsed_data, True)
-            print(">>> [템플릿 2/3] HWP 기입 및 PDF 변환 완료", flush=True)
-        else:
-            filled_bytes, out_filename, _ = await asyncio.to_thread(
-                build_filled_native_file, filename, raw_bytes, parsed_data
-            )
-            filled_ext = Path(out_filename).suffix.lower()
-            print(f">>> [템플릿 2/3] 데이터 채우기 완료: {out_filename}", flush=True)
+        filled_bytes, out_filename, _ = await asyncio.to_thread(
+            build_filled_native_file, filename, raw_bytes, parsed_data
+        )
+        filled_ext = Path(out_filename).suffix.lower()
 
-            if filled_ext == ".pdf":
-                pdf_bytes = filled_bytes
-            else:
-                pdf_bytes = await asyncio.to_thread(
-                    convert_file_via_soffice, filled_bytes, filled_ext, "pdf"
-                )
+        if filled_ext == ".pdf":
+            pdf_bytes = filled_bytes
+        else:
+            pdf_bytes = await asyncio.to_thread(
+                convert_file_via_soffice, filled_bytes, filled_ext, "pdf"
+            )
             print(">>> [템플릿 3/3] PDF 변환 완료 -> 이미지 렌더링 시작", flush=True)
 
-        if fitz is None:
-            raise RuntimeError("PDF 미리보기에 PyMuPDF 패키지(pymupdf)가 필요합니다.")
         pdf_doc = fitz.open(stream=pdf_bytes, filetype="pdf")
         pages_b64 = []
         # 빈 서식으로 인해 수백 페이지가 생성되어 멈추는 것을 방지 (최대 10페이지)
@@ -589,4 +612,455 @@ async def parse_custom_template(
         raise HTTPException(status_code=500, detail=f"실제 양식 미리보기 생성 중 오류 발생: {str(e)}")
 
 
+ONLYOFFICE_DIR = TEMP_DIR / "onlyoffice_files"
+ONLYOFFICE_DIR.mkdir(parents=True, exist_ok=True)
 
+def _extract_hwp_para_text(payload: bytes) -> tuple[str, bytes]:
+    chars = []
+    prefix_ctrl = bytearray()
+    i = 0
+    while i + 1 < len(payload):
+        code = struct.unpack("<H", payload[i : i + 2])[0]
+        if code in (1, 2, 3, 11, 12, 14, 15, 16, 17, 18, 21, 22, 23):
+            prefix_ctrl.extend(payload[i : i + 16])
+            i += 16
+        elif code in (4, 5, 6, 7, 8, 9, 19, 20):
+            prefix_ctrl.extend(payload[i : i + 8])
+            i += 8
+        elif code in (10, 13):
+            i += 2
+        elif code >= 32:
+            chars.append(chr(code))
+            i += 2
+        else:
+            i += 2
+    return "".join(chars).strip(), bytes(prefix_ctrl)
+
+def _hwp_to_exact_layout_docx(hwp_bytes: bytes, resume_data: dict) -> bytes:
+    in_ole = olefile.OleFileIO(io.BytesIO(hwp_bytes))
+    header = in_ole.openstream("FileHeader").read()
+    is_compressed = (header[36] & 1) == 1
+
+    records = []
+    for sec in sorted([s for s in in_ole.listdir() if s[0] == "BodyText" and s[1].startswith("Section")]):
+        raw = in_ole.openstream(sec).read()
+        data = zlib.decompress(raw, -15) if is_compressed else raw
+        pos = 0
+        while pos + 4 <= len(data):
+            rec_header = struct.unpack("<I", data[pos : pos + 4])[0]
+            rec_tag = rec_header & 0x3FF
+            rec_level = (rec_header >> 10) & 0x3FF
+            rec_len = (rec_header >> 20) & 0xFFF
+            hdr_size = 4
+            if rec_len == 0xFFF:
+                if pos + 8 > len(data):
+                    break
+                rec_len = struct.unpack("<I", data[pos + 4 : pos + 8])[0]
+                hdr_size = 8
+            payload_start = pos + hdr_size
+            payload_end = payload_start + rec_len
+            if payload_end > len(data) or payload_end <= pos:
+                break
+            records.append((rec_tag, rec_level, data[payload_start:payload_end]))
+            pos = payload_end
+    in_ole.close()
+
+    doc = docx.Document()
+    for section in doc.sections:
+        section.top_margin = Mm(12)
+        section.bottom_margin = Mm(12)
+        section.left_margin = Mm(14)
+        section.right_margin = Mm(14)
+
+    p_title = doc.add_paragraph()
+    p_title.alignment = 1
+    run_t = p_title.add_run("표 준 이 력 서")
+    run_t.bold = True
+
+    idx = 0
+    total = len(records)
+    while idx < total:
+        tag, level, payload = records[idx]
+        if tag == 77 and len(payload) >= 8:  # HWPTAG_TABLE
+            rows = struct.unpack("<H", payload[4:6])[0]
+            cols = struct.unpack("<H", payload[6:8])[0]
+            if rows >= 2 and cols >= 2:
+                tbl = doc.add_table(rows=rows, cols=cols)
+                tbl.style = "Table Grid"
+                idx += 1
+                while idx < total:
+                    c_tag, _, c_pay = records[idx]
+                    if c_tag == 77:
+                        break
+                    if c_tag == 72 and len(c_pay) >= 16:  # HWPTAG_LIST_HEADER (셀 속성)
+                        # HWP 5.0 표준 셀 리스트 헤더 오프셋: 8:col, 10:row, 12:col_span, 14:row_span
+                        col = struct.unpack("<H", c_pay[8:10])[0]
+                        row = struct.unpack("<H", c_pay[10:12])[0]
+                        col_span = max(1, struct.unpack("<H", c_pay[12:14])[0])
+                        row_span = max(1, struct.unpack("<H", c_pay[14:16])[0])
+
+                        # 만약 오프셋 8:10이 범위를 벗어나면 구버전 오프셋(6:8) 폴백
+                        if col >= cols or row >= rows:
+                            col = struct.unpack("<H", c_pay[6:8])[0]
+                            row = struct.unpack("<H", c_pay[8:10])[0]
+                            col_span = max(1, struct.unpack("<H", c_pay[10:12])[0])
+                            row_span = max(1, struct.unpack("<H", c_pay[12:14])[0])
+
+                        cell_texts = []
+                        idx += 1
+                        while idx < total:
+                            p_tag, _, p_pay = records[idx]
+                            if p_tag in (72, 77):
+                                break
+                            if p_tag == 67:
+                                t_str, _ = _extract_hwp_para_text(p_pay)
+                                if t_str:
+                                    cell_texts.append(t_str)
+                            idx += 1
+
+                        if row < rows and col < cols:
+                            end_r = min(rows - 1, row + row_span - 1)
+                            end_c = min(cols - 1, col + col_span - 1)
+                            target_cell = tbl.cell(row, col)
+                            if end_r > row or end_c > col:
+                                try:
+                                    target_cell = target_cell.merge(tbl.cell(end_r, end_c))
+                                except Exception:
+                                    pass
+                            target_cell.text = "\n".join(cell_texts)
+                        continue
+                    idx += 1
+                doc.add_paragraph("")
+                continue
+        elif tag == 67 and level == 0:
+            t_str, _ = _extract_hwp_para_text(payload)
+            if t_str and t_str not in ["표준이력서"]:
+                p_sec = doc.add_paragraph()
+                r_sec = p_sec.add_run(t_str)
+                r_sec.bold = True
+        idx += 1
+
+    buf = io.BytesIO()
+    doc.save(buf)
+    return fill_native_docx_inplace(buf.getvalue(), resume_data)
+
+def fill_native_hwp_inplace(file_bytes: bytes, resume_data: dict) -> bytes:
+    """HWPTAG_PARA_LINE_SEG(태그 69)를 제거하여 한글 뷰어가 줄바꿈을 자동 재계산하도록 한 정상 .hwp를 생성합니다."""
+    in_ole = olefile.OleFileIO(io.BytesIO(file_bytes))
+    header = in_ole.openstream("FileHeader").read()
+    is_compressed = (header[36] & 1) == 1
+
+    section_records = {}
+    slots = {}
+    slot_meta = {}
+    slot_idx = 0
+
+    for sec in sorted([s for s in in_ole.listdir() if s[0] == "BodyText" and s[1].startswith("Section")]):
+        sec_key = "/".join(sec)
+        raw = in_ole.openstream(sec).read()
+        data = zlib.decompress(raw, -15) if is_compressed else raw
+        records = []
+        pos = 0
+        last_para_hdr_idx = -1
+        while pos + 4 <= len(data):
+            rec_header = struct.unpack("<I", data[pos : pos + 4])[0]
+            rec_tag = rec_header & 0x3FF
+            rec_level = (rec_header >> 10) & 0x3FF
+            rec_len = (rec_header >> 20) & 0xFFF
+            hdr_size = 4
+            if rec_len == 0xFFF:
+                if pos + 8 > len(data):
+                    break
+                rec_len = struct.unpack("<I", data[pos + 4 : pos + 8])[0]
+                hdr_size = 8
+
+            payload_start = pos + hdr_size
+            payload_end = payload_start + rec_len
+            if payload_end > len(data) or payload_end <= pos:
+                break
+
+            payload = bytearray(data[payload_start:payload_end])
+            rec_idx = len(records)
+            records.append([rec_tag, rec_level, payload])
+
+            if rec_tag == 66:  # HWPTAG_PARA_HEADER
+                last_para_hdr_idx = rec_idx
+            elif rec_tag == 67:  # HWPTAG_PARA_TEXT
+                txt, prefix_ctrl = _extract_hwp_para_text(payload)
+                if txt not in ["사진"]:
+                    sid = f"b_{slot_idx}"
+                    slots[sid] = txt if txt else "(빈칸)"
+                    slot_meta[sid] = (sec_key, rec_idx, last_para_hdr_idx, prefix_ctrl)
+                    slot_idx += 1
+
+            pos = payload_end
+        section_records[sec_key] = records
+    in_ole.close()
+
+    mapped = ai_map_inplace_slots(slots, resume_data)
+    modified_para_hdrs = set()
+
+    for sid, new_val in mapped.items():
+        if sid not in slot_meta:
+            continue
+        sec, rec_idx, hdr_idx, prefix_ctrl = slot_meta[sid]
+        new_payload = bytearray(prefix_ctrl + str(new_val).encode("utf-16le") + struct.pack("<H", 13))
+        section_records[sec][rec_idx][2] = new_payload
+        modified_para_hdrs.add((sec, hdr_idx))
+
+        if hdr_idx >= 0 and len(section_records[sec][hdr_idx][2]) >= 4:
+            old_nchars = struct.unpack("<I", section_records[sec][hdr_idx][2][:4])[0]
+            high_bit = old_nchars & 0x80000000
+            struct.pack_into("<I", section_records[sec][hdr_idx][2], 0, high_bit | (len(new_payload) // 2))
+
+        if rec_idx + 1 < len(section_records[sec]) and section_records[sec][rec_idx + 1][0] == 68:
+            cs_pay = section_records[sec][rec_idx + 1][2]
+            if len(cs_pay) >= 8:
+                section_records[sec][rec_idx + 1][2] = bytearray(b"\x00\x00\x00\x00" + cs_pay[4:8])
+
+    updated_streams = {}
+    for sec, records in section_records.items():
+        out_sec = bytearray()
+        cur_hdr_idx = -1
+        for idx_r, (rec_tag, rec_level, payload) in enumerate(records):
+            if rec_tag == 66:
+                cur_hdr_idx = idx_r
+            # 수정된 문단의 기존 줄 나눔 캐시(태그 69)는 제거해야 뷰어가 새 글자를 백지로 날리지 않고 재렌더링함
+            if rec_tag == 69 and (sec, cur_hdr_idx) in modified_para_hdrs:
+                continue
+
+            plen = len(payload)
+            if plen < 0xFFF:
+                hdr = (plen << 20) | (rec_level << 10) | rec_tag
+                out_sec.extend(struct.pack("<I", hdr))
+            else:
+                hdr = (0xFFF << 20) | (rec_level << 10) | rec_tag
+                out_sec.extend(struct.pack("<II", hdr, plen))
+            out_sec.extend(payload)
+
+        if is_compressed:
+            compressor = zlib.compressobj(zlib.Z_DEFAULT_COMPRESSION, zlib.DEFLATED, -15)
+            updated_streams[sec] = compressor.compress(bytes(out_sec)) + compressor.flush()
+        else:
+            updated_streams[sec] = bytes(out_sec)
+
+    return _rebuild_ole2_with_updated_streams(file_bytes, updated_streams)
+def _rebuild_ole2_with_updated_streams(orig_bytes: bytes, updated_streams: dict[str, bytes]) -> bytes:
+    """원본 OLE2(.hwp)의 스트림 크기가 커져도 FileHeader(256B)와 섹터(FAT)를 정확히 유지해 정상 .hwp로 조립합니다."""
+    ole = olefile.OleFileIO(io.BytesIO(orig_bytes))
+    sector_size = ole.sector_size
+    mini_cutoff = ole.ministream_cutoff_size
+
+    all_entries = []
+    for entry in ole.direntries:
+        if entry is None:
+            all_entries.append(None)
+            continue
+        matched_path = None
+        for p in ole.listdir(streams=True, storages=True):
+            if ole._find(p) == entry.sid:
+                matched_path = "/".join(p)
+                break
+
+        data = b""
+        if entry.entry_type == 2 and matched_path:
+            if matched_path in updated_streams:
+                data = updated_streams[matched_path]
+            else:
+                data = ole.openstream(matched_path).read()
+        all_entries.append({
+            "sid": entry.sid,
+            "name": entry.name,
+            "type": entry.entry_type,
+            "color": entry.color,
+            "left": entry.sid_left,
+            "right": entry.sid_right,
+            "child": entry.sid_child,
+            "clsid": entry.clsid,
+            "state": entry.dwUserFlags,
+            "ctime": entry.createTime,
+            "mtime": entry.modifyTime,
+            "data": data,
+        })
+    ole.close()
+
+    sectors = []
+    fat = []
+
+    def alloc_sectors(blob: bytes) -> int:
+        if not blob:
+            return -2
+        start_sec = len(sectors)
+        num_secs = (len(blob) + sector_size - 1) // sector_size
+        padded = blob.ljust(num_secs * sector_size, b"\x00")
+        for i in range(num_secs):
+            sec_idx = len(sectors)
+            sectors.append(padded[i * sector_size : (i + 1) * sector_size])
+            fat.append(sec_idx + 1 if i < num_secs - 1 else -2)
+        return start_sec
+
+    for item in all_entries:
+        if item is None:
+            continue
+        if item["type"] == 2:
+            raw_d = item["data"]
+            true_size = len(raw_d)
+            padded_for_normal_fat = raw_d.ljust(mini_cutoff, b"\x00") if 0 < true_size < mini_cutoff else raw_d
+            item["start_sec"] = alloc_sectors(padded_for_normal_fat)
+            item["size"] = true_size
+        else:
+            item["start_sec"] = -2
+            item["size"] = 0
+
+    dir_bytes = bytearray()
+    for item in all_entries:
+        if item is None:
+            dir_bytes.extend(b"\x00" * 128)
+            continue
+        name_utf16 = (item["name"] + "\x00").encode("utf-16le")[:64]
+        name_len = len(name_utf16)
+        dir_bytes.extend(name_utf16.ljust(64, b"\x00"))
+        dir_bytes.extend(struct.pack("<H", name_len))
+        dir_bytes.extend(struct.pack("<BB", item["type"], item["color"]))
+        dir_bytes.extend(struct.pack("<iii", item["left"], item["right"], item["child"]))
+        dir_bytes.extend(item["clsid"].ljust(16, b"\x00")[:16])
+        dir_bytes.extend(struct.pack("<IQQ", item["state"], item["ctime"], item["mtime"]))
+        dir_bytes.extend(struct.pack("<iQ", item["start_sec"], item["size"]))
+
+    dir_start_sec = alloc_sectors(bytes(dir_bytes))
+
+    entries_per_fat_sec = sector_size // 4
+    num_fat_secs = (len(fat) + entries_per_fat_sec + 15) // entries_per_fat_sec
+    fat_start_sec = len(sectors)
+    for _ in range(num_fat_secs):
+        fat.append(-3)
+        sectors.append(b"\x00" * sector_size)
+    while len(fat) < num_fat_secs * entries_per_fat_sec:
+        fat.append(-1)
+    for i in range(num_fat_secs):
+        chunk = fat[i * entries_per_fat_sec : (i + 1) * entries_per_fat_sec]
+        sectors[fat_start_sec + i] = struct.pack(f"<{entries_per_fat_sec}i", *chunk)
+
+    header = bytearray(512)
+    header[0:8] = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+    sector_shift = 9 if sector_size == 512 else 12
+    struct.pack_into("<HH", header, 24, 0x003E, 0x0003)
+    struct.pack_into("<H", header, 28, 0xFFFE)
+    struct.pack_into("<HH", header, 30, sector_shift, 6)
+    struct.pack_into("<I", header, 44, num_fat_secs)
+    struct.pack_into("<I", header, 48, dir_start_sec)
+    struct.pack_into("<I", header, 56, mini_cutoff)
+    struct.pack_into("<iI", header, 60, -2, 0)
+    struct.pack_into("<iI", header, 68, -2, 0)
+
+    difat = [-1] * 109
+    for i in range(min(num_fat_secs, 109)):
+        difat[i] = fat_start_sec + i
+    struct.pack_into("<109i", header, 76, *difat)
+
+    return bytes(header) + b"".join(sectors)
+
+@router.post("/onlyoffice/prepare")
+async def prepare_onlyoffice_session(
+    file: UploadFile = File(...),
+    resume_data: str = Form(...)
+):
+    """기업 양식에 기존 이력서를 초안으로 채운 뒤 ONLYOFFICE 에디터 실행용 설정(config)을 반환합니다."""
+    try:
+        parsed_data = json.loads(resume_data)
+    except json.JSONDecodeError:
+        raise HTTPException(status_code=400, detail="유효하지 않은 이력서 데이터입니다.")
+
+    raw_bytes = await file.read()
+    filename = file.filename or "resume_template.docx"
+    ext = Path(filename).suffix.lower()
+
+    if ext == ".hwp":
+        filled_bytes = await asyncio.to_thread(_hwp_to_exact_layout_docx, raw_bytes, parsed_data)
+        target_name = f"{Path(filename).stem}.docx"
+    else:
+        filled_bytes, out_name, _ = await asyncio.to_thread(
+            build_filled_native_file, filename, raw_bytes, parsed_data
+        )
+        target_name = out_name
+
+    doc_key = uuid.uuid4().hex
+    target_ext = Path(target_name).suffix.lower().lstrip(".")
+    saved_filename = f"{doc_key}.{target_ext}"
+    local_path = ONLYOFFICE_DIR / saved_filename
+    local_path.write_bytes(filled_bytes)
+
+    await asyncio.to_thread(
+        subprocess.run,
+        [
+            "docker",
+            "cp",
+            str(local_path),
+            f"goodvibe-onlyoffice:/var/www/onlyoffice/documentserver/web-apps/apps/{saved_filename}",
+        ],
+        check=True,
+    )
+
+    doc_type = "cell" if target_ext in ["xlsx", "xls", "csv"] else "word"
+
+    config = {
+        "documentType": doc_type,
+        "document": {
+            "fileType": target_ext,
+            "key": doc_key,
+            "title": target_name,
+            "url": f"http://localhost/web-apps/apps/{saved_filename}",
+        },
+        "editorConfig": {
+            "mode": "edit",
+            "lang": "ko",
+            "user": {"id": "applicant-1", "name": parsed_data.get("profile", {}).get("name") or "지원자"},
+            "customization": {
+                "compactHeader": True,
+                "toolbarNoTabs": False,
+            },
+        },
+    }
+    return {"config": config, "docKey": doc_key, "fileName": target_name}
+
+@router.post("/onlyoffice/proxy-download")
+async def proxy_download_onlyoffice(
+    url: str = Form(...),
+    target_ext: str = Form(default=".docx"),
+    orig_hwp: UploadFile | None = File(default=None),
+    resume_data: str = Form(default="{}"),
+):
+    """ONLYOFFICE에서 편집 완료된 문서를 받아, 원본이 .hwp면 원본 레이아웃을 유지한 실제 .hwp로 반환합니다."""
+    file_url = url
+    if file_url.startswith("/"):
+        file_url = f"http://127.0.0.1:8080{file_url}"
+    else:
+        file_url = file_url.replace("http://localhost:8080", "http://127.0.0.1:8080").replace("http://localhost/", "http://127.0.0")
+
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        resp = await client.get(file_url)
+        if resp.status_code != 200 or len(resp.content) < 500:
+            raise HTTPException(status_code=502, detail=f"ONLYOFFICE 파일 수신 실패 (status={resp.status_code})")
+
+    edited_bytes = resp.content
+
+    if target_ext.lower() == ".hwp" and orig_hwp is not None:
+        orig_hwp_bytes = await orig_hwp.read()
+        try:
+            parsed_resume = json.loads(resume_data)
+        except Exception:
+            parsed_resume = {}
+
+        edited_doc = docx.Document(io.BytesIO(edited_bytes))
+        edited_lines = [p.text.strip() for p in edited_doc.paragraphs if p.text.strip()]
+        for tbl in edited_doc.tables:
+            for row in tbl.rows:
+                row_vals = [c.text.strip() for c in row.cells if c.text.strip()]
+                if row_vals:
+                    edited_lines.append(" | ".join(row_vals))
+        parsed_resume["edited_document_snapshot"] = "\n".join(edited_lines)
+
+        hwp_out = await asyncio.to_thread(fill_native_hwp_inplace, orig_hwp_bytes, parsed_resume)
+        return Response(content=hwp_out, media_type="application/x-hwp")
+
+    return Response(content=edited_bytes, media_type="application/octet-stream")
