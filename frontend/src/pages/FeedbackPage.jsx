@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, BriefcaseBusiness, ChevronDown, FileText, Loader2, LogIn, PenTool, Sparkles } from 'lucide-react';
 import { apiRequest } from '../api.js';
+import { fromBackendRecord } from '../api/resumeApi.js';
 import ReportPage from '../components/ReportPage.jsx';
 import CoverLetterFeedbackReport from '../components/CoverLetterFeedbackReport.jsx';
 
@@ -41,6 +42,105 @@ function getJobText(job) {
     .slice(0, 20_000);
 }
 
+function getCoverLetterAnchors(text) {
+  const parts = text.split(/(?<=[.!?。？！])(?=\s)|(?<=\n)/u);
+  let anchorId = 0;
+  const anchors = [];
+  let pendingWhitespace = '';
+
+  parts.forEach((displayText) => {
+    const anchorText = displayText.trim();
+    if (!anchorText) {
+      pendingWhitespace += displayText;
+      return;
+    }
+    anchorId += 1;
+    anchors.push({
+      anchor_id: anchorId,
+      text: `${pendingWhitespace}${anchorText}`.trim().slice(0, 1_200),
+      display_text: `${pendingWhitespace}${displayText}`,
+    });
+    pendingWhitespace = '';
+  });
+
+  if (pendingWhitespace && anchors.length) {
+    anchors[anchors.length - 1].display_text += pendingWhitespace;
+  }
+
+  if (!anchors.length) return [];
+
+  const groupSize = Math.ceil(anchors.length / 80);
+  return Array.from({ length: Math.ceil(anchors.length / groupSize) }, (_, index) => {
+    const group = anchors.slice(index * groupSize, (index + 1) * groupSize);
+    return {
+      anchor_id: index + 1,
+      text: group.map((anchor) => anchor.text).join(' ').slice(0, 1_200),
+      display_text: group.map((anchor) => anchor.display_text).join(''),
+    };
+  });
+}
+
+function getResumeSectionAnchors(resume) {
+  const sections = resume?.sections || {};
+  const contentTag = (tag) => resume?.content?.match(new RegExp(`^\\[${tag}\\]\\s*(.*)$`, 'm'))?.[1] || '';
+  const militaryFields = resume?.content?.match(/^\[병역\]\s*(.*)$/m)?.[1]?.split('|').map((field) => field.trim()) || [];
+  const formatDates = (section) => [section.start_date, section.end_date].filter(Boolean).join(' ~ ');
+  const sectionTexts = [
+    {
+      section_key: 'profile',
+      text: [
+        contentTag('지원기업') && `지원기업: ${contentTag('지원기업')}`,
+        contentTag('희망직무') && `희망직무: ${contentTag('희망직무')}`,
+      ].filter(Boolean).join('\n'),
+    },
+    {
+      section_key: 'education',
+      text: (sections.education || [])
+        .map((item) => [formatDates(item), item.school, item.field_of_study, item.degree].filter(Boolean).join(' · '))
+        .join('\n'),
+    },
+    {
+      section_key: 'experience',
+      text: (sections.experience || [])
+        .map((item) => [formatDates(item), item.company, item.role, item.description].filter(Boolean).join(' · '))
+        .join('\n'),
+    },
+    {
+      section_key: 'projects',
+      text: (sections.projects || [])
+        .map((item) => [formatDates(item), item.name, item.organization, item.description].filter(Boolean).join(' · '))
+        .join('\n'),
+    },
+    {
+      section_key: 'certifications',
+      text: (sections.certifications || [])
+        .map((item) => [item.name, item.issued_at, item.issuer].filter(Boolean).join(' · '))
+        .join('\n'),
+    },
+    {
+      section_key: 'military',
+      text: [militaryFields[0], militaryFields[1], militaryFields[3], militaryFields[4]].filter(Boolean).join(' · '),
+    },
+    {
+      section_key: 'skills',
+      text: (resume?.skills || []).join(' · '),
+    },
+    {
+      section_key: 'summary',
+      text: resume?.summary || '',
+    },
+  ];
+
+  return sectionTexts.map((section, index) => ({
+    anchor_id: index + 1,
+    page: 1,
+    x_pct: 95,
+    y_pct: 12 + index * 10,
+    section_key: section.section_key,
+    text: `${section.section_key}: ${section.text.slice(0, 1100) || '(내용 없음)'}`,
+  }));
+}
+
 export default function FeedbackPage({ user, authLoading, onLogin }) {
   const [resumes, setResumes] = useState([]);
   const [resumeId, setResumeId] = useState('');
@@ -50,8 +150,11 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
   const [jobId, setJobId] = useState('');
   const [reportData, setReportData] = useState(null);
   const reportRef = useRef(null);
+  const coverLetterReportRef = useRef(null);
+  const [coverLetterScrollRequest, setCoverLetterScrollRequest] = useState(0);
   const [isLoadingInputs, setIsLoadingInputs] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isCoverLetterReanalyzing, setIsCoverLetterReanalyzing] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
   useEffect(() => {
@@ -80,7 +183,8 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
     Promise.all([apiRequest('/resumes'), apiRequest('/documents'), apiRequest('/jobs')])
       .then(([resumeRecords, documentRecords, jobRecords]) => {
         if (!active) return;
-        const savedResumes = Array.isArray(resumeRecords) ? resumeRecords : [];
+        // Resume and job endpoints return insertion order; reverse them to show newest first.
+        const savedResumes = Array.isArray(resumeRecords) ? [...resumeRecords].reverse() : [];
         const savedCoverLetters = (Array.isArray(documentRecords) ? documentRecords : []).filter(
           (document) => document.title?.startsWith('자소서: ') && document.content?.trim(),
         );
@@ -88,7 +192,7 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
         setResumeId('');
         setCoverLetters(savedCoverLetters);
         setCoverLetterId('');
-        setJobs(Array.isArray(jobRecords) ? jobRecords : []);
+        setJobs(Array.isArray(jobRecords) ? [...jobRecords].reverse() : []);
         setJobId('');
       })
       .catch((error) => {
@@ -107,17 +211,96 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
   const selectedResumeText = getResumeText(selectedResume);
   const selectedCoverLetter = coverLetters.find((document) => document.id === coverLetterId);
   const selectedCoverLetterText = selectedCoverLetter?.content?.trim() || '';
+  const selectedCoverLetterAnchors = getCoverLetterAnchors(selectedCoverLetterText);
   const selectedJob = jobs.find((job) => job.id === jobId);
   const hasResume = Boolean(selectedResumeText.trim());
   const hasCoverLetter = Boolean(selectedCoverLetterText);
+  const analysisResult = reportData?.analysis;
+  const coverLetterAnalysisResult = reportData?.coverLetterAnalysis;
 
   useEffect(() => {
-    if (reportData) reportRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }, [reportData]);
+    if (!analysisResult && !coverLetterAnalysisResult) return;
+    if (coverLetterScrollRequest) return;
+    const targetRef = analysisResult ? reportRef : coverLetterReportRef;
+    targetRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [analysisResult, coverLetterAnalysisResult, coverLetterScrollRequest]);
+
+  useEffect(() => {
+    if (coverLetterScrollRequest) {
+      coverLetterReportRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [coverLetterScrollRequest]);
+
+  const handleCoverLetterSave = async (content) => {
+    const documentId = reportData?.coverLetter?.id;
+    if (!documentId) throw new Error('저장된 자기소개서를 찾을 수 없습니다.');
+
+    const updatedDocument = await apiRequest(`/documents/${encodeURIComponent(documentId)}`, {
+      method: 'PATCH',
+      body: { content },
+    });
+    setCoverLetters((current) =>
+      current.map((document) =>
+        document.id === updatedDocument.id ? updatedDocument : document,
+      ),
+    );
+    setReportData((current) =>
+      current?.coverLetter?.id === updatedDocument.id
+        ? {
+            ...current,
+            coverLetter: updatedDocument,
+            coverLetterAnchors: getCoverLetterAnchors(updatedDocument.content),
+          }
+        : current,
+    );
+    setCoverLetterScrollRequest((current) => current + 1);
+    return updatedDocument;
+  };
+
+  const handleCoverLetterReanalyze = async (contentOverride) => {
+    const currentReport = reportData;
+    const currentCoverLetter = currentReport?.coverLetter;
+    const currentJob = currentReport?.job;
+    const coverLetterText = (
+      typeof contentOverride === 'string' ? contentOverride : currentCoverLetter?.content || ''
+    ).trim();
+    if (!currentCoverLetter?.id || !coverLetterText || !currentJob) {
+      throw new Error('다시 분석할 자기소개서와 채용 공고를 찾을 수 없습니다.');
+    }
+
+    const currentAnchors = getCoverLetterAnchors(coverLetterText);
+    setIsCoverLetterReanalyzing(true);
+    try {
+      const analysis = await apiRequest('/analyses/cover-letter', {
+        method: 'POST',
+        body: {
+          job_text: getJobText(currentJob),
+          cover_letter_text: coverLetterText,
+          anchors: currentAnchors.map(({ anchor_id, text }) => ({ anchor_id, text })),
+        },
+      });
+
+      setReportData((current) =>
+        current?.coverLetter?.id === currentCoverLetter.id &&
+        current?.job?.id === currentJob.id
+          ? {
+              ...current,
+              coverLetterAnalysis: analysis,
+              coverLetterAnchors: currentAnchors,
+            }
+          : current,
+      );
+      setCoverLetterScrollRequest((current) => current + 1);
+      return analysis;
+    } finally {
+      setIsCoverLetterReanalyzing(false);
+    }
+  };
 
   const handleSubmit = async (event) => {
     event.preventDefault();
     setErrorMsg('');
+    setCoverLetterScrollRequest(0);
     setReportData(null);
 
     if (!user?.id) {
@@ -154,6 +337,7 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
               body: {
                 job_text: getJobText(selectedJob),
                 cover_letter_text: selectedCoverLetterText,
+                anchors: selectedCoverLetterAnchors.map(({ anchor_id, text }) => ({ anchor_id, text })),
               },
             })
           : Promise.resolve(null),
@@ -162,9 +346,12 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
       setReportData({
         analysis,
         resume: hasResume ? selectedResume : null,
+        visualResume: hasResume ? fromBackendRecord(selectedResume) : null,
+        visualResumeAnchors: hasResume ? getResumeSectionAnchors(selectedResume) : [],
         job: selectedJob,
         coverLetterAnalysis,
         coverLetter: hasCoverLetter ? selectedCoverLetter : null,
+        coverLetterAnchors: hasCoverLetter ? selectedCoverLetterAnchors : [],
       });
     } catch (error) {
       setErrorMsg(error.message || 'AI 코칭을 완료하지 못했습니다.');
@@ -398,10 +585,16 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
 
         <button
           type="submit"
-          disabled={isLoadingInputs || !jobId || (!resumeId && !coverLetterId) || isSubmitting}
+          disabled={
+            isLoadingInputs ||
+            !jobId ||
+            (!resumeId && !coverLetterId) ||
+            isSubmitting ||
+            isCoverLetterReanalyzing
+          }
           className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#2f6f44] px-5 py-3.5 text-sm font-extrabold text-white transition hover:bg-[#245a36] disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {isSubmitting ? (
+          {isSubmitting || isCoverLetterReanalyzing ? (
             <>
               <Loader2 className="w-4 h-4 animate-spin" />
               공고와 선택한 자료를 분석하고 있어요…
@@ -415,11 +608,11 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
         </button>
       </form>
 
-      {isSubmitting && (
+      {(isSubmitting || isCoverLetterReanalyzing) && (
         <div
           role="status"
           aria-live="polite"
-          aria-label="AI 맞춤 코칭 분석 중"
+          aria-label={isCoverLetterReanalyzing ? '자기소개서 재분석 중' : 'AI 맞춤 코칭 분석 중'}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs print:hidden"
         >
           <div className="w-full max-w-md space-y-5 rounded-3xl border border-[#b5d9be] bg-[#fbfdfb] p-7 text-center shadow-2xl">
@@ -427,23 +620,29 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
               <Loader2 className="h-8 w-8 animate-spin" />
             </div>
             <div className="space-y-1.5">
-              <h3 className="text-base font-black text-[#162419]">AI 맞춤 코칭을 준비하고 있습니다</h3>
+              <h3 className="text-base font-black text-[#162419]">
+                {isCoverLetterReanalyzing
+                  ? '자기소개서를 다시 분석하고 있습니다'
+                  : 'AI 맞춤 코칭을 준비하고 있습니다'}
+              </h3>
               <p className="text-xs leading-relaxed text-[#546657]">
-                선택한 이력서·자소서와 채용 공고의 조건을 대조하고 있어요.
+                {isCoverLetterReanalyzing
+                  ? '저장된 자기소개서를 채용 공고와 다시 대조하고 있어요.'
+                  : '선택한 이력서·자소서와 채용 공고의 조건을 대조하고 있어요.'}
               </p>
             </div>
             <div className="space-y-2 rounded-2xl border border-[#dfeadf] bg-[#f4f7f4] p-4 text-left text-xs">
-              <p className="flex items-center gap-2 font-bold text-[#2f6f44]">
-                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#dfeadf] text-[10px]">1</span>
-                선택한 자료를 확인하고 있어요
+              <p className="flex items-center gap-2 font-bold text-[#546657]">
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-white text-[10px]">1</span>
+                {isCoverLetterReanalyzing ? '저장된 자기소개서를 확인하고 있어요' : '선택한 자료를 확인하고 있어요'}
               </p>
               <p className="flex items-center gap-2 font-bold text-[#546657]">
                 <span className="flex h-5 w-5 items-center justify-center rounded-full bg-white text-[10px]">2</span>
-                공고 요건과의 매칭 항목을 분석하고 있어요
+                {isCoverLetterReanalyzing ? '채용 공고 요건과 다시 비교하고 있어요' : '공고 요건과의 매칭 항목을 분석하고 있어요'}
               </p>
               <p className="flex items-center gap-2 font-bold text-[#546657]">
                 <span className="flex h-5 w-5 items-center justify-center rounded-full bg-white text-[10px]">3</span>
-                맞춤 개선 피드백을 생성하고 있어요
+                {isCoverLetterReanalyzing ? '새로운 자소서 피드백을 만들고 있어요' : '맞춤 개선 피드백을 생성하고 있어요'}
               </p>
             </div>
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#e3f0e5]">
@@ -463,11 +662,14 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
         </div>
       )}
       {reportData?.coverLetterAnalysis && (
-        <div ref={!reportData.analysis ? reportRef : undefined} className="scroll-mt-44">
+        <div ref={coverLetterReportRef} className="scroll-mt-44">
           <CoverLetterFeedbackReport
             report={reportData.coverLetterAnalysis}
             job={reportData.job}
             coverLetter={reportData.coverLetter}
+            anchors={reportData.coverLetterAnchors}
+            onSaveCoverLetter={handleCoverLetterSave}
+            onReanalyze={handleCoverLetterReanalyze}
           />
         </div>
       )}

@@ -283,21 +283,38 @@ class MatchingAnalyzeRequest(RequestModel):
         return self
 
 
+class CoverLetterAnchor(RequestModel):
+    anchor_id: int = Field(ge=1)
+    text: str = Field(min_length=1, max_length=1_200)
+
+
 class CoverLetterAnalyzeRequest(RequestModel):
     job_text: str = Field(..., min_length=1, max_length=20_000)
     cover_letter_text: str = Field(..., min_length=1, max_length=20_000)
+    anchors: list[CoverLetterAnchor] = Field(default_factory=list, max_length=80)
 
 
 class CoverLetterImprovement(BaseModel):
+    anchor_id: int = Field(ge=1, le=80)
+    note_type: Literal["add", "improve"] = "improve"
     section_title: str = Field(..., min_length=1)
     job_requirement: str = Field(..., min_length=1)
     feedback: str = Field(..., min_length=1)
     suggested_revision: str = Field(..., min_length=1)
+    target_quote: str = Field(..., min_length=1)
+
+
+class CoverLetterStrengthPin(BaseModel):
+    anchor_id: int = Field(ge=1, le=80)
+    feedback: str = Field(..., min_length=1)
+    target_quote: str = Field(..., min_length=1)
+    note_type: Literal["good"] = "good"
 
 
 class CoverLetterAnalysisResult(BaseModel):
     overall_feedback: str = Field(..., min_length=1)
     strengths: list[str] = Field(default_factory=list)
+    strength_pins: list[CoverLetterStrengthPin] = Field(default_factory=list)
     improvements: list[CoverLetterImprovement] = Field(default_factory=list)
 
 

@@ -5,6 +5,7 @@ from bs4 import BeautifulSoup
 import httpx
 from openai import OpenAI
 from app.schemas import (
+    CoverLetterAnchor,
     CoverLetterAnalysisResult,
     CoverLetterAnalyzeRequest,
     MatchingAnalysisResult,
@@ -29,25 +30,67 @@ COVER_LETTER_SYSTEM_PROMPT = """
 규칙:
 1. 채용공고의 실제 요구사항과 자기소개서의 구체적인 경험·근거를 연결해 평가하세요.
 2. overall_feedback에는 지원 직무 적합도와 가장 중요한 개선 방향을 간결하게 작성하세요.
-3. strengths에는 자기소개서에서 확인되는 강점만 작성하세요.
-4. improvements에는 section_title, 연결되는 job_requirement, 구체적인 feedback, suggested_revision을 작성하세요.
-5. suggested_revision은 원문의 사실과 의미를 유지해야 합니다. 수치·성과·경험을 지어내거나 과장하지 마세요.
-6. 근거가 부족하면 사실을 만들지 말고 어떤 사실이나 수치를 보강해야 하는지 안내하세요.
-7. 모든 피드백은 한국어로 작성하세요.
+3. strengths에는 자기소개서에서 확인되는 강점만 작성하고, strength_pins에는 강점을 보여주는 문장마다 anchor_id, target_quote, 구체적인 feedback을 작성하세요.
+4. improvements마다 제공된 [자소서 문장 anchor 목록]에서 가장 관련 있는 anchor_id를 정확히 선택하고, target_quote에 해당 문장의 일부를 원문 그대로 복사하세요.
+5. improvements에는 section_title, 연결되는 job_requirement, 구체적인 feedback, suggested_revision을 작성하세요. 누락된 경험·역량은 note_type='add', 기존 문장의 구체성·성과 보완은 'improve'로 표시하세요.
+6. suggested_revision은 원문의 사실과 의미를 유지해야 합니다. 수치·성과·경험을 지어내거나 과장하지 마세요.
+7. 근거가 부족하면 사실을 만들지 말고 어떤 사실이나 수치를 보강해야 하는지 안내하세요.
+8. 모든 피드백은 자연스러운 한국어로 작성하세요.
 """.strip()
-import re
 
 
 def _normalize(skill: str) -> str:
     return " ".join(skill.casefold().split())
 
 
+def _strip_skill_level(skill: str) -> str:
+    return re.sub(r"\s*\((?:상|중|하)\)\s*$", "", skill).strip()
+
+
+def _collect_text(value: object) -> list[str]:
+    if isinstance(value, str):
+        return [value] if value else []
+    if isinstance(value, dict):
+        return [text for child in value.values() for text in _collect_text(child)]
+    if isinstance(value, list):
+        return [text for child in value for text in _collect_text(child)]
+    return []
+
+
+def _resume_text(resume: dict) -> str:
+    parts = [
+        resume.get("name", ""),
+        resume.get("headline", ""),
+        resume.get("summary", ""),
+        resume.get("content", ""),
+        *resume.get("skills", []),
+        *_collect_text(resume.get("sections", {})),
+    ]
+    return _normalize(" ".join(part for part in parts if isinstance(part, str)))
+
+def _contains_skill(skill: str, candidate_skills: set[str], candidate_text: str) -> bool:
+    normalized = _normalize(_strip_skill_level(skill))
+    if not normalized:
+        return False
+    if normalized in candidate_skills:
+        return True
+    if not re.search(r"[a-z0-9]", normalized):
+        return normalized in candidate_text
+    return re.search(
+        rf"(?<![a-z0-9]){re.escape(normalized)}(?![a-z0-9])",
+        candidate_text,
+    ) is not None
+
+
 def analyze_match(
-    candidate_skills: Iterable[str], required_skills: Iterable[str]
+    candidate_skills: Iterable[str],
+    required_skills: Iterable[str],
+    candidate_text: str = "",
+    additional_requirements: Iterable[str] = (),
 ) -> dict[str, int | list[str]]:
     """Compare candidate skills with job requirements and suggest skill gaps."""
     candidate_by_key = {
-        _normalize(skill): skill.strip()
+        _normalize(_strip_skill_level(skill)): skill.strip()
         for skill in candidate_skills
         if skill.strip()
     }
@@ -56,21 +99,23 @@ def analyze_match(
         for skill in required_skills
         if skill.strip()
     }
+    candidate_keys = set(candidate_by_key)
+    normalized_candidate_text = _normalize(candidate_text)
 
     matched = [
         required_by_key[key]
         for key in required_by_key
-        if key in candidate_by_key
+        if _contains_skill(key, candidate_keys, normalized_candidate_text)
     ]
     missing = [
         required_by_key[key]
         for key in required_by_key
-        if key not in candidate_by_key
+        if not _contains_skill(key, candidate_keys, normalized_candidate_text)
     ]
     score = round(len(matched) / len(required_by_key) * 100) if required_by_key else 0
     recommendations = [f"'{skill}' 역량을 보완하고 관련 경험을 이력서에 추가해 보세요." for skill in missing]
 
-    if not required_by_key:
+    if not required_by_key and not any(str(item).strip() for item in additional_requirements):
         recommendations.append("채용 공고에 요구 역량이 등록되면 매칭을 분석할 수 있습니다.")
 
     return {
@@ -153,13 +198,21 @@ class MatchingService:
         if not job_text or not cover_letter_text:
             raise ValueError("채용 공고와 자소서 내용을 모두 입력해 주세요.")
 
+        anchors = payload.anchors or [
+            CoverLetterAnchor(anchor_id=1, text=cover_letter_text[:1_200])
+        ]
+        anchor_lines = "\n".join(
+            f"- [anchor_id={anchor.anchor_id}] {anchor.text}"
+            for anchor in anchors
+        )
         response = client.responses.parse(
             model=self.model,
             reasoning={"effort": "low"},
             instructions=COVER_LETTER_SYSTEM_PROMPT,
             input=(
                 f"[채용 공고]\n{job_text[:12000]}\n\n"
-                f"[자소서]\n{cover_letter_text[:12000]}"
+                f"[자소서]\n{cover_letter_text[:12000]}\n\n"
+                f"[자소서 문장 anchor 목록]\n{anchor_lines}"
             ),
             text_format=CoverLetterAnalysisResult,
         )
@@ -182,9 +235,7 @@ def build_evidence(
     evidence: list[dict[str, str]] = []
 
     def contains_skill(text: str, skill: str) -> bool:
-        return re.search(
-            rf"(?<!\w){re.escape(skill.casefold())}(?!\w)", text.casefold()
-        ) is not None
+        return _contains_skill(skill, set(), _normalize(text))
 
     def snippet(text: str, skill: str) -> str:
         match = re.search(re.escape(skill), text, flags=re.IGNORECASE)
@@ -248,8 +299,9 @@ def analyze_requirements(resume: dict, job: dict) -> tuple[list[dict], list[str]
     matches: list[dict] = []
     recommendations: list[str] = []
     resume_skills = {
-        _normalize(skill) for skill in resume.get("skills", []) if skill.strip()
+        _normalize(_strip_skill_level(skill)) for skill in resume.get("skills", []) if skill.strip()
     }
+    resume_text = _resume_text(resume)
     skill_evidence = {
         item["skill"].casefold(): item["resume_evidence"]
         for item in build_evidence(
@@ -258,13 +310,13 @@ def analyze_requirements(resume: dict, job: dict) -> tuple[list[dict], list[str]
             [
                 skill
                 for skill in job.get("required_skills", [])
-                if _normalize(skill) in resume_skills
+                if _contains_skill(skill, resume_skills, resume_text)
             ],
         )
     }
 
     for skill in job.get("required_skills", []):
-        matched = _normalize(skill) in resume_skills
+        matched = _contains_skill(skill, resume_skills, resume_text)
         matches.append(
             {
                 "criterion": skill,
@@ -273,15 +325,6 @@ def analyze_requirements(resume: dict, job: dict) -> tuple[list[dict], list[str]
                 "evidence": [skill_evidence[skill.casefold()]] if matched else [],
             }
         )
-
-    def collect_text(value: object) -> list[str]:
-        if isinstance(value, str):
-            return [value] if value else []
-        if isinstance(value, dict):
-            return [text for child in value.values() for text in collect_text(child)]
-        if isinstance(value, list):
-            return [text for child in value for text in collect_text(child)]
-        return []
 
     def labeled_text(value: object, label: str) -> list[tuple[str, str]]:
         if isinstance(value, str):
@@ -326,10 +369,6 @@ def analyze_requirements(resume: dict, job: dict) -> tuple[list[dict], list[str]
                 break
         return citations
 
-    text_parts = [resume.get("content", ""), resume.get("summary", "")]
-    text_parts.extend(collect_text(resume.get("sections", {})))
-    text_parts.extend(resume.get("skills", []))
-    resume_text = " ".join(text_parts).casefold()
     tokens_in_resume = set(re.findall(r"[a-z0-9+#.]+|[\uac00-\ud7a3]{2,}", resume_text))
     stop_words = {
         "and", "or", "with", "the", "for", "from", "using", "experience",
@@ -391,3 +430,41 @@ def analyze_requirements(resume: dict, job: dict) -> tuple[list[dict], list[str]
                 )
 
     return matches, recommendations
+
+
+def _score_requirement_matches(requirement_matches: list[dict]) -> int:
+    weights = {
+        "required_skill": 1.0,
+        "required_qualification": 1.0,
+        "preferred_qualification": 0.5,
+    }
+    points = 0.0
+    total_weight = 0.0
+    for requirement in requirement_matches:
+        weight = weights.get(requirement["category"], 0.0)
+        if not weight:
+            continue
+        total_weight += weight
+        status = requirement["status"]
+        if status == "matched":
+            points += weight
+        elif status == "partial" or (status == "review" and requirement["evidence"]):
+            points += weight * 0.5
+    return round(points / total_weight * 100) if total_weight else 0
+
+
+def analyze_resume_job(resume: dict, job: dict) -> tuple[dict, list[dict]]:
+    other_requirements = [
+        *job.get("required_qualifications", []),
+        *job.get("preferred_qualifications", []),
+    ]
+    result = analyze_match(
+        resume.get("skills", []),
+        job.get("required_skills", []),
+        candidate_text=_resume_text(resume),
+        additional_requirements=other_requirements,
+    )
+    requirement_matches, qualification_recommendations = analyze_requirements(resume, job)
+    result["match_score"] = _score_requirement_matches(requirement_matches)
+    result["recommendations"].extend(qualification_recommendations)
+    return result, requirement_matches

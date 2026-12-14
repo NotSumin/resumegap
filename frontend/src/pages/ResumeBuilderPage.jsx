@@ -156,43 +156,76 @@ const handleRemoveCustomTemplate = () => {
 };
 
   const handlePrintOrDownload = async () => {
-    if (customTemplateFile) {
+    if (!customTemplateFile) {
+      window.print();
+      return;
+    }
+
+    let ext = customTemplateFile.name.includes('.')
+      ? customTemplateFile.name.substring(customTemplateFile.name.lastIndexOf('.')).toLowerCase()
+      : '.docx';
+    if (ext === '.doc') ext = '.docx';
+    if (ext === '.xls') ext = '.xlsx';
+
+    const defaultFileName = `${form.profile.targetCompany || '입사지원서'}_${form.profile.name || '지원자'}${ext}`;
+
+    // 1. 버튼 클릭 직후(사용자 제스처 유효할 때) 즉시 윈도우 폴더 선택 창 띄우기
+    let fileHandle = null;
+    if (window.showSaveFilePicker) {
       try {
-        showToast('기업 양식 원본 확장자 파일을 생성하고 있습니다...');
-        const payload = new FormData();
-        payload.append('file', customTemplateFile);
-        payload.append('resume_data', JSON.stringify(form));
-
-        const response = await fetch('http://localhost:8000/api/resume/fill-native-template', {
-          method: 'POST',
-          body: payload,
+        fileHandle = await window.showSaveFilePicker({
+          suggestedName: defaultFileName,
+          types: [
+            {
+              description: '기업 입사지원서 파일',
+              accept: {
+                'application/octet-stream': [ext],
+              },
+            },
+          ],
         });
+      } catch (pickerErr) {
+        if (pickerErr.name === 'AbortError') {
+          showToast('파일 저장이 취소되었습니다.');
+          return;
+        }
+      }
+    }
 
-        if (!response.ok) throw new Error('원본 양식 파일 생성 실패');
+    try {
+      showToast('기업 양식 원본 확장자 파일을 생성하고 있습니다...');
+      const payload = new FormData();
+      payload.append('file', customTemplateFile);
+      payload.append('resume_data', JSON.stringify(form));
 
-        const blob = await response.blob();
+      const response = await fetch('http://localhost:8000/api/resume/fill-native-template', {
+        method: 'POST',
+        body: payload,
+      });
+
+      if (!response.ok) throw new Error('원본 양식 파일 생성 실패');
+      const blob = await response.blob();
+
+      // 2. 사용자가 선택한 폴더 경로에 파일 기록
+      if (fileHandle) {
+        const writable = await fileHandle.createWritable();
+        await writable.write(blob);
+        await writable.close();
+        showToast(`선택한 폴더에 원본 양식(${ext}) 파일이 저장되었습니다!`);
+      } else {
         const url = URL.createObjectURL(blob);
-        let ext = customTemplateFile.name.includes('.')
-          ? customTemplateFile.name.substring(customTemplateFile.name.lastIndexOf('.'))
-          : '.docx';
-        if (ext === '.doc') ext = '.docx';
-        if (ext === '.xls') ext = '.xlsx';
-
         const link = document.createElement('a');
         link.href = url;
-        link.download = `${form.profile.targetCompany || '입사지원서'}_${form.profile.name || '지원자'}${ext}`;
+        link.download = defaultFileName;
         link.click();
         URL.revokeObjectURL(url);
         showToast(`원본 양식(${ext}) 파일이 저장되었습니다!`);
-      } catch (err) {
-        console.error(err);
-        showToast('기업 양식 파일 생성 중 오류가 발생했습니다.');
       }
-    } else {
-      window.print();
+    } catch (err) {
+      console.error(err);
+      showToast('기업 양식 파일 생성 중 오류가 발생했습니다.');
     }
   };
-
 
   const handleSave = async () => {
     if (!user) {
@@ -565,6 +598,7 @@ const handleRemoveCustomTemplate = () => {
             </button>
           </div>
         </div>
+
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
           <div className="lg:col-span-5 bg-[#fbfdfb] rounded-2xl border border-[#d7e2d8] p-4 flex flex-col justify-between gap-2.5">
             <div className="flex items-center justify-between">
