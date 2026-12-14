@@ -25,6 +25,42 @@ router = APIRouter(prefix="/analyses", tags=["analyses"])
 matching_service = MatchingService()
 
 
+class CoverLetterAnchorInput(BaseModel):
+    anchor_id: int
+    text: str = Field(min_length=1, max_length=1_200)
+
+
+class CoverLetterAnalysisRequest(BaseModel):
+    job_text: str = Field(min_length=1, max_length=20_000)
+    cover_letter_text: str = Field(min_length=1, max_length=20_000)
+    anchors: list[CoverLetterAnchorInput] = Field(default_factory=list, max_length=80)
+
+
+class CoverLetterFeedbackPin(BaseModel):
+    anchor_id: int
+    target_quote: str = Field(default="", max_length=240)
+    note_type: Literal["add", "improve"] = "improve"
+    section_title: str = Field(min_length=1, max_length=80)
+    feedback: str = Field(min_length=1, max_length=500)
+    suggested_revision: str = Field(default="", max_length=500)
+    job_requirement: str = Field(default="", max_length=200)
+
+
+class CoverLetterStrengthPin(BaseModel):
+    anchor_id: int
+    target_quote: str = Field(default="", max_length=240)
+    section_title: str = Field(default="강점", max_length=80)
+    feedback: str = Field(min_length=1, max_length=500)
+    job_requirement: str = Field(default="", max_length=200)
+
+
+class CoverLetterAnalysisResponse(BaseModel):
+    overall_feedback: str
+    improvements: list[CoverLetterFeedbackPin] = Field(default_factory=list, max_length=6)
+    strength_pins: list[CoverLetterStrengthPin] = Field(default_factory=list, max_length=4)
+    strengths: list[str] = Field(default_factory=list, max_length=5)
+
+
 @router.post("/match", response_model=AnalysisResponse)
 def analyze_resume_match(payload: AnalysisRequest) -> AnalysisResponse:
     result = analyze_match(payload.resume.skills, payload.job.required_skills)
@@ -105,6 +141,81 @@ def create_analysis(
         user["id"] if user else None,
         request.state.guest_id,
     )
+
+
+@router.post(
+    "/cover-letter",
+    response_model=CoverLetterAnalysisResponse,
+    summary="채용 공고 기준 자기소개서 피드백",
+)
+def analyze_cover_letter(payload: CoverLetterAnalysisRequest) -> CoverLetterAnalysisResponse:
+    api_key = get_openai_api_key()
+    if not api_key:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="OPENAI_API_KEY가 없어 자기소개서를 분석할 수 없습니다. backend/.env 설정을 확인해 주세요.",
+        )
+
+    anchors = payload.anchors[:80]
+    anchor_text = "\n".join(
+        f"[문항/문단 {anchor.anchor_id}] {anchor.text}" for anchor in anchors
+    )
+    instructions = (
+        "당신은 한국어 취업 자기소개서 코치입니다. 채용 공고와 자기소개서를 대조해 문장별 피드백을 작성하세요.\n"
+        "1. 공고와 원문에 없는 경력, 행동, 성과, 수치는 만들지 마세요.\n"
+        "2. improvements는 최대 5개로, 실제로 보완할 문장만 고르세요. note_type은 'add' 또는 'improve'입니다.\n"
+        "3. strength_pins는 공고 요구와 연결되는 원문 강점만 최대 3개 작성하세요.\n"
+        "4. target_quote는 제공된 문단에서 그대로 복사하고, anchor_id는 그 문단 번호를 사용하세요.\n"
+        "5. suggested_revision은 사실을 덧붙이지 않는 범위에서 짧게 다듬은 예시로 작성하세요. 근거가 부족하면 질문이나 자리표시자를 사용하세요.\n"
+        "6. job_requirement는 관련 공고 요건을 짧게 적고, overall_feedback은 핵심 보완 방향을 2~4문장으로 정리하세요.\n"
+        "7. 응답은 지정된 구조에 맞춰 한국어로 작성하세요."
+    )
+
+    try:
+        response = OpenAI(api_key=api_key, timeout=45.0, max_retries=1).responses.parse(
+            model="gpt-6-luna",
+            reasoning={"effort": "none"},
+            max_output_tokens=1_400,
+            input=[
+                {"role": "system", "content": instructions},
+                {
+                    "role": "user",
+                    "content": (
+                        f"=== 채용 공고 ===\n{payload.job_text[:12_000]}\n\n"
+                        f"=== 자기소개서 원문 ===\n{payload.cover_letter_text[:12_000]}\n\n"
+                        f"=== 원문 문단 목록 ===\n{anchor_text or '(문단 구분 없음)'}"
+                    ),
+                },
+            ],
+            text_format=CoverLetterAnalysisResponse,
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="자기소개서 분석 요청을 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.",
+        ) from exc
+
+    result = response.output_parsed
+    if result is None:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="자기소개서 분석 결과를 읽지 못했습니다. 다시 시도해 주세요.",
+        )
+
+    anchors_by_id = {anchor.anchor_id: anchor.text for anchor in anchors}
+    for pin in [*result.improvements, *result.strength_pins]:
+        original = anchors_by_id.get(pin.anchor_id)
+        quote = pin.target_quote.strip()
+        if quote and (not original or quote not in original):
+            matching_anchor = next(
+                ((anchor.anchor_id, anchor.text) for anchor in anchors if quote in anchor.text),
+                None,
+            )
+            if matching_anchor:
+                pin.anchor_id = matching_anchor[0]
+            else:
+                pin.target_quote = ""
+    return result
 
 
 @router.post("/match", response_model=AnalysisResponse, include_in_schema=False)

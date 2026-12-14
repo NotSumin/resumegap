@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, BriefcaseBusiness, ChevronDown, FileText, Loader2, LogIn, PenTool, Sparkles } from 'lucide-react';
+import { ArrowRight, BriefcaseBusiness, CheckCircle2, ChevronDown, FileText, Loader2, LogIn, Minus, PenTool, Sparkles } from 'lucide-react';
 import { apiRequest } from '../api.js';
 import { fromBackendRecord } from '../api/resumeApi.js';
+import { deduplicateJobs, sameJob } from '../utils/jobDuplicates.js';
 import ReportPage from './ReportPage.jsx';
 import CoverLetterFeedbackReport from '../components/CoverLetterFeedbackReport.jsx';
 
@@ -40,6 +41,39 @@ function getJobText(job) {
     .filter(Boolean)
     .join('\n\n')
     .slice(0, 20_000);
+}
+
+function deduplicateCoverLetterDocuments(records) {
+  const newestFirst = [...records].sort((left, right) => {
+    const leftTime = Date.parse(left.updated_at || left.created_at || '') || 0;
+    const rightTime = Date.parse(right.updated_at || right.created_at || '') || 0;
+    return rightTime - leftTime;
+  });
+  const seen = new Set();
+  const uniqueDocuments = [];
+  const duplicates = [];
+
+  newestFirst.forEach((document) => {
+    const title = String(document.title || '')
+      .replace(/^(?:자소서|자기소개서)[:：]\s*/, '')
+      .trim()
+      .normalize('NFKC')
+      .toLocaleLowerCase('ko-KR')
+      .replace(/[^\p{L}\p{N}]/gu, '');
+
+    if (!title) {
+      uniqueDocuments.push(document);
+      return;
+    }
+
+    if (seen.has(title)) duplicates.push(document);
+    else {
+      seen.add(title);
+      uniqueDocuments.push(document);
+    }
+  });
+
+  return { uniqueDocuments, duplicates };
 }
 
 function getCoverLetterAnchors(text) {
@@ -149,6 +183,8 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
   const [jobs, setJobs] = useState([]);
   const [jobId, setJobId] = useState('');
   const [jobUrl, setJobUrl] = useState('');
+  const [isLoadingJobUrl, setIsLoadingJobUrl] = useState(false);
+  const [jobUrlNotice, setJobUrlNotice] = useState('');
   const [reportData, setReportData] = useState(null);
   const reportRef = useRef(null);
   const coverLetterReportRef = useRef(null);
@@ -182,19 +218,35 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
     setIsLoadingInputs(true);
     setErrorMsg('');
     Promise.all([apiRequest('/resumes'), apiRequest('/documents'), apiRequest('/jobs')])
-      .then(([resumeRecords, documentRecords, jobRecords]) => {
+      .then(async ([resumeRecords, documentRecords, jobRecords]) => {
         if (!active) return;
         // Resume and job endpoints return insertion order; reverse them to show newest first.
         const savedResumes = Array.isArray(resumeRecords) ? [...resumeRecords].reverse() : [];
-        const savedCoverLetters = (Array.isArray(documentRecords) ? documentRecords : []).filter(
-          (document) => document.title?.startsWith('자소서: ') && document.content?.trim(),
+        const coverLetterRecords = (Array.isArray(documentRecords) ? documentRecords : []).filter(
+          (document) => /^(?:자소서|자기소개서)[:：]\s*/.test(document.title || '') && document.content?.trim(),
         );
+        const { uniqueDocuments, duplicates } = deduplicateCoverLetterDocuments(coverLetterRecords);
+        const deleteResults = await Promise.allSettled(
+          duplicates.map((document) => apiRequest(`/documents/${encodeURIComponent(document.id)}`, { method: 'DELETE' })),
+        );
+        const failedIds = new Set(
+          deleteResults.flatMap((result, index) =>
+            result.status === 'rejected' && result.reason.status !== 404 ? [duplicates[index].id] : [],
+          ),
+        );
+        const savedCoverLetters = [
+          ...uniqueDocuments,
+          ...duplicates.filter((document) => failedIds.has(document.id)),
+        ];
         setResumes(savedResumes);
         setResumeId('');
         setCoverLetters(savedCoverLetters);
         setCoverLetterId('');
         setJobs(Array.isArray(jobRecords) ? [...jobRecords].reverse() : []);
         setJobId('');
+        if (failedIds.size) {
+          setErrorMsg('중복 자기소개서를 휴지통으로 옮기지 못했습니다. 새로고침 후 다시 확인해 주세요.');
+        }
       })
       .catch((error) => {
         if (active) setErrorMsg(error.message || '저장된 이력서, 자소서와 채용 공고를 불러오지 못했습니다.');
@@ -210,7 +262,9 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
 
   const selectedResume = resumes.find((resume) => resume.id === resumeId);
   const selectedResumeText = getResumeText(selectedResume);
-  const selectedCoverLetter = coverLetters.find((document) => document.id === coverLetterId);
+  const selectedCoverLetter = coverLetterId.startsWith('document:')
+    ? coverLetters.find((document) => document.id === coverLetterId.slice('document:'.length))
+    : null;
   const selectedCoverLetterText = selectedCoverLetter?.content?.trim() || '';
   const selectedCoverLetterAnchors = getCoverLetterAnchors(selectedCoverLetterText);
   const selectedJob = jobs.find((job) => job.id === jobId);
@@ -298,6 +352,93 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
     }
   };
 
+  const refreshAndSelectSavedJob = async (parsedJob) => {
+    const savedJobs = await apiRequest('/jobs');
+    const orderedJobs = Array.isArray(savedJobs) ? [...savedJobs].reverse() : [];
+    const { uniqueJobs } = deduplicateJobs(orderedJobs, { newestFirst: true });
+    const savedJob = uniqueJobs.find((item) => item.id === parsedJob.id)
+      || uniqueJobs.find((item) => sameJob(item, parsedJob));
+    if (!savedJob) {
+      throw new Error('공고 분석은 완료됐지만 마이페이지 저장 목록에서 확인되지 않았습니다. 로그인 상태를 확인하고 다시 시도해 주세요.');
+    }
+    setJobs((current) => [
+      ...uniqueJobs,
+      ...current.filter((item) => String(item.id).startsWith('draft:') && !sameJob(item, savedJob)),
+    ]);
+    setJobId(savedJob.id);
+    setJobUrl('');
+    return savedJob;
+  };
+
+  const loadJobUrl = async () => {
+    const rawUrl = jobUrl.trim().replace(/[.,;)]*$/, '');
+    if (!rawUrl) {
+      setErrorMsg('채용 공고 URL을 입력해 주세요.');
+      return;
+    }
+    let parsedUrl;
+    try {
+      parsedUrl = new URL(rawUrl.startsWith('//')
+        ? `https:${rawUrl}`
+        : /^[a-z][a-z0-9+.-]*:\/\//i.test(rawUrl)
+          ? rawUrl
+          : `https://${rawUrl}`);
+    } catch {
+      setErrorMsg('채용 공고 주소를 확인해 주세요. 예: https://www.saramin.co.kr/...');
+      return;
+    }
+    if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
+      setErrorMsg('채용 공고 URL은 http 또는 https 주소여야 합니다.');
+      return;
+    }
+
+    setErrorMsg('');
+    setJobUrlNotice('URL에서 공고를 불러오는 중…');
+    setIsLoadingJobUrl(true);
+    try {
+      const extracted = await apiRequest('/jobs/extract-url', {
+        method: 'POST',
+        body: { url: parsedUrl.toString() },
+      });
+      const sourceUrl = extracted.source_url || parsedUrl.toString();
+      const sourceHost = (() => { try { return new URL(sourceUrl).hostname.replace(/^www\./, ''); } catch { return ''; } })();
+      const draftJob = {
+        id: `draft:${globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`}`,
+        company: extracted.company || sourceHost || '회사명 확인 필요',
+        title: extracted.title || '모집 직무 확인 필요',
+        description: String(extracted.description || '').slice(0, 5_000),
+        content: String(extracted.description || '').slice(0, 5_000),
+        source_url: sourceUrl,
+        required_skills: [],
+        required_qualifications: [],
+        preferred_qualifications: [],
+      };
+      const existingSavedJob = jobs.find((item) => !String(item.id).startsWith('draft:') && sameJob(item, draftJob));
+      if (existingSavedJob) {
+        setJobId(existingSavedJob.id);
+        setJobUrl('');
+        setJobUrlNotice('이미 저장된 공고를 선택했습니다. 새 저장은 하지 않았어요.');
+      } else {
+        const existingDraft = jobs.find((item) => String(item.id).startsWith('draft:') && sameJob(item, draftJob));
+        if (existingDraft) {
+          setJobId(existingDraft.id);
+          setJobUrl(existingDraft.source_url || parsedUrl.toString());
+          setJobUrlNotice('이미 목록에 있는 URL 미리보기를 선택했습니다. AI 맞춤 코칭을 완료하면 마이페이지에 저장됩니다.');
+        } else {
+          setJobs((current) => [draftJob, ...current]);
+          setJobId(draftJob.id);
+          setJobUrl(parsedUrl.toString());
+          setJobUrlNotice('공고 미리보기를 선택했습니다. 이력서·자소서를 고른 뒤 AI 맞춤 코칭을 완료하면 마이페이지에 저장됩니다.');
+        }
+      }
+    } catch (error) {
+      setJobUrlNotice('');
+      setErrorMsg(error.message || 'URL에서 채용 공고를 불러오지 못했습니다.');
+    } finally {
+      setIsLoadingJobUrl(false);
+    }
+  };
+
   const handleSubmit = async (event) => {
     event.preventDefault();
     setErrorMsg('');
@@ -342,6 +483,8 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
     }
 
     setIsSubmitting(true);
+    let jobIdToRollback = '';
+    let analysisIdToRollback = '';
     try {
       let coachingJob = selectedJob;
       if (parsedUrl) {
@@ -354,10 +497,11 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
           },
         });
         coachingJob = parsedPosting.job;
+        jobIdToRollback = coachingJob.id;
       }
       if (!coachingJob) throw new Error('채용 공고를 불러오지 못했습니다.');
 
-      const [analysis, coverLetterAnalysis] = await Promise.all([
+      const [analysisResult, coverLetterResult] = await Promise.allSettled([
         hasResume
           ? apiRequest('/analyses', {
               method: 'POST',
@@ -378,6 +522,24 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
             })
           : Promise.resolve(null),
       ]);
+      const analysis = analysisResult.status === 'fulfilled' ? analysisResult.value : null;
+      const coverLetterAnalysis = coverLetterResult.status === 'fulfilled' ? coverLetterResult.value : null;
+      if (jobIdToRollback && analysis?.id) analysisIdToRollback = analysis.id;
+      const failedAnalysis = [analysisResult, coverLetterResult].find((result) => result.status === 'rejected');
+      if (failedAnalysis) throw failedAnalysis.reason;
+
+      if (jobIdToRollback) {
+        try {
+          coachingJob = await refreshAndSelectSavedJob(coachingJob);
+        } catch {
+          setJobs((current) => [coachingJob, ...current.filter((item) => item.id !== coachingJob.id && !String(item.id).startsWith('draft:'))]);
+          setJobId(coachingJob.id);
+          setJobUrl('');
+        }
+        setJobUrlNotice(`${coachingJob.company} · ${coachingJob.title} 공고의 AI 맞춤 코칭을 완료해 마이페이지에 저장했습니다.`);
+        jobIdToRollback = '';
+        analysisIdToRollback = '';
+      }
 
       setReportData({
         analysis,
@@ -390,6 +552,18 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
         coverLetterAnchors: hasCoverLetter ? selectedCoverLetterAnchors : [],
       });
     } catch (error) {
+      if (analysisIdToRollback) {
+        await apiRequest(`/analyses/${encodeURIComponent(analysisIdToRollback)}`, { method: 'DELETE' }).catch(() => {});
+      }
+      if (jobIdToRollback) {
+        try {
+          await apiRequest(`/jobs/${encodeURIComponent(jobIdToRollback)}`, { method: 'DELETE' });
+          setJobs((current) => current.filter((item) => item.id !== jobIdToRollback));
+        } catch {
+          setErrorMsg(`${error.message || 'AI 코칭을 완료하지 못했습니다.'} 공고 저장을 취소하지 못했으니 마이페이지에서 확인해 주세요.`);
+          return;
+        }
+      }
       setErrorMsg(error.message || 'AI 코칭을 완료하지 못했습니다.');
     } finally {
       setIsSubmitting(false);
@@ -474,22 +648,36 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
             <BriefcaseBusiness className="h-4 w-4 text-[#2f6f44]" />
             채용 공고
           </label>
-          <div className="relative">
-            <select
-              id="job-posting"
-              value={jobId}
-              onChange={(event) => { setJobId(event.target.value); setJobUrl(''); }}
-              disabled={isLoadingInputs}
-              className="w-full appearance-none rounded-xl border border-[#c7d6c9] bg-[#fbfdfb] py-3 pl-4 pr-12 text-sm text-[#162419] outline-none focus:border-[#2f6f44] disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              <option value="">저장된 채용 공고 선택</option>
-              {jobs.map((job) => (
-                <option key={job.id} value={job.id}>
-                  {job.company} · {job.title}
-                </option>
-              ))}
-            </select>
-            <ChevronDown className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#718174]" />
+          <div className="flex items-center gap-2">
+            <div className="relative min-w-0 flex-1">
+              <select
+                id="job-posting"
+                value={jobId}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setJobId(value);
+                  const draftJob = jobs.find((item) => item.id === value && String(item.id).startsWith('draft:'));
+                  if (draftJob) {
+                    setJobUrl(draftJob.source_url || '');
+                    setJobUrlNotice('공고 미리보기입니다. AI 맞춤 코칭을 완료하면 마이페이지에 저장됩니다.');
+                  } else {
+                    setJobUrl('');
+                    setJobUrlNotice('');
+                  }
+                }}
+                disabled={isLoadingInputs}
+                className="w-full appearance-none rounded-xl border border-[#c7d6c9] bg-[#fbfdfb] py-3 pl-4 pr-12 text-sm text-[#162419] outline-none focus:border-[#2f6f44] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <option value="">저장된 공고 또는 URL 미리보기 선택</option>
+                {jobs.map((job) => (
+                  <option key={job.id} value={job.id}>
+                    {String(job.id).startsWith('draft:') ? '미리보기 · ' : '저장됨 · '}{job.company} · {job.title}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#718174]" />
+            </div>
+            {selectedJob && String(selectedJob.id).startsWith('draft:') && <button type="button" onClick={() => { setJobs((current) => current.filter((item) => item.id !== selectedJob.id)); setJobId(''); setJobUrl(''); setJobUrlNotice('URL 미리보기를 선택 목록에서 삭제했습니다.'); }} aria-label="선택한 URL 미리보기 삭제" title="선택한 URL 미리보기 삭제" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-rose-200 bg-white text-xl font-medium leading-none text-rose-600 transition hover:bg-rose-50">−</button>}
           </div>
           {jobs.length === 0 && !isLoadingInputs ? (
             <p className="text-xs text-[#718174]">
@@ -499,52 +687,58 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
               </Link>
             </p>
           ) : (
-            <p className="text-xs text-[#718174]">저장된 공고를 선택하거나 아래에 공고 URL을 입력해 주세요.</p>
+            <p className="text-xs leading-5 text-[#718174]">URL 미리보기 공고는 임시 선택 목록에 남습니다. AI 맞춤 코칭을 완료한 공고만 마이페이지에 저장되며, 미완료 항목은 − 버튼으로 삭제할 수 있어요.</p>
           )}
-          <div className="relative">
+          <div className="flex gap-2">
             <input
               id="job-posting-url"
               type="url"
               value={jobUrl}
-              onChange={(event) => { setJobUrl(event.target.value); if (event.target.value) setJobId(''); }}
+              onChange={(event) => { setJobUrl(event.target.value); setJobUrlNotice(''); if (event.target.value) setJobId(''); }}
               placeholder="또는 채용 공고 URL을 입력하세요"
               disabled={isLoadingInputs}
-              className="w-full rounded-xl border border-[#c7d6c9] bg-[#fbfdfb] py-3 pl-4 pr-4 text-sm text-[#162419] outline-none focus:border-[#2f6f44] disabled:cursor-not-allowed disabled:opacity-60"
+              className="min-w-0 flex-1 rounded-xl border border-[#c7d6c9] bg-[#fbfdfb] px-4 py-3 text-sm text-[#162419] outline-none focus:border-[#2f6f44] disabled:cursor-not-allowed disabled:opacity-60"
             />
+            <button type="button" onClick={() => void loadJobUrl()} disabled={isLoadingInputs || isLoadingJobUrl || !jobUrl.trim()} className="shrink-0 rounded-xl bg-[#eaf4ec] px-4 py-3 text-xs font-extrabold text-[#2f6f44] transition hover:bg-[#dceee0] disabled:cursor-not-allowed disabled:opacity-50">
+              {isLoadingJobUrl ? '불러오는 중…' : 'URL 불러와 선택'}
+            </button>
           </div>
+          {jobUrlNotice && <p role="status" className="text-xs font-semibold text-[#2f6f44]">{jobUrlNotice}</p>}
         </div>
 
         <div className="grid gap-6 md:grid-cols-2">
           <div className="space-y-4">
             <div className="space-y-2">
-              <label htmlFor="resume-selection" className="flex items-center gap-2 text-sm font-extrabold text-[#162419]">
-                <FileText className="h-4 w-4 text-[#2f6f44]" />
-                이력서
-              </label>
+              <div>
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h2 className="flex items-center gap-2 text-sm font-extrabold text-[#162419]">
+                      <FileText className="h-4 w-4 text-[#2f6f44]" />
+                      이력서 선택
+                    </h2>
+                    <p className="mt-1 text-xs leading-5 text-[#718174]">분석할 저장 이력서를 골라 주세요.</p>
+                  </div>
+                  {resumeId && <button type="button" onClick={() => setResumeId('')} className="shrink-0 rounded-lg border border-[#d7e2d8] bg-white px-2.5 py-1.5 text-xs font-bold text-[#546657] transition hover:border-[#2f6f44] hover:text-[#2f6f44]">선택 해제</button>}
+                </div>
+              </div>
               {isLoadingInputs ? (
                 <div className="flex items-center gap-2 py-3 text-sm text-[#546657]">
                   <Loader2 className="h-4 w-4 animate-spin" />
                   저장된 이력서를 불러오는 중…
                 </div>
               ) : resumes.length ? (
-                <div className="relative">
-                  <select
-                    id="resume-selection"
-                    value={resumeId}
-                    onChange={(event) => setResumeId(event.target.value)}
-                    className="w-full appearance-none rounded-xl border border-[#c7d6c9] bg-[#fbfdfb] py-3 pl-4 pr-12 text-sm text-[#162419] outline-none focus:border-[#2f6f44]"
-                  >
-                    <option value="">이력서 선택 안 함</option>
-                    {resumes.map((resume) => (
-                      <option key={resume.id} value={resume.id}>
-                        {resume.headline || resume.name || '제목 없는 이력서'}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown
-                    aria-hidden="true"
-                    className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#546657]"
-                  />
+                <div className="space-y-2 rounded-2xl border border-[#e3ebe4] bg-[#f8fbf8] p-3">
+                  <h3 className="flex items-center justify-between text-[11px] font-extrabold text-[#536958]"><span>저장된 이력서</span><span className="rounded-full bg-white px-2 py-0.5 text-[10px] text-[#718174]">{resumes.length}</span></h3>
+                  <div className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
+                    {resumes.map((resume) => {
+                      const selected = resumeId === resume.id;
+                      return <button key={resume.id} type="button" aria-pressed={selected} onClick={() => setResumeId((current) => current === resume.id ? '' : resume.id)} className={`flex w-full items-start gap-2.5 rounded-xl border p-2.5 text-left transition ${selected ? 'border-[#2f6f44] bg-[#edf7ef] ring-1 ring-[#2f6f44]/15' : 'border-[#e5ebe5] bg-white hover:border-[#9fc4a6] hover:bg-[#f7fbf7]'}`}>
+                        <FileText className={`mt-0.5 h-4 w-4 shrink-0 ${selected ? 'text-[#2f6f44]' : 'text-[#849487]'}`} />
+                        <span className="min-w-0 flex-1"><b className="block truncate text-xs font-bold text-[#24372a]">{resume.headline || resume.name || '제목 없는 이력서'}</b><small className="mt-1 block line-clamp-2 break-words text-[10px] leading-4 text-[#718174]">{resume.summary || resume.content || '저장된 이력서 내용으로 분석합니다.'}</small>{resume.skills?.length > 0 && <small className="mt-1 block truncate text-[10px] text-[#547b5c]">보유 역량 · {resume.skills.join(', ')}</small>}</span>
+                        {selected && <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#2f6f44]" />}
+                      </button>;
+                    })}
+                  </div>
                 </div>
               ) : (
                 <div className="rounded-2xl bg-[#f4f7f4] p-4 text-sm text-[#546657]">
@@ -556,58 +750,45 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
               )}
             </div>
 
-            {selectedResume && (
-              <div className="space-y-2 rounded-2xl border border-[#e3f0e5] bg-[#f4f7f4] p-4">
-                <div className="flex items-center gap-2 text-sm font-extrabold text-[#162419]">
-                  <FileText className="h-4 w-4 text-[#2f6f44]" />
-                  {selectedResume.headline || selectedResume.name || '선택한 이력서'}
-                </div>
-                {selectedResume.summary && (
-                  <p className="text-xs leading-relaxed text-[#546657]">{selectedResume.summary}</p>
-                )}
-                {selectedResume.skills?.length > 0 && (
-                  <p className="text-xs text-[#546657]">
-                    보유 역량: {selectedResume.skills.join(', ')}
-                  </p>
-                )}
-              </div>
-            )}
           </div>
 
           <div className="space-y-4">
             <div className="space-y-2">
-              <label htmlFor="cover-letter-selection" className="flex items-center gap-2 text-sm font-extrabold text-[#162419]">
-                <PenTool className="h-4 w-4 text-[#2f6f44]" />
-                자소서
-              </label>
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h2 className="flex items-center gap-2 text-sm font-extrabold text-[#162419]">
+                    <PenTool className="h-4 w-4 text-[#2f6f44]" />
+                    자소서 선택
+                  </h2>
+                  <p className="mt-1 text-xs leading-5 text-[#718174]">저장된 이력서나 자기소개서 문항을 골라 분석할 수 있어요.</p>
+                </div>
+                {coverLetterId && <button type="button" onClick={() => setCoverLetterId('')} className="shrink-0 rounded-lg border border-[#d7e2d8] bg-white px-2.5 py-1.5 text-xs font-bold text-[#546657] transition hover:border-[#2f6f44] hover:text-[#2f6f44]">선택 해제</button>}
+              </div>
               {isLoadingInputs ? (
                 <div className="flex items-center gap-2 py-3 text-sm text-[#546657]">
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  저장된 자소서를 불러오는 중…
+                  저장한 자료를 불러오는 중…
                 </div>
               ) : coverLetters.length ? (
-                <div className="relative">
-                  <select
-                    id="cover-letter-selection"
-                    value={coverLetterId}
-                    onChange={(event) => setCoverLetterId(event.target.value)}
-                    className="w-full appearance-none rounded-xl border border-[#c7d6c9] bg-[#fbfdfb] py-3 pl-4 pr-12 text-sm text-[#162419] outline-none focus:border-[#2f6f44]"
-                  >
-                    <option value="">자소서 선택 안 함</option>
-                    {coverLetters.map((document) => (
-                      <option key={document.id} value={document.id}>
-                        {document.title.replace(/^자소서:\s*/, '')}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown
-                    aria-hidden="true"
-                    className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#546657]"
-                  />
+                <div className="space-y-3 rounded-2xl border border-[#e3ebe4] bg-[#f8fbf8] p-3">
+                  <section>
+                    <h3 className="mb-2 flex items-center justify-between text-[11px] font-extrabold text-[#536958]"><span>저장된 자기소개서</span><span className="rounded-full bg-white px-2 py-0.5 text-[10px] text-[#718174]">{coverLetters.length}</span></h3>
+                    <div className="max-h-40 space-y-1.5 overflow-y-auto pr-1">
+                      {coverLetters.map((document) => {
+                        const value = `document:${document.id}`;
+                        const selected = coverLetterId === value;
+                        return <button key={value} type="button" aria-pressed={selected} onClick={() => setCoverLetterId((current) => current === value ? '' : value)} className={`flex w-full items-start gap-2.5 rounded-xl border p-2.5 text-left transition ${selected ? 'border-[#2f6f44] bg-[#edf7ef] ring-1 ring-[#2f6f44]/15' : 'border-[#e5ebe5] bg-white hover:border-[#9fc4a6] hover:bg-[#f7fbf7]'}`}>
+                          <PenTool className={`mt-0.5 h-4 w-4 shrink-0 ${selected ? 'text-[#2f6f44]' : 'text-[#849487]'}`} />
+                          <span className="min-w-0 flex-1"><b className="block truncate text-xs font-bold text-[#24372a]">{document.title.replace(/^(?:자소서|자기소개서)[:：]\s*/, '')}</b><small className="mt-1 block line-clamp-2 whitespace-pre-wrap break-words text-[10px] leading-4 text-[#718174]">{document.content}</small></span>
+                          {selected && <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#2f6f44]" />}
+                        </button>;
+                      })}
+                    </div>
+                  </section>
                 </div>
               ) : (
                 <div className="rounded-2xl bg-[#f4f7f4] p-4 text-sm text-[#546657]">
-                  저장된 자소서가 없습니다.
+                  저장된 자기소개서가 없습니다.
                   <Link to="/cover-letter" className="ml-2 inline-flex items-center gap-1 font-bold text-[#2f6f44] hover:underline">
                     자소서 작성하기 <ArrowRight className="h-3.5 w-3.5" />
                   </Link>
@@ -615,17 +796,6 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
               )}
             </div>
 
-            {selectedCoverLetter && (
-              <div className="space-y-2 rounded-2xl border border-[#e3f0e5] bg-[#f4f7f4] p-4">
-                <div className="flex items-center gap-2 text-sm font-extrabold text-[#162419]">
-                  <FileText className="h-4 w-4 text-[#2f6f44]" />
-                  {selectedCoverLetter.title.replace(/^자소서:\s*/, '')}
-                </div>
-                <p className="line-clamp-4 whitespace-pre-wrap break-words text-xs leading-relaxed text-[#546657]">
-                  {selectedCoverLetterText}
-                </p>
-              </div>
-            )}
           </div>
         </div>
 

@@ -339,6 +339,18 @@ def update_interview(
             raise HTTPException(status_code=422, detail="세션에 없는 질문 ID가 포함되어 있습니다.")
         changes["answers"] = [answer.model_dump() for answer in payload.answers]
     if payload.completed is not None:
+        if payload.completed:
+            question_ids = {str(question.get("id", "")) for question in record.get("questions", [])}
+            answered_ids = {
+                str(answer.get("question_id", ""))
+                for answer in record.get("answers", [])
+                if str(answer.get("answer", "")).strip()
+            }
+            if not question_ids or not question_ids.issubset(answered_ids):
+                raise HTTPException(
+                    status_code=422,
+                    detail="모든 질문에 답한 뒤 면접을 종료할 수 있습니다.",
+                )
         changes["completed"] = payload.completed
     updated = (
         database.update_interview(interview_id, user["id"], changes)

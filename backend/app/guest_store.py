@@ -14,6 +14,7 @@ _records: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
     "documents": {},
     "document_revisions": {},
     "interviews": {},
+    "visits": {},
 }
 _last_seen: dict[str, float] = {}
 _last_cleanup = 0.0

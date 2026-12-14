@@ -8,37 +8,45 @@ import HeroMotionStage from '../components/HeroMotionStage';
 import { apiRequest } from '../api.js';
 import { useCareer } from '../CareerContext.js';
 
-async function getGuestSessionStats() {
+async function getGuestSessionStats(visitId) {
   try {
-    return await apiRequest('/stats/guest');
+    return await apiRequest('/stats/guest/visit', {
+      method: 'POST',
+      body: { visit_id: visitId },
+    });
   } catch {
-    // Older local API processes may not yet have the dedicated guest stats route.
-    // These list endpoints are already scoped to the current guest cookie.
-    const [resumes, documents, analyses, interviews] = await Promise.all([
-      apiRequest('/resumes'),
-      apiRequest('/documents'),
-      apiRequest('/analyses'),
-      apiRequest('/interviews'),
-    ]);
-    const analysisRecords = Array.isArray(analyses) ? analyses : [];
-    const jobIds = [...new Set(analysisRecords.map((item) => item.job_id).filter(Boolean))];
-    const analyzedJobs = await Promise.all(jobIds.map((id) => apiRequest(`/jobs/${encodeURIComponent(id)}`).catch(() => null)));
-    const companies = new Set(analyzedJobs.map((item) => item?.company?.trim().toLocaleLowerCase()).filter(Boolean));
-    const documentRecords = Array.isArray(documents) ? documents : [];
-    return {
-      resumes: Array.isArray(resumes) ? resumes.length : 0,
-      jobs: jobIds.length,
-      analyses: analysisRecords.length,
-      documents: documentRecords.length,
-      cover_letters: documentRecords.filter((item) => String(item.title || '').trim().startsWith('자소서:') || String(item.title || '').trim().startsWith('자기소개서:')).length,
-      interviews: Array.isArray(interviews) ? interviews.filter((item) => item.completed).length : 0,
-      companies: companies.size,
-      activities: (Array.isArray(resumes) ? resumes.length : 0)
-        + documentRecords.length
-        + jobIds.length
-        + analysisRecords.length
-        + (Array.isArray(interviews) ? interviews.filter((item) => item.completed).length : 0),
-    };
+    try {
+      return await apiRequest('/stats/guest');
+    } catch {
+      // Older local API processes may not yet have guest statistics routes.
+      // These list endpoints are already scoped to the current guest cookie.
+      const [resumes, documents, analyses, interviews] = await Promise.all([
+        apiRequest('/resumes'),
+        apiRequest('/documents'),
+        apiRequest('/analyses'),
+        apiRequest('/interviews'),
+      ]);
+      const analysisRecords = Array.isArray(analyses) ? analyses : [];
+      const jobIds = [...new Set(analysisRecords.map((item) => item.job_id).filter(Boolean))];
+      const analyzedJobs = await Promise.all(jobIds.map((id) => apiRequest(`/jobs/${encodeURIComponent(id)}`).catch(() => null)));
+      const companies = new Set(analyzedJobs.map((item) => item?.company?.trim().toLocaleLowerCase()).filter(Boolean));
+      const documentRecords = Array.isArray(documents) ? documents : [];
+      return {
+        resumes: Array.isArray(resumes) ? resumes.length : 0,
+        jobs: jobIds.length,
+        analyses: analysisRecords.length,
+        documents: documentRecords.length,
+        cover_letters: documentRecords.filter((item) => String(item.title || '').trim().startsWith('자소서:') || String(item.title || '').trim().startsWith('자기소개서:')).length,
+        interviews: Array.isArray(interviews) ? interviews.filter((item) => item.completed).length : 0,
+        visits: 0,
+        companies: companies.size,
+        activities: (Array.isArray(resumes) ? resumes.length : 0)
+          + documentRecords.length
+          + jobIds.length
+          + analysisRecords.length
+          + (Array.isArray(interviews) ? interviews.filter((item) => item.completed).length : 0),
+      };
+    }
   }
 }
 
@@ -173,6 +181,9 @@ export default function HomePage({ onOpenLogin, onLogin }) {
   const [isDarkSection, setIsDarkSection] = useState(false);
   const contentRef = useRef(null);
   const servicesSectionRef = useRef(null);
+  const guestVisitIdRef = useRef(
+    globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`
+  );
 
   useEffect(() => {
     const target = servicesSectionRef.current;
@@ -193,7 +204,21 @@ export default function HomePage({ onOpenLogin, onLogin }) {
 
   useEffect(() => {
     let active = true;
-    (isMember ? apiRequest('/stats') : getGuestSessionStats())
+    const statsRequest = isMember
+      ? Promise.allSettled([apiRequest('/stats'), apiRequest('/interviews')]).then(([statsResult, interviewResult]) => {
+          const publicStats = statsResult.status === 'fulfilled' ? statsResult.value : {};
+          const interviewRecords = interviewResult.status === 'fulfilled' ? interviewResult.value : null;
+          return {
+            ...publicStats,
+            // /interviews is scoped to the signed-in account. Only sessions the
+            // user explicitly completed belong in this personal home-page count.
+            interviews: Array.isArray(interviewRecords)
+              ? interviewRecords.filter((item) => item.completed === true).length
+              : null,
+          };
+        })
+      : getGuestSessionStats(guestVisitIdRef.current);
+    statsRequest
       .then((result) => {
         if (active) setStats(result);
       })

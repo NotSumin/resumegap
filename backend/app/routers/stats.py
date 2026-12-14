@@ -1,7 +1,11 @@
-from fastapi import APIRouter, Request
-from pydantic import BaseModel
+from datetime import datetime, timezone
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel, Field
 
 from app import database, guest_store
+from app.auth import require_user
 
 router = APIRouter(prefix="/stats", tags=["stats"])
 
@@ -23,8 +27,13 @@ class GuestSessionStats(BaseModel):
     documents: int
     cover_letters: int
     interviews: int
+    visits: int
     companies: int
     activities: int
+
+
+class GuestVisitRequest(BaseModel):
+    visit_id: str = Field(min_length=1, max_length=100)
 
 
 @router.get("", response_model=PublicUsageStats, summary="서비스 사용 기록 집계")
@@ -68,6 +77,42 @@ def get_public_usage_stats(request: Request) -> PublicUsageStats:
     return PublicUsageStats(**totals)
 
 
+@router.get("/me", response_model=PublicUsageStats, summary="로그인 사용자 기록 집계")
+def get_member_usage_stats(
+    user: dict[str, str] = Depends(require_user),
+) -> PublicUsageStats:
+    """Return counts for the signed-in account, not the site-wide totals."""
+    user_id = user["id"]
+    resumes = database.list_resumes(user_id)
+    jobs = database.list_jobs(user_id)
+    analyses = database.list_analyses(user_id)
+    documents = database.list_documents(user_id)
+    interviews = database.list_interviews(user_id)
+    analyzed_job_ids = {str(item.get("job_id", "")) for item in analyses if item.get("job_id")}
+    analyzed_companies = {
+        str(job.get("company", "")).strip().casefold()
+        for job in jobs
+        if job.get("company")
+        and (
+            str(job.get("id", "")) in analyzed_job_ids
+            or job.get("source_checked_at")
+            or job.get("company_info_checked_at")
+        )
+    }
+    return PublicUsageStats(
+        resumes=len(resumes),
+        jobs=len(jobs),
+        analyses=len(analyses),
+        documents=len(documents),
+        cover_letters=sum(
+            str(document.get("title", "")).strip().startswith(("자소서:", "자기소개서:"))
+            for document in documents
+        ),
+        interviews=sum(bool(interview.get("completed")) for interview in interviews),
+        companies=len(analyzed_companies),
+    )
+
+
 @router.get("/guest", response_model=GuestSessionStats, summary="비회원 현재 방문 기록 집계")
 def get_guest_session_stats(request: Request) -> GuestSessionStats:
     """Return only ephemeral records associated with this guest browser session."""
@@ -83,6 +128,7 @@ def get_guest_session_stats(request: Request) -> GuestSessionStats:
     }
     guest_interviews = guest_store.list_records("interviews", guest_id)
     totals["interviews"] = sum(bool(record.get("completed")) for record in guest_interviews)
+    totals["visits"] = len(guest_store.list_records("visits", guest_id))
     guest_documents = guest_store.list_records("documents", guest_id)
     totals["cover_letters"] = sum(
         str(document.get("title", "")).strip().startswith(("자소서:", "자기소개서:"))
@@ -106,6 +152,24 @@ def get_guest_session_stats(request: Request) -> GuestSessionStats:
     }
     totals["companies"] = len(analyzed_companies)
     totals["activities"] = sum(
-        totals[key] for key in ("resumes", "documents", "jobs", "analyses", "interviews")
+        totals[key] for key in ("resumes", "documents", "jobs", "analyses", "interviews", "visits")
     )
     return GuestSessionStats(**totals)
+
+
+@router.post(
+    "/guest/visit",
+    response_model=GuestSessionStats,
+    summary="비회원 메인 페이지 방문 기록 추가",
+)
+def record_guest_visit(payload: GuestVisitRequest, request: Request) -> GuestSessionStats:
+    guest_id = request.state.guest_id
+    guest_store.insert(
+        "visits",
+        guest_id,
+        {
+            "id": payload.visit_id,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        },
+    )
+    return get_guest_session_stats(request)

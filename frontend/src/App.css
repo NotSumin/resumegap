@@ -1270,6 +1270,7 @@ select:focus {
 .document-card { padding: 0; overflow: hidden; border-color: #e2ebe5; border-radius: 15px; box-shadow: 0 5px 18px rgba(26, 66, 44, .035); }
 .document-card > summary { min-height: 82px; display: grid; grid-template-columns: 42px minmax(0, 1fr) auto 17px; align-items: center; gap: 13px; padding: 16px 19px; list-style: none; cursor: pointer; }
 .document-card > summary::-webkit-details-marker { display: none; }
+.cover-letter-edit-panel > h3 { margin: 0; color: #476151; font-size: 12px; font-weight: 750; }
 .document-card[open] > summary { border-bottom: 1px solid #edf2ee; background: #fbfdfb; }
 .document-summary { min-width: 0; display: grid; gap: 4px; }
 .document-summary b { overflow: hidden; color: #304f3f; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
