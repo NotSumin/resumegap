@@ -31,13 +31,13 @@ async function getGuestSessionStats() {
       analyses: analysisRecords.length,
       documents: documentRecords.length,
       cover_letters: documentRecords.filter((item) => String(item.title || '').trim().startsWith('자소서:') || String(item.title || '').trim().startsWith('자기소개서:')).length,
-      interviews: Array.isArray(interviews) ? interviews.length : 0,
+      interviews: Array.isArray(interviews) ? interviews.filter((item) => item.completed).length : 0,
       companies: companies.size,
       activities: (Array.isArray(resumes) ? resumes.length : 0)
         + documentRecords.length
         + jobIds.length
         + analysisRecords.length
-        + (Array.isArray(interviews) ? interviews.length : 0),
+        + (Array.isArray(interviews) ? interviews.filter((item) => item.completed).length : 0),
     };
   }
 }
@@ -275,7 +275,7 @@ export default function HomePage({ onOpenLogin, onLogin }) {
                     <TrendingUp className="w-5 h-5" />
                   </div>
                   <p className={`text-3xl md:text-4xl font-black ${stats?.interviews > 0 ? 'text-[#2f6f44]' : 'text-[#162419]'}`}>{stats?.interviews == null ? '—' : `${stats.interviews.toLocaleString()}회`}</p>
-                  <p className="text-xs font-bold text-[#546657]">{isMember ? '저장된 면접 연습' : '진행한 면접 연습'}</p>
+                  <p className="text-xs font-bold text-[#546657]">완료한 면접 연습</p>
                 </div>
             </div>
 

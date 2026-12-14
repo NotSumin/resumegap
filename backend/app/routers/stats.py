@@ -36,9 +36,12 @@ def get_public_usage_stats(request: Request) -> PublicUsageStats:
         ("jobs", "jobs"),
         ("analyses", "analyses"),
         ("documents", "documents"),
-        ("interviews", "interviews"),
     ):
         totals[key] += len(guest_store.list_records(collection, guest_id))
+    totals["interviews"] += sum(
+        bool(record.get("completed"))
+        for record in guest_store.list_records("interviews", guest_id)
+    )
     guest_documents = guest_store.list_records("documents", guest_id)
     totals["cover_letters"] += sum(
         str(document.get("title", "")).strip().startswith(("자소서:", "자기소개서:"))
@@ -76,9 +79,10 @@ def get_guest_session_stats(request: Request) -> GuestSessionStats:
             ("jobs", "jobs"),
             ("analyses", "analyses"),
             ("documents", "documents"),
-            ("interviews", "interviews"),
         )
     }
+    guest_interviews = guest_store.list_records("interviews", guest_id)
+    totals["interviews"] = sum(bool(record.get("completed")) for record in guest_interviews)
     guest_documents = guest_store.list_records("documents", guest_id)
     totals["cover_letters"] = sum(
         str(document.get("title", "")).strip().startswith(("자소서:", "자기소개서:"))
