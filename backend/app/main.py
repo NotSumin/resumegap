@@ -5,7 +5,9 @@ from uuid import UUID, uuid4
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -31,8 +33,9 @@ from app.routers import (
     template,
 )
 
+
 @asynccontextmanager
-async def lifespan(_: FastAPI):
+async def lifespan(app: FastAPI):
     initialize_database()
     yield
 
@@ -43,6 +46,18 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request, exc: RequestValidationError):
+    safe_errors = []
+    for err in exc.errors():
+        cleaned = {
+            k: (v.decode("utf-8", errors="replace") if isinstance(v, bytes) else v)
+            for k, v in err.items()
+        }
+        safe_errors.append(cleaned)
+    return JSONResponse(status_code=422, content={"detail": safe_errors})
+
 
 cors_origins = [
     origin.strip()
