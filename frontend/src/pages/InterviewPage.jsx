@@ -572,15 +572,27 @@ export default function InterviewPage({ user, onLogin }) {
     setQuestionIndex(0);
   };
 
-  const endInterview = () => {
-    setStage('setup');
-    setInterview(null);
-    setMessages([]);
-    setAnswers([]);
-    setInput('');
-    setQuestionIndex(0);
+  const endInterview = async () => {
+    if (!interview) return;
+    setLoading(true);
     setError('');
-    setNotice('면접을 종료했습니다. 답변과 피드백은 저장되어 마이페이지에서 다시 볼 수 있습니다. 같은 조건으로 다시 면접을 시작할 수 있어요.');
+    try {
+      await apiRequest(`/interviews/${encodeURIComponent(interview.id)}`, {
+        method: 'PATCH',
+        body: { completed: true },
+      });
+      setStage('setup');
+      setInterview(null);
+      setMessages([]);
+      setAnswers([]);
+      setInput('');
+      setQuestionIndex(0);
+      setNotice('면접 연습을 완료했습니다. 답변과 피드백은 마이페이지에서 다시 볼 수 있습니다.');
+    } catch (requestError) {
+      setError(requestError.message || '면접 완료 상태를 저장하지 못했습니다. 다시 시도해 주세요.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (

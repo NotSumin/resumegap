@@ -128,6 +128,7 @@ def create_interview(
         "mode": payload.mode,
         "questions": generate_questions(payload.mode, job, resume)[0][:1],
         "answers": [],
+        "completed": False,
         "created_at": now,
         "updated_at": now,
     }
@@ -315,7 +316,7 @@ def interview_feedback(
 @router.patch(
     "/{interview_id}",
     response_model=InterviewResponse,
-    summary="면접 답변 저장",
+    summary="면접 답변 및 완료 상태 저장",
 )
 def update_interview(
     interview_id: str,
@@ -331,13 +332,14 @@ def update_interview(
     )
     if record is None:
         raise HTTPException(status_code=404, detail="면접 연습 기록을 찾을 수 없습니다.")
-    known_ids = {question["id"] for question in record["questions"]}
-    if any(answer.question_id not in known_ids for answer in payload.answers):
-        raise HTTPException(status_code=422, detail="세션에 없는 질문 ID가 포함되어 있습니다.")
-    changes = {
-        "answers": [answer.model_dump() for answer in payload.answers],
-        "updated_at": datetime.now(timezone.utc).isoformat(),
-    }
+    changes = {"updated_at": datetime.now(timezone.utc).isoformat()}
+    if payload.answers is not None:
+        known_ids = {question["id"] for question in record["questions"]}
+        if any(answer.question_id not in known_ids for answer in payload.answers):
+            raise HTTPException(status_code=422, detail="세션에 없는 질문 ID가 포함되어 있습니다.")
+        changes["answers"] = [answer.model_dump() for answer in payload.answers]
+    if payload.completed is not None:
+        changes["completed"] = payload.completed
     updated = (
         database.update_interview(interview_id, user["id"], changes)
         if user

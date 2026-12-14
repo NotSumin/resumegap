@@ -606,7 +606,8 @@ class InterviewCreate(RequestModel):
 
 
 class InterviewUpdate(RequestModel):
-    answers: list[InterviewAnswer] = Field(max_length=30)
+    answers: list[InterviewAnswer] | None = Field(default=None, max_length=30)
+    completed: bool | None = None
 
 
 class InterviewResponse(BaseModel):
@@ -618,6 +619,7 @@ class InterviewResponse(BaseModel):
     mode: InterviewMode
     questions: list[InterviewQuestion]
     answers: list[InterviewAnswer]
+    completed: bool = False
     created_at: datetime
     updated_at: datetime
 
