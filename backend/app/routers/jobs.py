@@ -8,6 +8,7 @@ import json
 import re
 import socket
 from threading import Lock
+from time import monotonic
 import zipfile
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
@@ -28,8 +29,10 @@ from app.schemas import JobCreate, JobResponse
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 _JOB_PARSE_CACHE: OrderedDict[str, dict[str, object]] = OrderedDict()
+_JOB_URL_PARSE_CACHE: OrderedDict[str, tuple[float, dict[str, object]]] = OrderedDict()
 _JOB_PARSE_CACHE_LOCK = Lock()
 _JOB_PARSE_CACHE_SIZE = 64
+_JOB_URL_PARSE_CACHE_TTL_SECONDS = 300
 
 
 def _normalize_job_url_input(value: object) -> object:
@@ -99,7 +102,7 @@ async def _fetch_saramin_job_html(url: str) -> tuple[str, str]:
         "X-Requested-With": "XMLHttpRequest",
     }
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(10.0), follow_redirects=False) as client:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(7.0), follow_redirects=False) as client:
             response = await client.post(endpoint, data={"rec_idx": rec_idx}, headers=headers)
             if response.is_redirect:
                 raise HTTPException(status_code=502, detail="사람인 공고 본문 요청이 다른 페이지로 이동했습니다. 상세 공고 URL을 확인해 주세요.")
@@ -147,7 +150,7 @@ async def _fetch_public_job_page(url: str) -> tuple[str, str]:
     current_url = url
     headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", "Accept": "text/html,application/xhtml+xml", "Accept-Language": "ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7"}
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(8.0), follow_redirects=False, max_redirects=0) as client:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(6.0), follow_redirects=False, max_redirects=0) as client:
             for _ in range(5):
                 await _validate_public_http_url(current_url)
                 async with client.stream("GET", current_url, headers=headers) as response:
@@ -186,7 +189,7 @@ async def _fetch_reader_text(url: str) -> str:
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(15.0), follow_redirects=True) as client:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(8.0), follow_redirects=True) as client:
             response = await client.get(reader_url, headers=headers)
             response.raise_for_status()
             if len(response.content) > 2 * 1024 * 1024:
@@ -642,6 +645,35 @@ def _cache_job_posting(text: str, posting: ParsedJobPosting) -> None:
             _JOB_PARSE_CACHE.popitem(last=False)
 
 
+def _job_url_cache_key(url: str) -> str:
+    """Ignore fragments, which are browser-only and do not identify the posting."""
+    return urlparse(url)._replace(fragment="").geturl()
+
+
+def _cached_job_posting_by_url(url: str) -> ParsedJobPosting | None:
+    key = _job_url_cache_key(url)
+    now = monotonic()
+    with _JOB_PARSE_CACHE_LOCK:
+        cached = _JOB_URL_PARSE_CACHE.get(key)
+        if cached is None:
+            return None
+        saved_at, value = cached
+        if now - saved_at > _JOB_URL_PARSE_CACHE_TTL_SECONDS:
+            _JOB_URL_PARSE_CACHE.pop(key, None)
+            return None
+        _JOB_URL_PARSE_CACHE.move_to_end(key)
+    return ParsedJobPosting.model_validate(value)
+
+
+def _cache_job_posting_by_url(url: str, posting: ParsedJobPosting) -> None:
+    key = _job_url_cache_key(url)
+    with _JOB_PARSE_CACHE_LOCK:
+        _JOB_URL_PARSE_CACHE[key] = (monotonic(), posting.model_dump())
+        _JOB_URL_PARSE_CACHE.move_to_end(key)
+        while len(_JOB_URL_PARSE_CACHE) > _JOB_PARSE_CACHE_SIZE:
+            _JOB_URL_PARSE_CACHE.popitem(last=False)
+
+
 class ParsedJobAnalysis(BaseModel):
     # 1. 실제 채용 공고 원문 기준 정보
     company: str = Field(max_length=150, description="순수 회사명만 간결하게 기재")
@@ -726,7 +758,9 @@ def parse_and_create_job(
     api_key = get_openai_api_key()
     posting_source_text = payload.posting_text.strip()
     posting_html = ""
-    if not posting_source_text:
+    cache_by_url = not posting_source_text
+    posting = _cached_job_posting_by_url(str(payload.url)) if cache_by_url else None
+    if not posting and not posting_source_text:
         try:
             posting_html, _ = asyncio.run(_fetch_job_page_with_fallback(str(payload.url)))
             _, _, posting_source_text = _extract_job_page_fields(posting_html)
@@ -743,13 +777,14 @@ def parse_and_create_job(
                 detail="공고 페이지에서 본문을 충분히 읽지 못했습니다. 공개된 HTML 공고 URL인지 확인하거나 공고 내용을 붙여 넣어 주세요.",
             )
 
-    compact_posting = _compact_job_posting_for_ai(posting_source_text)
+    compact_posting = _compact_job_posting_for_ai(posting_source_text) if posting_source_text else ""
     posting_context = f"\n[채용 공고 원문]\n{compact_posting}"
-    posting = (
-        _posting_from_jsonld(_find_jobposting_jsonld(posting_html))
-        if posting_html
-        else None
-    )
+    if posting is None:
+        posting = (
+            _posting_from_jsonld(_find_jobposting_jsonld(posting_html))
+            if posting_html
+            else None
+        )
     if posting is None:
         posting = _cached_job_posting(compact_posting)
 
@@ -776,6 +811,8 @@ def parse_and_create_job(
             if posting is None:
                 raise ValueError("OpenAI returned no structured job analysis")
             _cache_job_posting(compact_posting, posting)
+        if cache_by_url:
+            _cache_job_posting_by_url(str(payload.url), posting)
         required = [skill.strip() for skill in posting.required_skills if skill.strip()]
         candidate_skills = [skill.strip() for skill in payload.resume_skills if skill.strip()]
         normalized_candidates = {skill.casefold() for skill in candidate_skills}
