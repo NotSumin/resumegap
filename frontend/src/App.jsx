@@ -7,7 +7,7 @@ import {
 import './App.css';
 import { CareerContext, useCareer } from './CareerContext.js';
 export { useCareer };
-import { apiRequest, clearSession, getAccessToken, saveSession } from './api.js';
+import { apiRequest, clearSession, getAccessToken, saveSession, TOKEN_KEY } from './api.js';
 const MyPage = lazy(() => import('./MyPage.jsx'));
 const LoginModal = lazy(() => import('./components/LoginModal.jsx'));
 const HomePage = lazy(() => import('./pages/HomePage.jsx'));
@@ -169,6 +169,8 @@ function AppContent() {
   const [toast, setToast] = useState('');
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(() => Boolean(getAccessToken()));
+  const [authRetryKey, setAuthRetryKey] = useState(0);
+  const [authError, setAuthError] = useState('');
   const [isLoginOpen, setIsLoginOpen] = useState(false);
 
   useLayoutEffect(() => {
@@ -192,20 +194,46 @@ function AppContent() {
     if (!getAccessToken()) return () => controller.abort();
     apiRequest('/auth/me', { signal: controller.signal })
       .then((profile) => {
+        setAuthError('');
         setUser(profile);
         setSharedData((prev) => ({ ...prev, candidateName: profile.name }));
       })
       .catch((error) => {
         if (controller.signal.aborted) return;
-        clearSession();
-        showToast(error.message || '로그인 정보를 확인하지 못했습니다.');
+        if (error.status === 401 || error.status === 403) {
+          clearSession();
+          setUser(null);
+          setAuthError('로그인 세션이 만료되었습니다. 다시 로그인해 주세요.');
+        } else {
+          setAuthError(`로그인 상태를 확인하지 못했습니다. 서버 연결을 확인한 뒤 다시 시도해 주세요. (${error.message})`);
+        }
       })
       .finally(() => { if (!controller.signal.aborted) setAuthLoading(false); });
     return () => controller.abort();
-  }, []);
+  }, [authRetryKey]);
 
-  const handleAuthenticated = (session, remember = false) => {
-    saveSession(session, remember);
+  useEffect(() => {
+    const syncSessionAcrossTabs = (event) => {
+      if (event.key !== TOKEN_KEY) return;
+      if (event.newValue) {
+        setAuthError('');
+        setAuthLoading(true);
+        setAuthRetryKey((current) => current + 1);
+      } else {
+        setUser(null);
+        setAuthError('');
+        setAuthLoading(false);
+        if (location.pathname === '/mypage') navigate('/');
+      }
+    };
+    window.addEventListener('storage', syncSessionAcrossTabs);
+    return () => window.removeEventListener('storage', syncSessionAcrossTabs);
+  }, [location.pathname, navigate]);
+
+  const handleAuthenticated = (session) => {
+    saveSession(session);
+    setAuthError('');
+    setAuthLoading(false);
     setUser(session.user);
     setSharedData((prev) => ({ ...prev, candidateName: session.user.name }));
     showToast(`${session.user.name}님 환영합니다!`);
@@ -214,12 +242,14 @@ function AppContent() {
   const handleLogout = async () => {
     try { await apiRequest('/auth/logout', { method: 'POST' }); } catch { /* Clear local state when the API is unavailable. */ }
     clearSession();
+    setAuthError('');
     setUser(null);
     showToast('로그아웃 되었습니다.');
   };
 
   const handleReauth = () => {
     clearSession();
+    setAuthError('');
     setUser(null);
     setIsLoginOpen(true);
   };
@@ -235,7 +265,7 @@ function AppContent() {
           <Suspense fallback={<div className="account-loading">화면을 불러오는 중…</div>}>
           <Routes>
             <Route path="/" element={<HomePage onOpenLogin={() => setIsLoginOpen(true)} />} />
-            <Route path="/mypage" element={authLoading ? <div className="account-loading">계정 정보를 확인하고 있어요…</div> : user ? <MyPage user={user} onUserUpdate={setUser} onReauth={handleReauth} /> : <Navigate to="/" replace />} />
+            <Route path="/mypage" element={authLoading ? <div className="account-loading">계정 정보를 확인하고 있어요…</div> : user ? <MyPage user={user} onUserUpdate={setUser} onReauth={handleReauth} /> : authError && getAccessToken() ? <div className="account-loading" role="alert"><p>{authError}</p><button type="button" className="button button-primary button-small" onClick={() => { setAuthError(''); setAuthLoading(true); setAuthRetryKey((current) => current + 1); }}>다시 확인</button></div> : <Navigate to="/" replace />} />
             <Route path="/resume-builder" element={<ResumeBuilderPage />} />
             <Route path="/cover-letter" element={<CoverLetterPage />} />
             <Route path="/analyze" element={<AnalyzePage />} />

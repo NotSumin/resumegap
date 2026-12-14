@@ -5,6 +5,7 @@ export default function CoverLetterCoachSidebar({
   isCoaching,
   coachResult,
   onRunCoaching,
+  onLocateEdit,
   onApplySingleEdit,
   onApplyAllEdits,
 }) {
@@ -75,19 +76,29 @@ export default function CoverLetterCoachSidebar({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-extrabold text-[#2f6f44]">{edit.category}</span>
-                    <button
-                      type="button"
-                      disabled={edit.applied}
-                      onClick={() => onApplySingleEdit(coachResult.targetId, edit)}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition cursor-pointer ${
-                        edit.applied
-                          ? 'bg-[#2f6f44] text-white cursor-default'
-                          : 'bg-[#e3f0e5] hover:bg-[#2f6f44] text-[#2f6f44] hover:text-white'
-                      }`}
-                    >
-                      {edit.applied ? <Check className="w-3 h-3" /> : <Wand2 className="w-3 h-3" />}
-                      <span>{edit.applied ? '적용 완료' : '이 부분만 적용'}</span>
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={edit.applied}
+                        onClick={() => onLocateEdit(coachResult.targetId, edit)}
+                        className="inline-flex items-center px-2.5 py-1 rounded-lg border border-[#b5d9be] bg-white hover:bg-[#f2f8f3] disabled:opacity-50 text-[#2f6f44] text-[11px] font-bold transition cursor-pointer"
+                      >
+                        위치 표시
+                      </button>
+                      <button
+                        type="button"
+                        disabled={edit.applied}
+                        onClick={() => onApplySingleEdit(coachResult.targetId, edit)}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition cursor-pointer ${
+                          edit.applied
+                            ? 'bg-[#2f6f44] text-white cursor-default'
+                            : 'bg-[#e3f0e5] hover:bg-[#2f6f44] text-[#2f6f44] hover:text-white'
+                        }`}
+                      >
+                        {edit.applied ? <Check className="w-3 h-3" /> : <Wand2 className="w-3 h-3" />}
+                        <span>{edit.applied ? '적용 완료' : '이 부분만 적용'}</span>
+                      </button>
+                    </div>
                   </div>
 
                   {/* 원본 vs 수정본 구간 비교 */}

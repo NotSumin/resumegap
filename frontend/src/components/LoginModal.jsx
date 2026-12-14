@@ -4,8 +4,8 @@ import { apiRequest } from '../api.js';
 
 export default function LoginModal({ isOpen, onClose, onAuthenticated }) {
   const [mode, setMode] = useState('login');
-  const [form, setForm] = useState({ name: '', username: '', identifier: '', email: '', password: '' });
-  const [remember, setRemember] = useState(true);
+  const [form, setForm] = useState({ name: '', username: '', identifier: localStorage.getItem('resumegap_remembered_identifier') || '', email: '', password: '' });
+  const [rememberLogin, setRememberLogin] = useState(true);
   const [recoveryType, setRecoveryType] = useState('username');
   const [recoveryValue, setRecoveryValue] = useState('');
   const [busy, setBusy] = useState(false);
@@ -33,7 +33,12 @@ export default function LoginModal({ isOpen, onClose, onAuthenticated }) {
           ? { name: form.name.trim(), username: form.username.trim(), email: form.email.trim(), password: form.password }
           : { identifier: form.identifier.trim(), password: form.password },
       });
-      onAuthenticated(session, remember);
+      if (!signup && rememberLogin) {
+        localStorage.setItem('resumegap_remembered_identifier', form.identifier.trim());
+      } else if (!signup) {
+        localStorage.removeItem('resumegap_remembered_identifier');
+      }
+      onAuthenticated({ ...session, rememberMe: signup || rememberLogin });
       onClose();
     } catch (requestError) {
       setError(requestError.message || '로그인 요청을 처리하지 못했습니다.');
@@ -75,7 +80,13 @@ export default function LoginModal({ isOpen, onClose, onAuthenticated }) {
           </>}
           {mode === 'login' && <label className="block font-bold text-[#3d4f40]">아이디 또는 이메일<div className="relative mt-1"><Mail className="w-4 h-4 absolute left-3 top-3 text-[#546657]" /><input required value={form.identifier} onChange={(event) => setForm({ ...form, identifier: event.target.value })} placeholder="아이디 또는 이메일" className="w-full pl-9 pr-3 py-3 bg-[#f2f6f2] rounded-xl border border-[#d7e2d8]" /></div></label>}
           {mode !== 'recovery' && <label className="block font-bold text-[#3d4f40]">비밀번호<div className="relative mt-1"><Lock className="w-4 h-4 absolute left-3 top-3 text-[#546657]" /><input required minLength={mode === 'signup' ? 10 : 1} maxLength={200} type="password" value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} placeholder={mode === 'signup' ? '10자 이상' : '비밀번호'} className="w-full pl-9 pr-3 py-3 bg-[#f2f6f2] rounded-xl border border-[#d7e2d8]" /></div></label>}
-          {mode === 'login' && <label className="flex items-center gap-2 text-[#546657]"><input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} />이 기기에서 로그인 유지</label>}
+          {mode === 'login' && <div className="space-y-1.5">
+            <label className="inline-flex items-center gap-2 font-semibold text-[#52675a]">
+              <input type="checkbox" checked={rememberLogin} onChange={(event) => setRememberLogin(event.target.checked)} className="h-4 w-4 accent-[#16845d]" />
+              아이디 저장 및 로그인 유지
+            </label>
+            <p className="text-[11px] leading-4 text-[#718174]">체크하면 이 기기에 아이디와 로그인 상태를 저장합니다. 비밀번호는 보안상 저장하지 않습니다.</p>
+          </div>}
           <button disabled={busy} type="submit" className="w-full py-3 bg-[#2f6f44] hover:bg-[#245735] disabled:opacity-60 text-white rounded-xl font-extrabold flex items-center justify-center gap-1.5">{busy ? '처리 중…' : mode === 'signup' ? '회원가입' : mode === 'recovery' ? '이메일로 안내 받기' : '로그인'} <ArrowRight className="w-4 h-4" /></button>
           <div className="flex justify-center gap-3 pt-2 border-t border-[#e3f0e5] text-[#546657] font-bold">
             {mode === 'login' ? <>

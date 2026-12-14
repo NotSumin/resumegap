@@ -882,6 +882,24 @@ def delete_interview(interview_id: str, user_id: str) -> bool:
     return move_to_trash("interviews", interview_id, user_id)
 
 
+def public_analyzed_company_names() -> list[str]:
+    """Return companies with a parsed posting or at least one resume match."""
+    with _connect() as connection:
+        rows = connection.execute(
+            """
+            SELECT DISTINCT LOWER(TRIM(jobs.company)) AS company
+            FROM jobs
+            WHERE TRIM(jobs.company) <> ''
+              AND (
+                jobs.source_checked_at IS NOT NULL
+                OR jobs.company_info_checked_at IS NOT NULL
+                OR EXISTS (SELECT 1 FROM analyses WHERE analyses.job_id = jobs.id)
+              )
+            """
+        ).fetchall()
+    return [str(row["company"]) for row in rows if row["company"]]
+
+
 def public_usage_stats() -> dict[str, int]:
     """Return aggregate counts only; no account or document data is exposed."""
     tables = {
@@ -896,9 +914,10 @@ def public_usage_stats() -> dict[str, int]:
             key: int(connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0])
             for key, table in tables.items()
         }
-        stats["companies"] = int(
+        stats["cover_letters"] = int(
             connection.execute(
-                "SELECT COUNT(DISTINCT company) FROM jobs WHERE TRIM(company) <> ''"
+                "SELECT COUNT(*) FROM documents WHERE TRIM(title) LIKE '자소서:%' OR TRIM(title) LIKE '자기소개서:%'"
             ).fetchone()[0]
         )
+    stats["companies"] = len(public_analyzed_company_names())
     return stats

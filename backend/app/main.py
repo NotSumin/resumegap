@@ -27,6 +27,7 @@ from app.routers import (
     jobs,
     resumes,
     stats,
+    template,
     trash,
     template,
 )
@@ -97,7 +98,6 @@ app.include_router(dashboard.router, prefix="/api")
 app.include_router(comparisons.router, prefix="/api")
 app.include_router(template.router)
 app.include_router(cover_letter.router)
-app.include_router(cover_letter.router)
 
 
 @app.get("/", tags=["root"])
@@ -115,7 +115,11 @@ app.include_router(trash.router, prefix="/api")
 from fastapi import UploadFile, File, Form
 from fastapi.responses import Response
 from urllib.parse import quote
-import json, base64, fitz
+import json, base64
+try:
+    import fitz
+except ImportError:
+    fitz = None
 from app.routers.template import build_filled_native_file, convert_file_via_soffice
 
 @app.post("/api/resume/fill-native-template", tags=["Resume Template"])
@@ -155,6 +159,8 @@ async def direct_parse_custom_template(
     else:
         pdf_bytes = convert_file_via_soffice(filled_bytes, filled_ext, "pdf")
 
+    if fitz is None:
+        raise HTTPException(status_code=503, detail="PDF 미리보기에 PyMuPDF 패키지(pymupdf)가 필요합니다.")
     pdf_doc = fitz.open(stream=pdf_bytes, filetype="pdf")
     pages_b64 = []
     for page in pdf_doc:

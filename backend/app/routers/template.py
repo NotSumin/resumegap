@@ -20,13 +20,23 @@ from docx.shared import Mm
 from docx.oxml.ns import qn
 from docx.text.paragraph import Paragraph
 import openpyxl
-import olefile
-import fitz  # PyMuPDF
+try:
+    import olefile
+except ImportError:  # Optional unless a legacy .hwp file is being processed.
+    olefile = None
+try:
+    import fitz  # PyMuPDF
+except ImportError:
+    fitz = None
 import httpx
 from openai import OpenAI
 from dotenv import load_dotenv
-import pythoncom
-import win32com.client
+try:
+    import pythoncom
+    import win32com.client
+except ImportError:
+    pythoncom = None
+    win32com = None
 
 router = APIRouter(prefix="/api/resume", tags=["Resume Template"])
 
@@ -356,6 +366,8 @@ def fill_native_hwpx_inplace(file_bytes: bytes, resume_data: dict) -> bytes:
     return out_buf.getvalue()
 def _fill_hwp_via_com(hwp_bytes: bytes, resume_data: dict, export_pdf: bool = False) -> bytes:
     """한컴오피스 COM 엔진을 사용해 .hwp 원본의 빈칸과 예시를 찾아 기입하고 .hwp 또는 .pdf로 반환합니다."""
+    if olefile is None or pythoncom is None or win32com is None:
+        raise RuntimeError(".hwp 파일 처리에 필요한 olefile 및 Windows COM 패키지가 설치되어 있지 않습니다.")
     in_ole = olefile.OleFileIO(io.BytesIO(hwp_bytes))
     header = in_ole.openstream("FileHeader").read()
     is_compressed = (header[36] & 1) == 1
@@ -558,6 +570,8 @@ async def parse_custom_template(
                 )
             print(">>> [템플릿 3/3] PDF 변환 완료 -> 이미지 렌더링 시작", flush=True)
 
+        if fitz is None:
+            raise RuntimeError("PDF 미리보기에 PyMuPDF 패키지(pymupdf)가 필요합니다.")
         pdf_doc = fitz.open(stream=pdf_bytes, filetype="pdf")
         pages_b64 = []
         # 빈 서식으로 인해 수백 페이지가 생성되어 멈추는 것을 방지 (최대 10페이지)
