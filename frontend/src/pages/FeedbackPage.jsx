@@ -148,6 +148,7 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
   const [coverLetterId, setCoverLetterId] = useState('');
   const [jobs, setJobs] = useState([]);
   const [jobId, setJobId] = useState('');
+  const [jobUrl, setJobUrl] = useState('');
   const [reportData, setReportData] = useState(null);
   const reportRef = useRef(null);
   const coverLetterReportRef = useRef(null);
@@ -314,20 +315,55 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
       return;
     }
 
-    if (!selectedJob) {
-      setErrorMsg('AI 코칭에 사용할 채용 공고를 선택해 주세요.');
+    if (!selectedJob && !jobUrl.trim()) {
+      setErrorMsg('저장된 공고를 선택하거나 채용 공고 URL을 입력해 주세요.');
       return;
+    }
+
+    let parsedUrl = null;
+    if (jobUrl.trim()) {
+      try {
+        const rawUrl = jobUrl.trim().replace(/[.,;)]*$/, '');
+        const absoluteUrl = rawUrl.startsWith('//')
+          ? `https:${rawUrl}`
+          : /^[a-z][a-z0-9+.-]*:\/\//i.test(rawUrl)
+            ? rawUrl
+            : `https://${rawUrl}`;
+        parsedUrl = new URL(absoluteUrl);
+      } catch {
+        setErrorMsg('채용 공고 주소를 확인해 주세요. 예: https://www.saramin.co.kr/...');
+        return;
+      }
+      if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
+        setErrorMsg('채용 공고 URL은 http 또는 https 주소여야 합니다.');
+        return;
+      }
+      setJobUrl(parsedUrl.toString());
     }
 
     setIsSubmitting(true);
     try {
+      let coachingJob = selectedJob;
+      if (parsedUrl) {
+        const parsedPosting = await apiRequest('/jobs/parse-url', {
+          method: 'POST',
+          body: {
+            url: parsedUrl.toString(),
+            resume_skills: selectedResume?.skills || [],
+            resume_summary: selectedResume?.summary || selectedResume?.content || selectedCoverLetterText.slice(0, 4_000),
+          },
+        });
+        coachingJob = parsedPosting.job;
+      }
+      if (!coachingJob) throw new Error('채용 공고를 불러오지 못했습니다.');
+
       const [analysis, coverLetterAnalysis] = await Promise.all([
         hasResume
           ? apiRequest('/analyses', {
               method: 'POST',
               body: {
                 resume_id: selectedResume.id,
-                job_id: selectedJob.id,
+                job_id: coachingJob.id,
               },
             })
           : Promise.resolve(null),
@@ -335,7 +371,7 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
           ? apiRequest('/analyses/cover-letter', {
               method: 'POST',
               body: {
-                job_text: getJobText(selectedJob),
+                job_text: getJobText(coachingJob),
                 cover_letter_text: selectedCoverLetterText,
                 anchors: selectedCoverLetterAnchors.map(({ anchor_id, text }) => ({ anchor_id, text })),
               },
@@ -348,7 +384,7 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
         resume: hasResume ? selectedResume : null,
         visualResume: hasResume ? fromBackendRecord(selectedResume) : null,
         visualResumeAnchors: hasResume ? getResumeSectionAnchors(selectedResume) : [],
-        job: selectedJob,
+        job: coachingJob,
         coverLetterAnalysis,
         coverLetter: hasCoverLetter ? selectedCoverLetter : null,
         coverLetterAnchors: hasCoverLetter ? selectedCoverLetterAnchors : [],
@@ -442,10 +478,9 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
             <select
               id="job-posting"
               value={jobId}
-              onChange={(event) => setJobId(event.target.value)}
+              onChange={(event) => { setJobId(event.target.value); setJobUrl(''); }}
               disabled={isLoadingInputs}
               className="w-full appearance-none rounded-xl border border-[#c7d6c9] bg-[#fbfdfb] py-3 pl-4 pr-12 text-sm text-[#162419] outline-none focus:border-[#2f6f44] disabled:cursor-not-allowed disabled:opacity-60"
-              required
             >
               <option value="">저장된 채용 공고 선택</option>
               {jobs.map((job) => (
@@ -458,14 +493,25 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
           </div>
           {jobs.length === 0 && !isLoadingInputs ? (
             <p className="text-xs text-[#718174]">
-              저장된 채용 공고가 없습니다.{' '}
+              저장된 채용 공고가 없습니다. URL을 입력해 분석할 수 있습니다.{' '}
               <Link to="/mypage" className="font-bold text-[#2f6f44] underline">
                 마이페이지에서 등록
               </Link>
             </p>
           ) : (
-            <p className="text-xs text-[#718174]">마이페이지에 저장된 공고 중 하나를 선택해 주세요.</p>
+            <p className="text-xs text-[#718174]">저장된 공고를 선택하거나 아래에 공고 URL을 입력해 주세요.</p>
           )}
+          <div className="relative">
+            <input
+              id="job-posting-url"
+              type="url"
+              value={jobUrl}
+              onChange={(event) => { setJobUrl(event.target.value); if (event.target.value) setJobId(''); }}
+              placeholder="또는 채용 공고 URL을 입력하세요"
+              disabled={isLoadingInputs}
+              className="w-full rounded-xl border border-[#c7d6c9] bg-[#fbfdfb] py-3 pl-4 pr-4 text-sm text-[#162419] outline-none focus:border-[#2f6f44] disabled:cursor-not-allowed disabled:opacity-60"
+            />
+          </div>
         </div>
 
         <div className="grid gap-6 md:grid-cols-2">
@@ -587,7 +633,7 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
           type="submit"
           disabled={
             isLoadingInputs ||
-            !jobId ||
+            (!jobId && !jobUrl.trim()) ||
             (!resumeId && !coverLetterId) ||
             isSubmitting ||
             isCoverLetterReanalyzing
