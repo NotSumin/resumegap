@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { apiRequest, downloadResume } from './api'
 import Icon from './Icons.jsx'
 import { deduplicateJobs } from './utils/jobDuplicates.js'
@@ -131,62 +131,56 @@ function BulkDeleteToolbar({ items, selectedIds, setSelectedIds, onDeleteMany, l
   </div>
 }
 
-function Overview({ user, data }) {
+function Overview({ user, data, onNavigate }) {
   const analyzedPostingIds = new Set(data.analyses.map((item) => item.job_id).filter(Boolean))
   data.jobs.forEach((job) => {
     if (job.source_checked_at || job.company_info_checked_at) analyzedPostingIds.add(job.id)
   })
   const analyzedPostingCount = analyzedPostingIds.size
   const metrics = [
-    { label: '내 이력서', value: data.resumes.length, icon: 'file', tone: 'orange' },
-    { label: '자소서·문서', value: data.documents.length, icon: 'edit', tone: 'green' },
-    { label: '저장한 공고', value: data.jobs.length, icon: 'briefcase', tone: 'blue' },
-    { label: '면접 연습', value: data.interviews.length, icon: 'mic', tone: 'green' },
-    { label: '분석 결과', value: data.analyses.length, icon: 'chart', tone: 'lavender' },
-    { label: '휴지통', value: data.trash.length, icon: 'trash', tone: 'neutral' },
+    { label: '내 이력서', value: data.resumes.length, icon: 'file', tone: 'orange', to: 'resumes' },
+    { label: '자소서·문서', value: data.documents.length, icon: 'edit', tone: 'green', to: 'documents' },
+    { label: '저장한 공고', value: data.jobs.length, icon: 'briefcase', tone: 'blue', to: 'jobs' },
+    { label: 'AI 코칭', value: null, detail: '보완점 확인', icon: 'edit', tone: 'green', to: '/feedback' },
+    { label: '분석 결과', value: data.analyses.length, icon: 'chart', tone: 'lavender', to: 'analyses' },
+    { label: '휴지통', value: data.trash.length, icon: 'trash', tone: 'neutral', to: 'trash' },
   ]
   const journey = [
-    { label: '이력서 작성', detail: '경험과 역량을 정리해 저장', count: data.resumes.length, icon: 'file', to: '/resume-builder' },
-    { label: '자소서 작성', detail: '지원 동기와 직무 경험 작성', count: data.documents.filter((item) => documentKind(item) === 'cover_letter').length, icon: 'edit', to: '/cover-letter' },
-    { label: '공고 분석', detail: '직무 요건과 보완점 확인', count: analyzedPostingCount, icon: 'chart', to: '/analyze' },
-    { label: '면접 연습', detail: '답변을 연습하고 피드백 확인', count: data.interviews.length, icon: 'mic', to: '/interview' },
+    { label: '이력서 작성', detail: '이력서를 작성해 보세요', count: data.resumes.length, icon: 'file', to: '/resume-builder' },
+    { label: '자소서 작성', detail: '자소서를 작성해 보세요', count: data.documents.filter((item) => documentKind(item) === 'cover_letter').length, icon: 'edit', to: '/cover-letter' },
+    { label: '기업 분석', detail: '기업 공고를 분석해보세요', count: analyzedPostingCount, icon: 'chart', to: '/analyze' },
+    { label: 'AI 코칭', detail: 'AI 코칭으로 내 이력서와 자소서를 보완해보세요', icon: 'edit', to: '/feedback' },
+    { label: '모의 면접', detail: '모의 면접으로 예상 질문을 준비해보세요', icon: 'mic', to: '/interview' },
   ]
-  const completedSteps = journey.filter((step) => step.count > 0).length
-  const progressPercent = Math.round((completedSteps / journey.length) * 100)
+  const materialTotal = metrics.reduce((total, item) => total + (item.value || 0), 0)
 
   return (
     <section className="overview-dashboard" aria-labelledby="overview-title">
       <header className="overview-dashboard-heading">
-        <div><span className="eyebrow">MY WORKSPACE</span><h2 id="overview-title">{user.name}님의 취업 준비 대시보드</h2><p>저장 자료와 다음 준비 단계를 한곳에서 관리하세요.</p></div>
+          <div><span className="eyebrow">MY WORKSPACE</span><h2 id="overview-title">{user.name}님의 취업 준비 대시보드</h2><p>저장 자료와 다음 준비 단계를 한곳에서 관리하세요.</p></div>
         <span className="overview-updated"><i /> 내 계정 자료 기준</span>
       </header>
 
       <div className="overview-dashboard-layout">
         <section className="journey-panel" aria-labelledby="journey-title">
-          <div className="journey-heading"><div><span className="eyebrow">YOUR CAREER PATH</span><h3 id="journey-title">취업 준비 로드맵</h3><p>단계를 선택해 이어서 준비하세요.</p></div><span className="journey-progress-label"><b>{completedSteps}</b> / {journey.length} 완료</span></div>
+          <div className="journey-heading"><div><span className="eyebrow">YOUR CAREER PATH</span><h3 id="journey-title">취업 준비 로드맵</h3><p>단계를 선택해 이어서 준비하세요.</p></div></div>
           <div className="journey-steps">
-            {journey.map((step, index) => <Link className={`journey-step ${step.count ? 'journey-step-done' : ''}`} to={step.to} key={step.label}>
-              <span className="journey-step-index">{step.count ? <Icon name="check" size={16} /> : `0${index + 1}`}</span>
+            {journey.map((step, index) => <Link className="journey-step" to={step.to} key={step.label}>
+              <span className="journey-step-index">{`0${index + 1}`}</span>
               <span className="journey-step-icon"><Icon name={step.icon} size={19} /></span>
-              <span className="journey-step-copy"><small>STEP 0{index + 1}</small><b>{step.label}</b><span>{step.count ? `${step.count}건 저장됨` : step.detail}</span></span>
+              <span className="journey-step-copy"><small>STEP 0{index + 1}</small><b>{step.label}</b><span>{step.detail}</span></span>
               <Icon className="journey-step-arrow" name="chevron" size={18} />
             </Link>)}
           </div>
         </section>
 
         <aside className="overview-side-column">
-          <section className="overview-progress-card" aria-label="취업 준비 진행률">
-            <div className="overview-progress-head"><span>PREP STATUS</span><b>{progressPercent}%</b></div>
-            <div className="overview-progress-copy"><strong>{completedSteps}단계 완료</strong><span>{completedSteps === journey.length ? '모든 준비 단계를 마쳤어요.' : `다음 단계: ${journey.find((step) => !step.count)?.label || '준비 완료'}`}</span></div>
-            <div className="overview-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={progressPercent}><i style={{ width: `${progressPercent}%` }} /></div>
-            <div className="overview-progress-foot"><span>이력서 · 자소서 · 공고 분석 · 면접</span><span>{completedSteps} / {journey.length}</span></div>
-          </section>
           <section className="overview-stats-panel" aria-label="저장 자료 현황">
-            <div className="overview-stats-heading"><div><span className="eyebrow">MY MATERIALS</span><h3>저장 자료 현황</h3></div><span>총 {metrics.reduce((total, item) => total + item.value, 0)}건</span></div>
+            <div className="overview-stats-heading"><div><span className="eyebrow">MY MATERIALS</span><h3>저장 자료 현황</h3></div><span>총 {materialTotal}건</span></div>
             <div className="metric-grid">
-              {metrics.map((metric) => <article className="metric-card metric-card-static" key={metric.label}>
-                <span className={`metric-icon metric-${metric.tone}`}><Icon name={metric.icon} size={20} /></span><span className="metric-label">{metric.label}</span><b>{metric.value}<small>건</small></b>
-              </article>)}
+              {metrics.map((metric) => <button className="metric-card" type="button" onClick={() => metric.to.startsWith('/') ? onNavigate(metric.to) : onNavigate(metric.to)} key={metric.label}>
+                <span className={`metric-icon metric-${metric.tone}`}><Icon name={metric.icon} size={20} /></span><span className="metric-label">{metric.label}</span><b>{metric.value === null ? metric.detail : <>{metric.value}<small>건</small></>}</b>
+              </button>)}
             </div>
           </section>
         </aside>
@@ -706,6 +700,7 @@ const navItems = [
 ]
 
 export default function MyPage({ user, onUserUpdate, onReauth }) {
+  const navigate = useNavigate()
   const [section, setSection] = useState('overview')
   const [sidebarLocked, setSidebarLocked] = useState(false)
   const [data, setData] = useState(emptyData)
@@ -916,11 +911,11 @@ export default function MyPage({ user, onUserUpdate, onReauth }) {
         </aside>
 
         <div className="mypage-content">
-          <div className="mypage-topline"><div className="breadcrumb"><span>Workspace</span><Icon name="chevron" size={14} /><b>{selectedNav[1]}</b></div><div className="topline-right"><span className="sync-label"><span /> 저장 계정</span><button className="icon-button refresh-button" type="button" onClick={retry} disabled={loading} aria-label="자료 새로고침" title="새로고침"><span className={loading ? 'refresh-spinning' : ''}>↻</span></button></div></div>
+          <div className="mypage-topline"><div className="mypage-page-label"><b>{selectedNav[1]}</b></div><div className="topline-right"><span className="sync-label"><span /> 저장 계정</span><button className="icon-button refresh-button" type="button" onClick={retry} disabled={loading} aria-label="자료 새로고침" title="새로고침"><span className={loading ? 'refresh-spinning' : ''}>↻</span></button></div></div>
           {sessionExpired && <div className="session-alert" role="alert"><Icon name="alert" size={18} /><span>로그인 정보가 만료되었습니다. 다시 로그인해 주세요.</span><button type="button" onClick={onReauth}>다시 로그인</button></div>}
           {loading && <div className="loading-line"><span className="loader loader-small" /> 저장한 자료를 불러오는 중...</div>}
 
-          {section === 'overview' && <Overview user={user} data={data} />}
+          {section === 'overview' && <Overview user={user} data={data} onNavigate={(to) => to.startsWith('/') ? navigate(to) : setSection(to)} />}
           {section === 'resumes' && <ResumesView resumes={data.resumes} error={errors.resumes} onRetry={retry} onSave={updateResume} onDelete={(id, label) => deleteRecords('resumes', [id], label)} onDeleteMany={(ids, label) => deleteRecords('resumes', ids, label)} onTrash={() => setSection('trash')} notify={notify} />}
           {section === 'jobs' && <JobsView jobs={data.jobs} resumes={data.resumes} analyses={data.analyses} error={errors.jobs} onRetry={retry} onAnalyze={analyzeSavedJob} onOpenResumes={() => setSection('resumes')} onDelete={(id, label) => deleteRecords('jobs', [id], label)} onDeleteMany={(ids, label) => deleteRecords('jobs', ids, label)} onTrash={() => setSection('trash')} />}
           {section === 'documents' && <DocumentsView documents={data.documents} resumes={data.resumes} error={errors.documents} onRetry={retry} onSave={updateDocument} onDelete={(id, label) => deleteRecords('documents', [id], label)} onDeleteMany={(ids, label) => deleteRecords('documents', ids, label)} onTrash={() => setSection('trash')} notify={notify} user={user} />}

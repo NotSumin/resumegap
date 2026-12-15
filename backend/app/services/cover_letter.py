@@ -10,6 +10,7 @@ from openai import OpenAI
 from openpyxl import load_workbook
 from pydantic import BaseModel
 
+from app.config import get_openai_api_key
 from app.schemas import CoverLetterParseResponse, CoverLetterProofreadResponse
 
 ALLOWED_EXTENSIONS = (".xlsx", ".docx", ".txt")
@@ -75,9 +76,9 @@ def extract_text_from_file(filename: str, raw_bytes: bytes) -> str:
 
 
 def _get_openai_client() -> OpenAI:
-    api_key = os.getenv("OPENAI_API_KEY")
+    api_key = get_openai_api_key()
     if not api_key:
-        raise HTTPException(status_code=500, detail="OPENAI_API_KEY 환경변수가 설정되지 않았습니다.")
+        raise HTTPException(status_code=500, detail="OPENAI_API_KEY가 없거나 올바르지 않습니다. backend/.env에 유효한 OpenAI API 키를 설정해 주세요.")
     # Keep coaching requests responsive when the provider stalls, while retaining
     # one retry for transient network failures.
     return OpenAI(
