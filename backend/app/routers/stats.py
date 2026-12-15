@@ -1,6 +1,7 @@
 from datetime import date, datetime, timezone
 from pathlib import Path
 import sqlite3
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
@@ -10,6 +11,7 @@ from app.auth import require_user
 
 router = APIRouter(prefix="/stats", tags=["stats"])
 
+KST = ZoneInfo("Asia/Seoul")
 
 class PublicUsageStats(BaseModel):
     resumes: int
@@ -89,17 +91,24 @@ def get_coaching_overview(
     track: int = 1,
     path: str = "/",
 ) -> CoachingOverviewStats:
+    today_str = datetime.now(KST).date().isoformat()
+
     with _open_stats_conn() as conn:
         if track == 1:
             client_ip = request.client.host if request.client else ""
             conn.execute(
                 "INSERT INTO page_visits (path, client_ip, visit_date) VALUES (?, ?, ?)",
-                (path[:200], client_ip, date.today().isoformat()),
+                (path[:200], client_ip, today_str),
             )
             conn.commit()
 
         member_count = _count_existing_tables(conn, ["users", "members", "accounts"])
-        total_visits = int(conn.execute("SELECT COUNT(*) FROM page_visits").fetchone()[0])
+        today_visits = int(
+            conn.execute(
+                "SELECT COUNT(*) FROM page_visits WHERE visit_date = ?",
+                (today_str,),
+            ).fetchone()[0]
+        )
         extra_coaching = _count_existing_tables(
             conn,
             ["coaching_logs", "ai_coaching", "chat_messages", "chats"],
@@ -115,10 +124,9 @@ def get_coaching_overview(
 
     return CoachingOverviewStats(
         member_count=member_count,
-        today_visitors=total_visits,
+        today_visitors=today_visits,
         total_ai_coaching=total_ai_coaching,
     )
-
 
 @router.get("", response_model=PublicUsageStats, summary="서비스 사용 기록 집계")
 def get_public_usage_stats(request: Request) -> PublicUsageStats:

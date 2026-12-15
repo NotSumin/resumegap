@@ -10,7 +10,7 @@ import { apiRequest } from '../api.js';
 const SERVICES = [
   {
     step: 'STEP 01',
-    title: '맞춤형 한글 이력서 빌더',
+    title: '이력서 작성',
     desc: '기존 엑셀·워드 파일을 자동 인식하고, 보유한 기업 양식(.docx)에 데이터를 그대로 삽입해 즉시 출력합니다.',
     cta: '이력서 작성 시작하기',
     path: '/resume-builder',
@@ -19,7 +19,7 @@ const SERVICES = [
   },
   {
     step: 'STEP 02',
-    title: '자소서 · 맞춤법 코칭',
+    title: '자소서 작성',
     desc: '필수 3대 항목 작성 힌트와 함께 맞춤법·문장 교정 제안을 확인하고, 원하는 항목만 골라 본문에 적용합니다.',
     cta: '자소서 코칭 받기',
     path: '/cover-letter',
@@ -28,53 +28,130 @@ const SERVICES = [
   },
   {
     step: 'STEP 03',
-    title: '공고 매칭 · 갭 진단',
-    desc: '지원할 기업 채용공고의 자격요건·우대사항과 내 이력서를 정밀 대조해 부족한 역량(Gap)과 보완 전략을 분석합니다.',
-    cta: '공고 매칭 진단하기',
+    title: '기업 분석',
+    desc: '지원할 기업 채용공고의 자격요건·우대사항과 내 이력서를 정밀 대조해 핵심 평가 기준을 분석합니다.',
+    cta: '기업 분석 시작하기',
     path: '/analyze',
     icon: Target,
     image: '/images/step3.jpg',
   },
   {
     step: 'STEP 04',
-    title: 'AI 실전 모의면접',
-    desc: '작성한 이력서와 자기소개서를 기반으로 예상 압박 질문을 생성하고 실시간 답변 피드백을 제공합니다.',
-    cta: '모의면접 시작하기',
+    title: 'AI 코칭',
+    desc: '저장한 서류를 채용공고와 비교해 부족한 역량(Gap)과 문장별 개선 방향을 맞춤형으로 코칭합니다.',
+    cta: 'AI 코칭 받기',
+    path: '/feedback',
+    icon: FileText,
+    image: '/images/step4.jpg',
+  },
+  {
+    step: 'FINAL',
+    title: '면접 준비',
+    desc: '작성한 이력서와 자기소개서, 기업 분석 결과를 바탕으로 예상질문 확인부터 모의연습, AI 답변 평가까지 마무리합니다.',
+    cta: '면접 준비 시작하기',
     path: '/interview',
     icon: MessageSquareHeart,
     image: '/images/step4.jpg',
   },
-  {
-    step: '마무리 점검',
-    title: 'AI 이력서 개선 피드백',
-    desc: '저장한 이력서를 채용 공고와 비교해 보완할 역량과 문장별 개선 방향을 확인합니다.',
-    cta: '이력서 피드백 받기',
-    path: '/feedback',
-    icon: FileText,
-    image: '/images/step1.jpg',
-  },
 ];
 
-const USAGE_STEPS = [
+const GUIDE_STEPS = [
   {
-    num: '1',
+    num: 1,
     title: '이력서 작성',
-    desc: '기본 인적사항과 경력·자격증을 입력하거나 기존 파일을 불러와 표준 이력서를 완성합니다.',
+    subtitle: '기본 정보부터 경력·자격증까지 빠르게 정리',
+    details: [
+      {
+        title: '인적사항·학력 입력',
+        desc: '지원에 필요한 기본 인적사항과 학력·자격 사항을 빠짐없이 깔끔하게 정리합니다.',
+      },
+      {
+        title: '기존 파일 불러오기',
+        desc: '미리 작성해 둔 엑셀이나 워드 이력서 파일을 불러와 내용을 바로 수정합니다.',
+      },
+      {
+        title: '경력·활동 구조화',
+        desc: '지원 직무와 맞닿은 담당 역할과 핵심 성과가 한눈에 읽히도록 정돈합니다.',
+      },
+    ],
   },
   {
-    num: '2',
+    num: 2,
     title: '자소서 작성',
-    desc: '문항별 작성 힌트와 AI 부분 교정으로 지원 동기와 직무 역량을 설득력 있게 다듬습니다.',
+    subtitle: '문항 의도에 맞춘 초안 작성과 AI 부분 교정',
+    details: [
+      {
+        title: '문항별 작성 힌트',
+        desc: '지원 동기·성격·직무 경험 문항마다 꼭 담아야 할 핵심 포인트를 확인합니다.',
+      },
+      {
+        title: 'AI 부분 교정',
+        desc: '흐름이 어색한 문장이나 근거가 약한 단락만 골라 자연스럽게 다듬어 줍니다.',
+      },
+      {
+        title: '분량·흐름 점검',
+        desc: '제한 글자 수 기준에 맞춰 결론과 경험 사례가 분명하게 이어지도록 정리합니다.',
+      },
+    ],
   },
   {
-    num: '3',
-    title: '기업진단',
-    desc: '지원할 채용공고 URL이나 직무 요건을 입력해 기업이 요구하는 핵심 역량과 내 서류의 적합도를 진단합니다.',
+    num: 3,
+    title: '기업 분석',
+    subtitle: '채용공고와 직무 요건에서 핵심 평가 기준 파악',
+    details: [
+      {
+        title: '채용공고 핵심 추출',
+        desc: '공고의 담당 업무와 자격요건·우대사항에서 반복 강조되는 역량을 정리합니다.',
+      },
+      {
+        title: '직무 적합도 확인',
+        desc: '지금까지 쌓은 내 경험과 기업 요구사항이 맞닿는 지점을 한눈에 비교합니다.',
+      },
+      {
+        title: '지원 전략 정리',
+        desc: '서류 작성과 면접 답변에서 우선으로 강조할 직무 핵심 키워드를 정합니다.',
+      },
+    ],
   },
   {
-    num: '4',
-    title: 'AI 매칭 & 면접 준비',
-    desc: '공고와의 역량 갭(Gap) 분석 리포트를 확인하고, 맞춤형 실전 모의면접으로 최종 합격을 준비합니다.',
+    num: 4,
+    title: 'AI 코칭',
+    subtitle: '내 서류와 기업 요건의 역량 갭(Gap) 집중 보완',
+    details: [
+      {
+        title: '역량 갭 진단',
+        desc: '지원 직무 기준과 내 서류를 대조해 부족하거나 빠진 경험 근거를 찾아냅니다.',
+      },
+      {
+        title: '맞춤 피드백 제공',
+        desc: '어떤 문장과 성과 수치를 보강하면 설득력이 높아지는지 구체적으로 안내합니다.',
+      },
+      {
+        title: '서류 완성도 점검',
+        desc: '수정 전과 수정 후 내용을 나란히 비교하며 제출 전 최종 완성도를 확인합니다.',
+      },
+    ],
+  },
+  {
+    num: 5,
+    badge: 'FINAL',
+    title: '면접 준비',
+    isFinal: true,
+    subtitle: '예상질문 확인부터 모의연습, AI 답변 평가까지 마무리',
+    details: [
+      {
+        title: '예상질문 확인',
+        desc: '작성한 이력서·자소서와 기업 분석 결과를 바탕으로 핵심 예상질문을 확인합니다.',
+      },
+      {
+        title: '모의연습',
+        desc: '실전 면접 질문 흐름에 맞춰 제한 시간 안에 답변을 직접 말하며 연습합니다.',
+      },
+      {
+        title: 'AI 답변 평가',
+        desc: '내 답변의 논리·근거·전달력을 세밀하게 분석해 바로 고칠 개선점을 확인합니다.',
+      },
+    ],
   },
 ];
 
@@ -92,6 +169,7 @@ const FAQS = [
     a: '네, 원하는 문장만 골라 반영할 수 있어요. 교정 결과에서 제안과 수정 이유를 확인한 다음 필요한 항목만 적용해 주세요. 경험이나 수치처럼 사실에 관한 내용은 제출 전에 직접 확인하시는 게 좋습니다.',
   },
 ];
+
 function RevealOnScroll({ children, delay = 0, className = '' }) {
   const ref = useRef(null);
   const [visible, setVisible] = useState(false);
@@ -124,7 +202,7 @@ function RevealOnScroll({ children, delay = 0, className = '' }) {
   );
 }
 
-function RandomRollNumber({ target, suffix, isLoaded }) {
+function RandomRollNumber({ target, suffix = '', isLoaded }) {
   const [displayValue, setDisplayValue] = useState(0);
   const [started, setStarted] = useState(false);
   const spanRef = useRef(null);
@@ -175,6 +253,102 @@ function RandomRollNumber({ target, suffix, isLoaded }) {
       {displayValue.toLocaleString('ko-KR')}
       {suffix}
     </span>
+  );
+}
+
+function AutoGuidePanel() {
+  const [activeIdx, setActiveIdx] = useState(0);
+  const [isPaused, setIsPaused] = useState(false);
+
+  useEffect(() => {
+    if (isPaused) return;
+    const timer = setInterval(() => {
+      setActiveIdx((prev) => (prev + 1) % GUIDE_STEPS.length);
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [isPaused]);
+
+  const current = GUIDE_STEPS[activeIdx];
+
+  return (
+    <div
+      onMouseEnter={() => setIsPaused(true)}
+      onMouseLeave={() => setIsPaused(false)}
+      className="w-full rounded-3xl border border-[#e5e7eb] bg-white px-6 py-9 md:px-12 md:py-11"
+    >
+      <div className="text-center">
+        <p className="text-xs font-bold tracking-[0.22em] text-[#2f6f44] uppercase">
+          HOW TO USE
+        </p>
+        <h3 className="mt-2 text-3xl font-black tracking-[-0.03em] text-[#111111] md:text-4xl">
+          굿바이브 사용 가이드
+        </h3>
+        <p className="mt-2 break-keep text-sm text-[#52525b] md:text-base">
+          이력서 작성부터 자소서, 기업 분석, AI 코칭, 면접 준비까지 순서대로 이어가 보세요.
+        </p>
+      </div>
+      <div className="mt-8 grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-[repeat(4,minmax(0,1fr))_auto_minmax(0,1fr)] lg:items-stretch">
+        {GUIDE_STEPS.map((step, index) => {
+          const isActive = index === activeIdx;
+          return (
+            <div key={step.title} className={step.isFinal ? 'contents' : 'flex'}>
+              {step.isFinal && (
+                <div
+                  aria-hidden="true"
+                  className="hidden lg:mx-2 lg:my-2 lg:block lg:w-px lg:bg-[#cbd8cd]"
+                />
+              )}
+              <button
+                type="button"
+                onClick={() => setActiveIdx(index)}
+                className={`flex h-[88px] w-full flex-col items-center justify-center rounded-2xl border px-5 text-center transition-colors duration-150 cursor-pointer focus:outline-none ${
+                  step.isFinal ? 'col-span-2 sm:col-span-1 lg:col-span-1' : ''
+                } ${
+                  isActive
+                    ? 'border-[#2f6f44] bg-[#2f6f44] text-white shadow-[0_12px_24px_-12px_rgba(47,111,68,0.5)]'
+                    : 'border-[#e5e7eb] bg-[#f8faf8] text-[#27272a] hover:border-[#2f6f44]/50 hover:bg-[#f1f6f2]'
+                }`}
+              >
+                <span
+                  className={`block font-mono text-xs font-bold tracking-wider ${
+                    isActive ? 'text-white/85' : 'text-[#2f6f44]'
+                  }`}
+                >
+                  {step.isFinal ? step.badge : `STEP 0${step.num}`}
+                </span>
+                <span className="mt-1.5 block break-keep text-base font-black tracking-[-0.01em] md:text-lg">
+                  {step.isFinal ? step.title : `${step.num}. ${step.title}`}
+                </span>
+              </button>
+            </div>
+          );
+        })}
+      </div>
+
+      <div
+        key={current.num}
+        className="mt-6 flex min-h-[330px] items-center rounded-2xl border border-[#dce8de] bg-[#f6faf7] px-7 py-8 md:min-h-[196px] md:px-10 md:py-9"
+      >
+        <div className="w-full divide-y divide-dashed divide-[#cbd8cd] md:grid md:grid-cols-3 md:divide-x md:divide-y-0 md:divide-solid md:divide-[#cbd8cd]">
+          {current.details.map((item, idx) => (
+            <div
+              key={item.title}
+              className="py-4 first:pt-0 last:pb-0 md:px-8 md:py-0 first:md:pl-0 last:md:pr-0"
+            >
+              <span className="font-mono text-xs font-extrabold text-[#2f6f44]">
+                0{idx + 1}
+              </span>
+              <p className="mt-2 break-keep text-lg font-black tracking-[-0.02em] text-[#111111] md:text-xl">
+                {item.title}
+              </p>
+              <p className="mt-2.5 min-h-[3.25rem] break-keep text-sm leading-relaxed text-[#52525b] md:text-[15px]">
+                {item.desc}
+              </p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -267,103 +441,134 @@ export default function HomePage({ onOpenLogin, onLogin }) {
     >
       <HeroMotionStage />
 
-      <div ref={contentRef} className="max-w-7xl mx-auto px-4 md:px-6 space-y-24 pt-20 scroll-mt-16">
-        {/* 굿바이브 코칭 내역과 사용 가이드를 하나의 블록으로 안내 */}
+      <div
+        ref={contentRef}
+        className="w-full max-w-[1440px] mx-auto px-4 md:px-8 pt-6 pb-20 space-y-20 scroll-mt-24"
+      >
+
         <RevealOnScroll>
-          <section className="max-w-6xl mx-auto rounded-3xl border border-[#d7e2d8] bg-[#fbfdfb] p-6 shadow-xs md:p-9">
+          <section className="space-y-8">
             <div className="text-center">
-              <span className="text-xs font-extrabold text-[#2f6f44] tracking-widest uppercase">PROVEN PERFORMANCE</span>
-              <h2 className="mt-1 text-xl font-black text-[#162419] md:text-2xl">
+              <p className="text-xs font-bold tracking-[0.22em] text-[#2f6f44] uppercase">
+                PROVEN PERFORMANCE
+              </p>
+              <h2
+                className={`mt-1 text-3xl font-black tracking-[-0.03em] transition-colors duration-700 md:text-4xl ${
+                  isDarkSection ? 'text-white' : 'text-[#111111]'
+                }`}
+              >
                 굿바이브 코칭 내역
               </h2>
-            </div>
 
-            <div className="mt-7 grid grid-cols-1 md:grid-cols-3 gap-5 text-center divide-y md:divide-y-0 md:divide-x divide-[#e3f0e5]">
-              <div className="pt-4 md:pt-0 space-y-1">
-                <div className="inline-flex p-2.5 bg-[#e3f0e5] text-[#2f6f44] rounded-xl mb-1">
-                  <Users className="w-5 h-5" />
-                </div>
-                <p className={`text-3xl md:text-4xl font-black ${coachingStats.memberCount > 0 ? 'text-[#2f6f44]' : 'text-[#162419]'}`}>
-                  <RandomRollNumber target={coachingStats.memberCount} suffix="명" isLoaded={statsLoaded} />
-                </p>
-                <p className="text-xs font-bold text-[#546657]">회원수</p>
-              </div>
-              <div className="pt-4 md:pt-0 space-y-1">
-                <div className="inline-flex p-2.5 bg-[#e3f0e5] text-[#2f6f44] rounded-xl mb-1">
-                  <Award className="w-5 h-5" />
-                </div>
-                <p className={`text-3xl md:text-4xl font-black ${coachingStats.todayVisitors > 0 ? 'text-[#2f6f44]' : 'text-[#162419]'}`}>
-                  <RandomRollNumber target={coachingStats.todayVisitors} suffix="회" isLoaded={statsLoaded} />
-                </p>
-                <p className="text-xs font-bold text-[#546657]">오늘 접속자 수</p>
-              </div>
-              <div className="pt-4 md:pt-0 space-y-1">
-                <div className="inline-flex p-2.5 bg-[#e3f0e5] text-[#2f6f44] rounded-xl mb-1">
-                  <TrendingUp className="w-5 h-5" />
-                </div>
-                <p className={`text-3xl md:text-4xl font-black ${coachingStats.totalAiCoaching > 0 ? 'text-[#2f6f44]' : 'text-[#162419]'}`}>
-                  <RandomRollNumber target={coachingStats.totalAiCoaching} suffix="회" isLoaded={statsLoaded} />
-                </p>
-                <p className="text-xs font-bold text-[#546657]">총 ai 코칭 횟수</p>
-              </div>
-            </div>
-
-            <div className="mt-8 border-t border-[#e3f0e5] pt-7 md:mt-9 md:pt-8">
-              <div className="text-center space-y-1.5">
-                <span className="text-[10px] font-extrabold tracking-[0.16em] text-[#2f6f44]">HOW TO USE</span>
-                <h3 className="mt-1 text-xl font-black text-[#162419] md:text-2xl">굿바이브 4단계 사용 가이드</h3>
-                <p className="mx-auto max-w-2xl text-xs leading-relaxed text-[#546657]">
-                  이력서부터 자소서, 공고 진단, 면접 준비까지 순서대로 이어가 보세요.
-                </p>
-              </div>
-
-              <div className="usage-step-flow relative mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 lg:gap-3">
-                <span className="usage-step-connector" aria-hidden="true" />
-                {USAGE_STEPS.map((step, index) => (
-                  <div key={step.num} className="relative z-10 flex flex-col items-center">
-                    <span className="relative z-20 flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-[#2f6f44] bg-white text-sm font-black text-[#2f6f44] shadow-sm">
-                      {step.num}
-                    </span>
-                    <div className="mt-2 flex min-h-[126px] w-full flex-col items-center rounded-xl border border-[#e3f0e5] bg-white px-3 py-3 text-center">
-                      <h4 className="text-[13px] font-black text-[#162419]">{step.title}</h4>
-                      <p className="mt-1.5 line-clamp-3 text-[11px] leading-relaxed text-[#546657]">{step.desc}</p>
-                    </div>
-                    {index < USAGE_STEPS.length - 1 && <ArrowRight aria-hidden="true" strokeWidth={1.7} className="usage-step-arrow absolute -right-[12px] top-[14px] z-30 hidden h-[13px] w-[13px] text-[#2f6f44] lg:block" />}
-                  </div>
-                ))}
-              </div>
-
-              <div className="mt-4 flex flex-col gap-3 rounded-xl border border-[#e3f0e5] bg-[#f7faf7] p-4 sm:px-5 lg:flex-row lg:items-center lg:justify-between">
-                <div className="flex min-w-0 items-start gap-3 lg:w-[34%]">
-                  <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#e7f1e9] text-[#2f6f44]">
-                    <FileText className="h-4 w-4" aria-hidden="true" />
-                  </span>
-                  <div className="min-w-0">
-                    <span className="text-[9px] font-extrabold tracking-[0.12em] text-[#2f6f44]">마무리 점검 가이드</span>
-                    <h4 className="text-sm font-black text-[#162419]">이력서를 한 번 더 점검해 보세요</h4>
-                    <p className="mt-0.5 text-[11px] leading-relaxed text-[#546657]">제출 전에 경험과 성과가 분명하게 전달되는지 살펴보는 마무리 단계입니다.</p>
+              <div className="mt-5 grid grid-cols-1 gap-6 md:grid-cols-3 md:gap-4">
+                <div className="flex items-center justify-center gap-4 px-2 py-1">
+                  <TrendingUp
+                    size={56}
+                    className="mt-6 shrink-0 text-[#2f6f44]"
+                    strokeWidth={2.4}
+                  />
+                  <div className="text-left">
+                    <p
+                      className={`text-base font-bold md:text-lg ${
+                        isDarkSection ? 'text-stone-300' : 'text-[#52525b]'
+                      }`}
+                    >
+                      오늘 접속자 수
+                    </p>
+                    <p
+                      className={`mt-1 flex items-baseline gap-1 tabular-nums ${
+                        isDarkSection ? 'text-white' : 'text-[#111111]'
+                      }`}
+                    >
+                      <span className="text-7xl font-black leading-[0.9] tracking-[-0.05em] md:text-8xl lg:text-[116px]">
+                        <RandomRollNumber target={coachingStats.todayVisitors} suffix="" isLoaded={statsLoaded} />
+                      </span>
+                      <span
+                        className={`text-xl font-bold md:text-2xl ${
+                          isDarkSection ? 'text-stone-300' : 'text-[#52525b]'
+                        }`}
+                      >
+                        명
+                      </span>
+                    </p>
                   </div>
                 </div>
-                <div className="grid gap-3 pl-12 sm:pl-12 lg:flex-1 lg:grid-cols-3 lg:pl-0">
-                  {[
-                    { title: '직무와 경험 연결', desc: '지원 분야와 맞닿은 경험이 잘 보이는지' },
-                    { title: '역할과 성과 근거', desc: '내가 한 일과 결과가 구체적인지' },
-                    { title: '표현 마무리', desc: '빠진 내용과 오탈자가 없는지' },
-                  ].map((item) => (
-                    <div key={item.title} className="min-h-[104px] rounded-xl border border-[#e4eee5] bg-white/80 px-5 py-4">
-                      <p className="text-sm font-extrabold text-[#405846]">{item.title}</p>
-                      <p className="mt-2 text-xs leading-relaxed text-[#748278]">{item.desc}</p>
-                    </div>
-                  ))}
+
+                <div className="flex items-center justify-center gap-4 px-2 py-1">
+                  <Users
+                    size={56}
+                    className="mt-6 shrink-0 fill-[#2f6f44] text-[#2f6f44]"
+                    strokeWidth={1.8}
+                  />
+                  <div className="text-left">
+                    <p
+                      className={`text-base font-bold md:text-lg ${
+                        isDarkSection ? 'text-stone-300' : 'text-[#52525b]'
+                      }`}
+                    >
+                      총 회원수
+                    </p>
+                    <p
+                      className={`mt-1 flex items-baseline gap-1 tabular-nums ${
+                        isDarkSection ? 'text-white' : 'text-[#111111]'
+                      }`}
+                    >
+                      <span className="text-7xl font-black leading-[0.9] tracking-[-0.05em] md:text-8xl lg:text-[116px]">
+                        <RandomRollNumber target={coachingStats.memberCount} suffix="" isLoaded={statsLoaded} />
+                      </span>
+                      <span
+                        className={`text-xl font-bold md:text-2xl ${
+                          isDarkSection ? 'text-stone-300' : 'text-[#52525b]'
+                        }`}
+                      >
+                        명
+                      </span>
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-center gap-4 px-2 py-1">
+                  <Award
+                    size={56}
+                    className="mt-6 shrink-0 fill-[#2f6f44] text-[#2f6f44]"
+                    strokeWidth={1.8}
+                  />
+                  <div className="text-left">
+                    <p
+                      className={`text-base font-bold md:text-lg ${
+                        isDarkSection ? 'text-stone-300' : 'text-[#52525b]'
+                      }`}
+                    >
+                      총 ai 코칭 횟수
+                    </p>
+                    <p
+                      className={`mt-1 flex items-baseline gap-1 tabular-nums ${
+                        isDarkSection ? 'text-white' : 'text-[#111111]'
+                      }`}
+                    >
+                      <span className="text-7xl font-black leading-[0.9] tracking-[-0.05em] md:text-8xl lg:text-[116px]">
+                        <RandomRollNumber target={coachingStats.totalAiCoaching} suffix="" isLoaded={statsLoaded} />
+                      </span>
+                      <span
+                        className={`text-xl font-bold md:text-2xl ${
+                          isDarkSection ? 'text-stone-300' : 'text-[#52525b]'
+                        }`}
+                      >
+                        회
+                      </span>
+                    </p>
+                  </div>
                 </div>
               </div>
             </div>
+
+            <AutoGuidePanel />
           </section>
         </RevealOnScroll>
-        {/* WHAT WE DO: 진입 시 배경 다크 전환 + 카드 순차 리빌 */}
-        <section ref={servicesSectionRef} className="max-w-6xl mx-auto space-y-8 py-6">
+
+        <section ref={servicesSectionRef} className="w-full space-y-5 py-2">
           <RevealOnScroll>
-            <div className="text-center space-y-2">
+            <div className="text-center space-y-1">
               <span
                 className={`text-xs font-extrabold tracking-widest uppercase transition-colors duration-700 ${
                   isDarkSection ? 'text-[#86c297]' : 'text-[#2f6f44]'
@@ -372,63 +577,98 @@ export default function HomePage({ onOpenLogin, onLogin }) {
                 WHAT WE DO
               </span>
               <h2
-                className={`text-2xl md:text-3xl font-black transition-colors duration-700 ${
+                className={`break-keep text-2xl md:text-3xl font-black transition-colors duration-700 ${
                   isDarkSection ? 'text-white' : 'text-[#162419]'
                 }`}
               >
                 굿바이브에서 어떤 서비스를 받을 수 있나요?
               </h2>
               <p
-                className={`text-xs md:text-sm transition-colors duration-700 ${
+                className={`break-keep text-xs md:text-sm transition-colors duration-700 ${
                   isDarkSection ? 'text-stone-300' : 'text-[#546657]'
                 }`}
               >
-                서류 작성부터 문장 교정, 공고 진단, 실전 모의면접까지 단계별 AI 코칭 솔루션을 제공합니다.
+                이력서 작성부터 자소서, 기업 분석, AI 코칭을 거쳐 면접 준비까지 단계별 AI 코칭 솔루션을 제공합니다.
               </p>
             </div>
           </RevealOnScroll>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
             {SERVICES.map((srv, idx) => {
               const Icon = srv.icon;
-              const isFeedback = srv.path === '/feedback';
+              const isInterview = srv.path === '/interview';
               return (
-                <RevealOnScroll key={srv.path} delay={idx * 90} className={idx === SERVICES.length - 1 ? 'lg:col-span-2' : ''}>
-                  {isFeedback ? (
+                <RevealOnScroll
+                  key={srv.path}
+                  delay={idx * 90}
+                  className={isInterview ? 'lg:col-span-2' : ''}
+                >
+                  {isInterview ? (
                     <Link
                       to={srv.path}
-                      className="group block h-full overflow-hidden rounded-2xl border border-[#cfe2d2] bg-gradient-to-br from-[#edf6ef] via-[#f7faf7] to-white p-4 shadow-xs transition-all duration-300 hover:border-[#8bbd95] hover:shadow-lg sm:p-5 lg:p-6"
+                      className={`group block h-full rounded-2xl border p-2.5 shadow-xs hover:shadow-xl transition-all duration-500 ${
+                        isDarkSection
+                          ? 'bg-[#1a2b1f] hover:bg-[#223829] border-[#2f6f44]/50 hover:border-[#86c297]'
+                          : 'bg-[#f4f7f4] hover:bg-[#eaf2eb] border-[#d7e2d8] hover:border-[#2f6f44]'
+                      }`}
                     >
-                      <div className="grid h-full gap-5 lg:grid-cols-[0.85fr_1.15fr] lg:items-center lg:gap-8">
-                        <div className="flex h-full flex-col justify-center">
+                      <div className="grid grid-cols-1 lg:grid-cols-[1.05fr_1fr_1.15fr] items-stretch overflow-hidden rounded-xl border border-[#e3f0e5] bg-white lg:h-40">
+                        {/* 왼쪽: /images/step5.jpg 이미지 */}
+                        <div className="h-36 lg:h-auto overflow-hidden bg-[#e3f0e5]">
+                          <img
+                            src="/images/step5.jpg"
+                            alt={srv.title}
+                            loading="lazy"
+                            decoding="async"
+                            className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-500"
+                          />
+                        </div>
+
+                        {/* 가운데: 면접 준비 설명글 */}
+                        <div className="flex flex-col items-center justify-center px-5 py-3 text-center bg-white">
                           <div className="flex items-center gap-2">
-                            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#2f6f44] text-white shadow-sm">
-                              <Icon className="h-4 w-4" />
+                            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#2f6f44] text-white shrink-0">
+                              <Icon className="h-3.5 w-3.5" />
                             </span>
-                            <span className="text-[10px] font-extrabold tracking-[0.12em] text-[#2f6f44]">{srv.step}</span>
+                            <span className="font-mono text-[11px] font-extrabold tracking-[0.12em] text-[#2f6f44]">
+                              {srv.step}
+                            </span>
                           </div>
-                          <h3 className="mt-3 text-lg font-black tracking-tight text-[#162419] sm:text-xl">{srv.title}</h3>
-                          <p className="mt-1.5 max-w-lg text-xs leading-relaxed text-[#546657]">{srv.desc}</p>
-                          <span className="mt-4 inline-flex items-center gap-1 text-xs font-extrabold text-[#2f6f44] transition-transform group-hover:translate-x-1">
+                          <h3 className="mt-1.5 break-keep text-base sm:text-lg font-black text-[#162419]">
+                            {srv.title}
+                          </h3>
+                          <p className="mt-1 break-keep text-[11px] leading-relaxed text-[#546657] line-clamp-2">
+                            {srv.desc}
+                          </p>
+                          <span className="mt-2 inline-flex items-center gap-1 text-xs font-extrabold text-[#2f6f44] transition-transform group-hover:translate-x-1">
                             {srv.cta} <ArrowRight className="h-3.5 w-3.5" />
                           </span>
                         </div>
-                        <div className="rounded-2xl border border-white/90 bg-white/80 p-3 shadow-sm sm:p-4">
-                          <p className="mb-3 text-[10px] font-extrabold tracking-[0.08em] text-[#748579]">피드백 진행 흐름</p>
-                          <div className="grid gap-2 sm:grid-cols-3">
+
+                        {/* 오른쪽: 면접 준비 진행 흐름 */}
+                        <div className="flex flex-col justify-center border-t border-[#e3f0e5] bg-[#f7faf7] px-4 py-3 lg:border-t-0 lg:border-l">
+                          <p className="mb-2 text-[10px] font-extrabold tracking-[0.08em] text-[#748579]">
+                            면접 준비 진행 흐름
+                          </p>
+                          <div className="grid grid-cols-3 gap-2">
                             {[
-                              { title: '이력서 선택', desc: '저장한 자료 불러오기' },
-                              { title: '공고와 비교', desc: '요구 역량 대조하기' },
-                              { title: '보완점 확인', desc: '역량과 문장 살펴보기' },
+                              { title: '예상질문 확인', desc: '서류·기업 기반 질문' },
+                              { title: '모의연습', desc: '실전 흐름 답변 연습' },
+                              { title: 'AI 답변 평가', desc: '논리·근거 개선 확인' },
                             ].map((item, stepIndex) => (
-                              <div key={item.title} className="flex items-start gap-2 rounded-xl border border-[#e7efe8] bg-[#fbfdfb] p-3 sm:flex-col sm:gap-2.5">
-                                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#e5f1e7] text-[#2f6f44]">
-                                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              <div
+                                key={item.title}
+                                className="flex flex-col gap-1 rounded-lg border border-[#e7efe8] bg-white p-2.5"
+                              >
+                                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#e5f1e7] text-[#2f6f44]">
+                                  <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
                                 </span>
-                                <div>
-                                  <p className="text-[11px] font-extrabold text-[#26392b]">0{stepIndex + 1} · {item.title}</p>
-                                  <p className="mt-0.5 text-[10px] leading-relaxed text-[#718075]">{item.desc}</p>
-                                </div>
+                                <p className="break-keep text-[11px] font-extrabold leading-tight text-[#26392b]">
+                                  0{stepIndex + 1} · {item.title}
+                                </p>
+                                <p className="break-keep text-[10px] leading-snug text-[#718075]">
+                                  {item.desc}
+                                </p>
                               </div>
                             ))}
                           </div>
@@ -438,31 +678,43 @@ export default function HomePage({ onOpenLogin, onLogin }) {
                   ) : (
                     <Link
                       to={srv.path}
-                      className={`group block h-full rounded-2xl border p-2.5 shadow-xs hover:shadow-xl transition-all duration-500 ${
+                      className={`group block h-full rounded-2xl border p-2 shadow-xs hover:shadow-xl transition-all duration-500 ${
                         isDarkSection
                           ? 'bg-[#1a2b1f] hover:bg-[#223829] border-[#2f6f44]/50 hover:border-[#86c297]'
                           : 'bg-[#f4f7f4] hover:bg-[#eaf2eb] border-[#d7e2d8] hover:border-[#2f6f44]'
                       }`}
                     >
-                      <div className="flex flex-col lg:flex-row items-stretch rounded-xl overflow-hidden bg-white border border-[#e3f0e5] lg:h-56">
-                        <div className="lg:w-5/12 p-4 sm:px-6 sm:py-4 flex flex-col justify-between bg-white">
-                          <div className="space-y-1.5">
+                      <div className="flex flex-col lg:flex-row items-stretch rounded-xl overflow-hidden bg-white border border-[#e3f0e5] lg:h-44">
+                        <div className="lg:w-5/12 px-5 py-3.5 flex flex-col justify-between bg-white">
+                          <div className="space-y-1">
                             <div className="flex items-center gap-2">
-                              <div className="w-8 h-8 bg-[#2f6f44] text-white rounded-lg flex items-center justify-center shrink-0">
-                                <Icon className="w-4 h-4" />
+                              <div className="w-7 h-7 bg-[#2f6f44] text-white rounded-lg flex items-center justify-center shrink-0">
+                                <Icon className="w-3.5 h-3.5" />
                               </div>
-                              <span className="text-[11px] font-extrabold text-[#2f6f44]">{srv.step}</span>
+                              <span className="text-[11px] font-extrabold text-[#2f6f44]">
+                                {srv.step}
+                              </span>
                             </div>
-                            <h3 className="text-base sm:text-lg font-black text-[#162419]">{srv.title}</h3>
-                            <p className="text-xs text-[#546657] leading-relaxed line-clamp-2">{srv.desc}</p>
+                            <h3 className="break-keep text-base font-black text-[#162419]">
+                              {srv.title}
+                            </h3>
+                            <p className="break-keep text-xs text-[#546657] leading-relaxed line-clamp-2">
+                              {srv.desc}
+                            </p>
                           </div>
                           <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#2f6f44] group-hover:translate-x-1 transition-transform pt-1">
                             <span>{srv.cta}</span>
                             <ArrowRight className="w-3.5 h-3.5" />
                           </span>
                         </div>
-                        <div className="h-44 lg:h-auto lg:w-7/12 overflow-hidden bg-[#e3f0e5]">
-                          <img src={srv.image} alt={srv.title} loading="lazy" decoding="async" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+                        <div className="h-36 lg:h-auto lg:w-7/12 overflow-hidden bg-[#e3f0e5]">
+                          <img
+                            src={srv.image}
+                            alt={srv.title}
+                            loading="lazy"
+                            decoding="async"
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                          />
                         </div>
                       </div>
                     </Link>
@@ -472,7 +724,6 @@ export default function HomePage({ onOpenLogin, onLogin }) {
             })}
           </div>
         </section>
-
         {/* FAQ */}
         <section className="max-w-4xl mx-auto space-y-6 rounded-3xl border border-[#d7e2d8] bg-[#fbfdfb] p-6 shadow-xs md:p-9">
           <div className="text-center space-y-1">
@@ -503,6 +754,7 @@ export default function HomePage({ onOpenLogin, onLogin }) {
             })}
           </div>
         </section>
+
         {/* 하단 CTA 배너 */}
         <section className="max-w-6xl mx-auto bg-[#162419] text-white rounded-3xl p-8 md:p-12 flex flex-col md:flex-row items-center justify-between gap-6">
           <div className="space-y-2 text-center md:text-left">
@@ -620,4 +872,3 @@ export default function HomePage({ onOpenLogin, onLogin }) {
     </div>
   );
 }
-
