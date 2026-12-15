@@ -84,7 +84,19 @@ function SectionHeading({ eyebrow, title, description, action }) {
   )
 }
 
-function DocumentPreviewModal({ title, subtitle, onClose, children, variant = '' }) {
+function printDocumentPreview() {
+  const paper = document.querySelector('.document-preview-body .resume-template-paper, .document-preview-body .cover-letter-template-paper, .mypage-content .resume-template-paper, .mypage-content .cover-letter-template-paper')
+  if (!paper) return
+  const printWindow = window.open('', '_blank', 'width=900,height=1000')
+  if (!printWindow) return
+  const styles = [...document.querySelectorAll('link[rel="stylesheet"], style')].map((node) => node.outerHTML).join('\n')
+  printWindow.document.open()
+  printWindow.document.write(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>문서 인쇄</title>${styles}<style>body{margin:0;padding:18px;background:#fff}.resume-template-paper,.cover-letter-template-paper{width:auto!important;max-width:790px!important;margin:0 auto!important;box-shadow:none!important}@media print{body{padding:0}.resume-template-paper,.cover-letter-template-paper{break-inside:avoid}}</style></head><body>${paper.outerHTML}</body></html>`)
+  printWindow.document.close()
+  printWindow.onload = () => { printWindow.focus(); printWindow.print(); printWindow.close() }
+}
+
+function DocumentPreviewModal({ title, subtitle, onClose, children, variant = '', onPrint }) {
   useEffect(() => {
     const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
@@ -102,7 +114,7 @@ function DocumentPreviewModal({ title, subtitle, onClose, children, variant = ''
     <section className={`document-preview-dialog ${variant}`} role="dialog" aria-modal="true" aria-label={`${title} 문서 미리보기`}>
       <header className="document-preview-header">
         <div><span className="eyebrow">DOCUMENT PREVIEW</span><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div>
-        <button className="document-preview-close" type="button" onClick={onClose} aria-label="미리보기 닫기">×</button>
+        <div className="document-preview-header-actions">{onPrint && <button className="button button-outline button-small" type="button" onClick={onPrint}>인쇄</button>}<button className="document-preview-close" type="button" onClick={onClose} aria-label="미리보기 닫기">×</button></div>
       </header>
       <div className="document-preview-body">{children}</div>
     </section>
@@ -291,11 +303,11 @@ function ResumeCard({ resume, onSave, onDownload, downloading, notify, onDelete,
   return <>
   <article className="resume-card" key={resume.id}>
     <div className="resume-card-top"><label className="resource-select"><input aria-label={`${resume.name} 선택`} type="checkbox" checked={selected} onChange={(event) => onToggleSelect(resume.id, event.target.checked)} /></label><span className="resume-document-icon"><Icon name="file" size={23} /></span><span className="resume-tag">이력서</span><button className="record-delete-button" type="button" onClick={() => void onDelete(resume.id, '이력서')} aria-label="이력서를 휴지통으로 이동"><Icon name="trash" size={16} /></button></div>
-    <h3>{resume.name}</h3><p className="resume-headline">{resume.headline || resume.summary || '제목이 등록되지 않았습니다.'}</p>
+    <h3>{resume.headline || resume.name || '제목이 등록되지 않았습니다.'}</h3><p className="resume-headline">지원자 · {resume.name || '이름 미입력'}{resume.summary ? ` · ${shortText(resume.summary, 90)}` : ''}</p>
     {resume.file_name && <p className="resume-filename">원본 파일 · {resume.file_name}</p>}
     {resume.skills?.length > 0 ? <div className="skill-chips">{resume.skills.slice(0, 5).map((skill) => <span key={skill}>{skill}</span>)}{resume.skills.length > 5 && <span>+{resume.skills.length - 5}</span>}</div> : <div className="resume-no-skills">등록된 기술 정보가 없습니다.</div>}
-    <button className="document-preview-button" type="button" onClick={() => setPreviewing(true)}><Icon name="file" size={16} /> 이력서 전체 보기</button>
-    <div className="resume-card-footer"><span>{resume.sections?.experience?.length || 0}개 경력 · {resume.sections?.projects?.length || 0}개 프로젝트</span><div><button className="button button-outline button-small" type="button" onClick={() => onDownload(resume, 'pdf')} disabled={downloading.startsWith(resume.id)}>{downloading === `${resume.id}-pdf` ? '준비 중...' : 'PDF'}</button><button className="button button-outline button-small" type="button" onClick={() => onDownload(resume, 'docx')} disabled={downloading.startsWith(resume.id)}>{downloading === `${resume.id}-docx` ? '준비 중...' : 'Word'}</button></div></div>
+    <button className="document-preview-button" type="button" onClick={() => setPreviewing(true)}><Icon name="file" size={16} /> 이력서 미리보기</button>
+    <div className="resume-card-footer"><span>{resume.sections?.experience?.length || 0}개 경력 · {resume.sections?.projects?.length || 0}개 프로젝트</span><div><button className="button button-outline button-small" type="button" onClick={() => setPreviewing(true)}>인쇄</button><button className="button button-outline button-small" type="button" onClick={() => onDownload(resume, 'pdf')} disabled={downloading.startsWith(resume.id)}>{downloading === `${resume.id}-pdf` ? '준비 중...' : 'PDF'}</button><button className="button button-outline button-small" type="button" onClick={() => onDownload(resume, 'docx')} disabled={downloading.startsWith(resume.id)}>{downloading === `${resume.id}-docx` ? '준비 중...' : 'Word'}</button></div></div>
     <button className="resume-edit-link" type="button" aria-expanded={editing} onClick={() => {
       if (editing) { setEditing(false); return }
       setForm({ name: resume.name, headline: resume.headline || '', summary: resume.summary || '', content: resume.content || '', skills: (resume.skills || []).join(', ') })
@@ -310,7 +322,7 @@ function ResumeCard({ resume, onSave, onDownload, downloading, notify, onDelete,
       <div className="form-actions"><button className="button button-quiet button-small" type="button" onClick={() => setEditing(false)}>취소</button><button className="button button-primary button-small" type="submit" disabled={saving}>{saving ? '저장 중...' : '이력서 저장'}</button></div>
     </form>}
   </article>
-  {previewing && <DocumentPreviewModal title={resume.name} subtitle={resume.headline || '이력서'} onClose={() => setPreviewing(false)} variant="resume-template-modal"><ResumeDetails resume={resume} /></DocumentPreviewModal>}
+  {previewing && <DocumentPreviewModal title={resume.headline || resume.name} subtitle={resume.name || '이력서'} onClose={() => setPreviewing(false)} onPrint={printDocumentPreview} variant="resume-template-modal"><ResumeDetails resume={resume} /></DocumentPreviewModal>}
   </>
 }
 
@@ -382,11 +394,11 @@ function DocumentItem({ document, onSave, onDelete, notify, user, selected, onTo
         <label className="field-label">수정 내용<textarea value={content} onChange={(event) => setContent(event.target.value)} maxLength={20000} rows={9} required /></label>
         <label className="field-label">수정 이유<input value={reason} onChange={(event) => setReason(event.target.value)} maxLength={2000} placeholder="예: 지원 직무에 맞춰 프로젝트 경험을 강조" /></label>
         <div className="form-actions"><button className="button button-quiet button-small" type="button" onClick={() => { setContent(document.content); setReason(document.revision_reason || ''); setEditing(false) }}>취소</button><button className="button button-primary button-small" type="submit" disabled={saving}>{saving ? '저장 중...' : '수정 저장'}</button></div>
-      </form> : <div className={`document-content${document.original_content !== document.content ? ' has-original' : ''}`}><div><h4>현재 내용</h4><p>{document.content}</p></div>{document.original_content !== document.content && <div><h4>원문</h4><p>{document.original_content}</p></div>}<div className="document-actions"><button className="button button-primary button-small" type="button" onClick={() => setPreviewing(true)}>전체 화면으로 보기</button><button className="button button-outline button-small" type="button" onClick={() => { setContent(document.content); setReason(document.revision_reason || ''); setEditing(true) }}>문서 수정</button><button className="button button-quiet button-small" type="button" onClick={toggleRevisions}>{loadingRevisions ? '불러오는 중...' : revisions ? '수정 이력 닫기' : '수정 이력 보기'}</button><button className="record-delete-button document-delete-button" type="button" onClick={() => void onDelete(document.id, '문서')} aria-label="문서를 휴지통으로 이동" title="휴지통으로 이동"><Icon name="trash" size={16} /></button></div></div>}
+      </form> : <div className={`document-content${document.original_content !== document.content ? ' has-original' : ''}`}><div><h4>현재 내용</h4><p>{document.content}</p></div>{document.original_content !== document.content && <div><h4>원문</h4><p>{document.original_content}</p></div>}<div className="document-actions"><button className="button button-primary button-small" type="button" onClick={() => setPreviewing(true)}>전체 화면으로 보기</button>{kind === 'cover_letter' ? <Link className="button button-outline button-small" to="/cover-letter">자소서 작성 페이지에서 수정</Link> : <button className="button button-outline button-small" type="button" onClick={() => { setContent(document.content); setReason(document.revision_reason || ''); setEditing(true) }}>문서 수정</button>}<button className="button button-quiet button-small" type="button" onClick={toggleRevisions}>{loadingRevisions ? '불러오는 중...' : revisions ? '수정 이력 닫기' : '수정 이력 보기'}</button><button className="record-delete-button document-delete-button" type="button" onClick={() => void onDelete(document.id, '문서')} aria-label="문서를 휴지통으로 이동" title="휴지통으로 이동"><Icon name="trash" size={16} /></button></div></div>}
       {revisions && <div className="revision-list"><h4>수정 기록 {revisions.length}건</h4>{revisions.length ? revisions.map((revision) => <article className="revision-item" key={revision.id}><div><b>{dateLabel(revision.created_at)}</b><span>{revision.reason || '수정 이유 미입력'}</span></div><p><strong>이전 내용</strong> · {shortText(revision.previous_content, 240)}</p><p><strong>수정본</strong> · {shortText(revision.content, 420)}</p></article>) : <p className="revision-empty">아직 수정 이력이 없습니다.</p>}</div>}
     </div>
   </details>
-  {previewing && <DocumentPreviewModal title={document.title} subtitle={kind === 'cover_letter' ? '자기소개서' : kind === 'resume_note' ? '이력서 메모' : '문서'} onClose={() => setPreviewing(false)} variant={kind === 'cover_letter' ? 'cover-letter-template-modal' : ''}>
+  {previewing && <DocumentPreviewModal title={document.title} subtitle={kind === 'cover_letter' ? '자기소개서' : kind === 'resume_note' ? '이력서 메모' : '문서'} onClose={() => setPreviewing(false)} onPrint={kind === 'cover_letter' ? printDocumentPreview : undefined} variant={kind === 'cover_letter' ? 'cover-letter-template-modal' : ''}>
     {kind === 'cover_letter' ? <CoverLetterPreview documents={[document]} applicantName={user?.name} /> : <>
       <div className="document-reading-paper"><h3>현재 내용</h3><pre>{document.content}</pre></div>
       {document.original_content !== document.content && <div className="document-reading-paper document-reading-original"><h3>원문</h3><pre>{document.original_content}</pre></div>}
@@ -415,7 +427,7 @@ function DocumentsView({ documents, resumes, error, onRetry, onSave, onDelete, o
     <ResourceError error={error} onRetry={onRetry} />
     <BulkDeleteToolbar items={documents} selectedIds={selectedIds} setSelectedIds={setSelectedIds} onDeleteMany={onDeleteMany} label="문서" />
     {documents.length > 0 && <div className="document-library-bar"><div><b>내 문서 보관함</b><span>총 {documents.length}개</span></div><div className="document-filter-list" role="group" aria-label="문서 종류 필터">{filters.map((item) => <button type="button" key={item.id} className={filter === item.id ? 'active' : ''} onClick={() => changeFilter(item.id)}>{item.label}{item.id === 'all' ? ` ${documents.length}` : ` ${documents.filter((document) => documentKind(document) === item.id).length}`}</button>)}</div></div>}
-    {showCombinedCoverLetter && <><CoverLetterPreview documents={coverLetters} applicantName={user?.name} targetRole={coverLetterRole} /><div className="profile-ai-guidance" style={{ marginTop: 12 }}><Icon name="alert" size={16} /><p>AI가 생성한 이력서 및 자기소개서는 참고용 초안이므로, 본인의 실제 경험과 사실에 부합하는지 반드시 확인 후 수정하여 사용하시기 바랍니다.</p></div><section className="cover-letter-edit-panel" style={{ marginTop: 12, padding: 14, border: '1px solid #e4ece7', borderRadius: 12, background: '#fff' }}><h3>자소서 문항별 수정·삭제</h3><div className="document-list" style={{ marginTop: 12 }}>{coverLetters.map((document) => <DocumentItem document={document} key={document.id} onSave={onSave} onDelete={onDelete} notify={notify} user={user} selected={selectedIds.includes(document.id)} onToggleSelect={(id, checked) => setSelectedIds((current) => checked ? [...current, id] : current.filter((item) => item !== id))} />)}</div></section></>}
+    {showCombinedCoverLetter && <><div className="cover-letter-preview-actions"><span>저장된 자기소개서 미리보기</span><button className="button button-outline button-small" type="button" onClick={printDocumentPreview}>인쇄</button></div><CoverLetterPreview documents={coverLetters} applicantName={user?.name} targetRole={coverLetterRole} /><div className="profile-ai-guidance" style={{ marginTop: 12 }}><Icon name="alert" size={16} /><p>AI가 생성한 이력서 및 자기소개서는 참고용 초안이므로, 본인의 실제 경험과 사실에 부합하는지 반드시 확인 후 수정하여 사용하시기 바랍니다.</p></div><section className="cover-letter-edit-panel" style={{ marginTop: 12, padding: 14, border: '1px solid #e4ece7', borderRadius: 12, background: '#fff' }}><h3>자소서 문항별 수정·삭제</h3><p>기업별 자기소개서는 각각 저장됩니다. 수정은 자소서 작성 페이지에서 진행하세요.</p><div className="document-list" style={{ marginTop: 12 }}>{coverLetters.map((document) => <DocumentItem document={document} key={document.id} onSave={onSave} onDelete={onDelete} notify={notify} user={user} selected={selectedIds.includes(document.id)} onToggleSelect={(id, checked) => setSelectedIds((current) => checked ? [...current, id] : current.filter((item) => item !== id))} />)}</div><Link className="button button-primary button-small" to="/cover-letter">자소서 작성 페이지 열기</Link></section></>}
     {visibleDocumentRecords.length > 0 ? <div className="document-list">{visibleDocumentRecords.map((document) => <DocumentItem document={document} key={document.id} onSave={onSave} onDelete={onDelete} notify={notify} user={user} selected={selectedIds.includes(document.id)} onToggleSelect={(id, checked) => setSelectedIds((current) => checked ? [...current, id] : current.filter((item) => item !== id))} />)}</div> : documents.length === 0 ? <div className="panel empty-state"><span className="empty-icon"><Icon name="edit" size={23} /></span><h3>저장된 문서가 없습니다</h3><p>자소서 작성 페이지에서 작성하고 저장하면 이곳에서 한 번에 볼 수 있습니다.</p><Link className="button button-outline button-small" to="/cover-letter">자소서 작성하기</Link></div> : !showCombinedCoverLetter && <div className="panel empty-state"><span className="empty-icon"><Icon name="edit" size={23} /></span><h3>이 종류로 저장된 문서가 없습니다</h3><p>다른 종류를 선택해 확인해 보세요.</p></div>}
   </>
 }
@@ -456,6 +468,7 @@ function SavedJobCard({ job, resumes, analyses, onAnalyze, onDelete, selected, o
     <div className="saved-job-card-top"><label className="resource-select"><input aria-label={`${job.company} ${job.title} 선택`} type="checkbox" checked={selected} onChange={(event) => onToggleSelect(job.id, event.target.checked)} /></label><span className="saved-job-card-icon"><Icon name="briefcase" size={19} /></span><div className="saved-job-heading"><span>{job.company || '회사명 미입력'}</span><h3>{job.title || '모집 직무 미입력'}</h3></div><button className="record-delete-button" type="button" onClick={() => void onDelete(job.id, '공고')} aria-label="공고를 휴지통으로 이동" title="휴지통으로 이동"><Icon name="trash" size={16} /></button></div>
     <div className="saved-job-requirements"><h4>기업 요구 자격 · 역량 · 스킬</h4><div className="saved-job-requirement-grid"><section><b>필수 스킬</b>{requirementChips(requiredSkills, 'saved-job-chips-company', 'skills')}</section><section><b>필수 자격</b>{requirementChips(requiredQualifications, 'saved-job-chips-company', 'qualifications')}</section><section><b>우대 사항</b>{requirementChips(preferredQualifications, 'saved-job-chips-company', 'preferred')}</section></div></div>
     <p className="saved-job-description">{shortText(description, 210) || '등록된 공고 내용이 없습니다.'}</p>
+    {job.company_info && <section className="saved-job-company-facts"><div><b>연봉·처우</b><span>{job.company_info.match(/(?:연봉|급여|성과급)[^\n]*/i)?.[0] || '확인된 정보 없음'}</span></div><div><b>복지</b><span>{job.company_info.match(/(?:복지|복리후생)[^\n]*/i)?.[0] || '공고·출처 정보 확인'}</span></div><div><b>기업 정보·평판</b><span>{job.company_info_status === 'verified' ? shortText(job.company_info, 120) : '출처 확인이 필요한 참고 정보입니다.'}</span></div></section>}
     {description.length > 210 && <details className="saved-job-full-text"><summary>공고 내용 전체 보기</summary><p>{description}</p></details>}
     {resumes.length > 0 ? <div className="saved-job-analysis-control"><label className="field-label">비교할 내 이력서<span className="saved-job-select-wrap"><select value={effectiveResumeId} onChange={(event) => setResumeId(event.target.value)}><option value="">이력서를 선택하세요</option>{resumes.map((item) => <option value={item.id} key={item.id}>{item.name}{item.headline ? ` · ${item.headline}` : ''}</option>)}</select><Icon className="saved-job-select-chevron" name="chevron" size={16} /></span></label><button className="button button-primary button-small" type="button" onClick={() => void runAnalysis()} disabled={analyzing || !effectiveResumeId}>{analyzing ? '비교 중…' : analysis ? '다시 분석' : '이력서와 분석'}</button></div> : <div className="saved-job-no-resume"><span>내 이력서가 있어야 공고 요건과 역량을 비교할 수 있습니다.</span><button type="button" onClick={onOpenResumes}>이력서 등록</button></div>}
     {analysisError && <p className="saved-job-analysis-error" role="alert">{analysisError}</p>}
@@ -899,7 +912,6 @@ export default function MyPage({ user, onUserUpdate, onReauth }) {
     return trashAction(ids, 'delete', true)
   }
 
-  const selectedNav = navItems.find(([id]) => id === section) || navItems[0]
   return (
     <main className="mypage-shell">
       <div className="mypage-container">
@@ -911,7 +923,7 @@ export default function MyPage({ user, onUserUpdate, onReauth }) {
         </aside>
 
         <div className="mypage-content">
-          <div className="mypage-topline"><div className="mypage-page-label"><b>{selectedNav[1]}</b></div><div className="topline-right"><span className="sync-label"><span /> 저장 계정</span><button className="icon-button refresh-button" type="button" onClick={retry} disabled={loading} aria-label="자료 새로고침" title="새로고침"><span className={loading ? 'refresh-spinning' : ''}>↻</span></button></div></div>
+          <div className="mypage-topline"><div className="topline-right"><span className="sync-label"><span /> 저장 계정</span><button className="icon-button refresh-button" type="button" onClick={retry} disabled={loading} aria-label="자료 새로고침" title="새로고침"><span className={loading ? 'refresh-spinning' : ''}>↻</span></button></div></div>
           {sessionExpired && <div className="session-alert" role="alert"><Icon name="alert" size={18} /><span>로그인 정보가 만료되었습니다. 다시 로그인해 주세요.</span><button type="button" onClick={onReauth}>다시 로그인</button></div>}
           {loading && <div className="loading-line"><span className="loader loader-small" /> 저장한 자료를 불러오는 중...</div>}
 
