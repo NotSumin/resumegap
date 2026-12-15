@@ -6,49 +6,6 @@ import {
 } from 'lucide-react';
 import HeroMotionStage from '../components/HeroMotionStage';
 import { apiRequest } from '../api.js';
-import { useCareer } from '../CareerContext.js';
-
-async function getGuestSessionStats(visitId) {
-  try {
-    return await apiRequest('/stats/guest/visit', {
-      method: 'POST',
-      body: { visit_id: visitId },
-    });
-  } catch {
-    try {
-      return await apiRequest('/stats/guest');
-    } catch {
-      // Older local API processes may not yet have guest statistics routes.
-      // These list endpoints are already scoped to the current guest cookie.
-      const [resumes, documents, analyses, interviews] = await Promise.all([
-        apiRequest('/resumes'),
-        apiRequest('/documents'),
-        apiRequest('/analyses'),
-        apiRequest('/interviews'),
-      ]);
-      const analysisRecords = Array.isArray(analyses) ? analyses : [];
-      const jobIds = [...new Set(analysisRecords.map((item) => item.job_id).filter(Boolean))];
-      const analyzedJobs = await Promise.all(jobIds.map((id) => apiRequest(`/jobs/${encodeURIComponent(id)}`).catch(() => null)));
-      const companies = new Set(analyzedJobs.map((item) => item?.company?.trim().toLocaleLowerCase()).filter(Boolean));
-      const documentRecords = Array.isArray(documents) ? documents : [];
-      return {
-        resumes: Array.isArray(resumes) ? resumes.length : 0,
-        jobs: jobIds.length,
-        analyses: analysisRecords.length,
-        documents: documentRecords.length,
-        cover_letters: documentRecords.filter((item) => String(item.title || '').trim().startsWith('자소서:') || String(item.title || '').trim().startsWith('자기소개서:')).length,
-        interviews: Array.isArray(interviews) ? interviews.filter((item) => item.completed).length : 0,
-        visits: 0,
-        companies: companies.size,
-        activities: (Array.isArray(resumes) ? resumes.length : 0)
-          + documentRecords.length
-          + jobIds.length
-          + analysisRecords.length
-          + (Array.isArray(interviews) ? interviews.filter((item) => item.completed).length : 0),
-      };
-    }
-  }
-}
 
 const SERVICES = [
   {
@@ -135,7 +92,6 @@ const FAQS = [
     a: '네, 원하는 문장만 골라 반영할 수 있어요. 교정 결과에서 제안과 수정 이유를 확인한 다음 필요한 항목만 적용해 주세요. 경험이나 수치처럼 사실에 관한 내용은 제출 전에 직접 확인하시는 게 좋습니다.',
   },
 ];
-
 function RevealOnScroll({ children, delay = 0, className = '' }) {
   const ref = useRef(null);
   const [visible, setVisible] = useState(false);
@@ -167,11 +123,69 @@ function RevealOnScroll({ children, delay = 0, className = '' }) {
     </div>
   );
 }
+
+function RandomRollNumber({ target, suffix, isLoaded }) {
+  const [displayValue, setDisplayValue] = useState(0);
+  const [started, setStarted] = useState(false);
+  const spanRef = useRef(null);
+
+  useEffect(() => {
+    const el = spanRef.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setStarted(true);
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.2 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!started || !isLoaded) return;
+
+    const finalNum = Math.max(0, Number(target) || 0);
+    const digits = Math.max(2, String(finalNum).length);
+    const minRand = digits <= 2 ? 10 : 10 ** (digits - 1);
+    const maxRand = 10 ** digits - 1;
+
+    const durationMs = 2000;
+    const startTime = performance.now();
+
+    const timer = setInterval(() => {
+      const elapsed = performance.now() - startTime;
+      if (elapsed >= durationMs) {
+        setDisplayValue(finalNum);
+        clearInterval(timer);
+        return;
+      }
+      const nextRand = Math.floor(Math.random() * (maxRand - minRand + 1)) + minRand;
+      setDisplayValue(nextRand);
+    }, 40);
+
+    return () => clearInterval(timer);
+  }, [started, isLoaded, target]);
+
+  return (
+    <span ref={spanRef} className="tabular-nums">
+      {displayValue.toLocaleString('ko-KR')}
+      {suffix}
+    </span>
+  );
+}
+
 export default function HomePage({ onOpenLogin, onLogin }) {
-  const { user } = useCareer() || {};
-  const isMember = Boolean(user);
   const [openFaq, setOpenFaq] = useState(0);
-  const [stats, setStats] = useState(null);
+  const [coachingStats, setCoachingStats] = useState({
+    memberCount: 0,
+    todayVisitors: 0,
+    totalAiCoaching: 0,
+  });
+  const [statsLoaded, setStatsLoaded] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [chatInput, setChatInput] = useState('');
   const [chatLoading, setChatLoading] = useState(false);
@@ -181,9 +195,6 @@ export default function HomePage({ onOpenLogin, onLogin }) {
   const [isDarkSection, setIsDarkSection] = useState(false);
   const contentRef = useRef(null);
   const servicesSectionRef = useRef(null);
-  const guestVisitIdRef = useRef(
-    globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`
-  );
 
   useEffect(() => {
     const target = servicesSectionRef.current;
@@ -204,36 +215,29 @@ export default function HomePage({ onOpenLogin, onLogin }) {
 
   useEffect(() => {
     let active = true;
-    const statsRequest = isMember
-      ? Promise.allSettled([apiRequest('/stats'), apiRequest('/interviews')]).then(([statsResult, interviewResult]) => {
-          const publicStats = statsResult.status === 'fulfilled' ? statsResult.value : {};
-          const interviewRecords = interviewResult.status === 'fulfilled' ? interviewResult.value : null;
-          return {
-            ...publicStats,
-            // /interviews is scoped to the signed-in account. Only sessions the
-            // user explicitly completed belong in this personal home-page count.
-            interviews: Array.isArray(interviewRecords)
-              ? interviewRecords.filter((item) => item.completed === true).length
-              : null,
-          };
-        })
-      : getGuestSessionStats(guestVisitIdRef.current);
-    statsRequest
-      .then((result) => {
-        if (active) setStats(result);
+    const visitKey = 'goodvibe_main_visit_tracked';
+    const track = sessionStorage.getItem(visitKey) ? 0 : 1;
+
+    apiRequest(`/stats/overview?track=${track}&path=/`)
+      .then((data) => {
+        if (track === 1) sessionStorage.setItem(visitKey, '1');
+        if (active) {
+          setCoachingStats({
+            memberCount: data?.member_count ?? 0,
+            todayVisitors: data?.today_visitors ?? 0,
+            totalAiCoaching: data?.total_ai_coaching ?? 0,
+          });
+        }
       })
-      .catch(() => {
-        if (active) setStats({});
+      .catch(() => {})
+      .finally(() => {
+        if (active) setStatsLoaded(true);
       });
+
     return () => {
       active = false;
     };
-  }, [isMember]);
-
-  const savedResumeAndCoverLetterCount = stats?.resumes == null || stats?.cover_letters == null
-    ? null
-    : stats.resumes + stats.cover_letters;
-  const primaryMetricCount = isMember ? savedResumeAndCoverLetterCount : stats?.activities;
+  }, []);
 
   const sendChatMessage = async (event) => {
     event.preventDefault();
@@ -255,11 +259,6 @@ export default function HomePage({ onOpenLogin, onLogin }) {
       setChatLoading(false);
     }
   };
-
-  const handleHeroClick = () => {
-    contentRef.current?.scrollIntoView({ behavior: 'smooth' });
-  };
-
   return (
     <div
       className={`pb-20 transition-colors duration-700 ease-in-out ${
@@ -269,39 +268,44 @@ export default function HomePage({ onOpenLogin, onLogin }) {
       <HeroMotionStage />
 
       <div ref={contentRef} className="max-w-7xl mx-auto px-4 md:px-6 space-y-24 pt-20 scroll-mt-16">
-        {/* 준비 기록과 사용 가이드를 하나의 블록으로 안내 */}
+        {/* 굿바이브 코칭 내역과 사용 가이드를 하나의 블록으로 안내 */}
         <RevealOnScroll>
           <section className="max-w-6xl mx-auto rounded-3xl border border-[#d7e2d8] bg-[#fbfdfb] p-6 shadow-xs md:p-9">
             <div className="text-center">
               <span className="text-xs font-extrabold text-[#2f6f44] tracking-widest uppercase">PROVEN PERFORMANCE</span>
               <h2 className="mt-1 text-xl font-black text-[#162419] md:text-2xl">
-                {isMember ? '굿바이브에 저장된 준비 기록' : '이번 방문 준비 기록'}
+                굿바이브 코칭 내역
               </h2>
-              {!isMember && <p className="mt-2 text-xs text-[#718278]">이번 브라우저에서 진행한 작업 수예요. 비회원 자료는 저장되지 않습니다.</p>}
             </div>
 
             <div className="mt-7 grid grid-cols-1 md:grid-cols-3 gap-5 text-center divide-y md:divide-y-0 md:divide-x divide-[#e3f0e5]">
-                <div className="pt-4 md:pt-0 space-y-1">
-                  <div className="inline-flex p-2.5 bg-[#e3f0e5] text-[#2f6f44] rounded-xl mb-1">
-                    {isMember ? <Users className="w-5 h-5" /> : <Target className="w-5 h-5" />}
-                  </div>
-                  <p className={`text-3xl md:text-4xl font-black ${primaryMetricCount > 0 ? 'text-[#2f6f44]' : 'text-[#162419]'}`}>{primaryMetricCount == null ? '—' : `${primaryMetricCount.toLocaleString()}건`}</p>
-                  <p className="text-xs font-bold text-[#546657]">{isMember ? '저장된 이력서 · 자소서' : '이번 방문 활동'}</p>
+              <div className="pt-4 md:pt-0 space-y-1">
+                <div className="inline-flex p-2.5 bg-[#e3f0e5] text-[#2f6f44] rounded-xl mb-1">
+                  <Users className="w-5 h-5" />
                 </div>
-                <div className="pt-4 md:pt-0 space-y-1">
-                  <div className="inline-flex p-2.5 bg-[#e3f0e5] text-[#2f6f44] rounded-xl mb-1">
-                    <Award className="w-5 h-5" />
-                  </div>
-                  <p className={`text-3xl md:text-4xl font-black ${stats?.companies > 0 ? 'text-[#2f6f44]' : 'text-[#162419]'}`}>{stats?.companies == null ? '—' : `${stats.companies.toLocaleString()}곳`}</p>
-                  <p className="text-xs font-bold text-[#546657]">{isMember ? '분석된 채용 기업' : '분석한 채용 기업'}</p>
+                <p className={`text-3xl md:text-4xl font-black ${coachingStats.memberCount > 0 ? 'text-[#2f6f44]' : 'text-[#162419]'}`}>
+                  <RandomRollNumber target={coachingStats.memberCount} suffix="명" isLoaded={statsLoaded} />
+                </p>
+                <p className="text-xs font-bold text-[#546657]">회원수</p>
+              </div>
+              <div className="pt-4 md:pt-0 space-y-1">
+                <div className="inline-flex p-2.5 bg-[#e3f0e5] text-[#2f6f44] rounded-xl mb-1">
+                  <Award className="w-5 h-5" />
                 </div>
-                <div className="pt-4 md:pt-0 space-y-1">
-                  <div className="inline-flex p-2.5 bg-[#e3f0e5] text-[#2f6f44] rounded-xl mb-1">
-                    <TrendingUp className="w-5 h-5" />
-                  </div>
-                  <p className={`text-3xl md:text-4xl font-black ${stats?.interviews > 0 ? 'text-[#2f6f44]' : 'text-[#162419]'}`}>{stats?.interviews == null ? '—' : `${stats.interviews.toLocaleString()}회`}</p>
-                  <p className="text-xs font-bold text-[#546657]">완료한 면접 연습</p>
+                <p className={`text-3xl md:text-4xl font-black ${coachingStats.todayVisitors > 0 ? 'text-[#2f6f44]' : 'text-[#162419]'}`}>
+                  <RandomRollNumber target={coachingStats.todayVisitors} suffix="회" isLoaded={statsLoaded} />
+                </p>
+                <p className="text-xs font-bold text-[#546657]">오늘 접속자 수</p>
+              </div>
+              <div className="pt-4 md:pt-0 space-y-1">
+                <div className="inline-flex p-2.5 bg-[#e3f0e5] text-[#2f6f44] rounded-xl mb-1">
+                  <TrendingUp className="w-5 h-5" />
                 </div>
+                <p className={`text-3xl md:text-4xl font-black ${coachingStats.totalAiCoaching > 0 ? 'text-[#2f6f44]' : 'text-[#162419]'}`}>
+                  <RandomRollNumber target={coachingStats.totalAiCoaching} suffix="회" isLoaded={statsLoaded} />
+                </p>
+                <p className="text-xs font-bold text-[#546657]">총 ai 코칭 횟수</p>
+              </div>
             </div>
 
             <div className="mt-8 border-t border-[#e3f0e5] pt-7 md:mt-9 md:pt-8">
@@ -468,60 +472,60 @@ export default function HomePage({ onOpenLogin, onLogin }) {
             })}
           </div>
         </section>
+
         {/* FAQ */}
-          <section className="max-w-4xl mx-auto space-y-6 rounded-3xl border border-[#d7e2d8] bg-[#fbfdfb] p-6 shadow-xs md:p-9">
-            <div className="text-center space-y-1">
-              <span className="text-xs font-extrabold text-[#2f6f44] tracking-widest uppercase">FAQ</span>
-              <h2 className="text-2xl font-black text-[#162419]">자주 묻는 질문</h2>
-            </div>
+        <section className="max-w-4xl mx-auto space-y-6 rounded-3xl border border-[#d7e2d8] bg-[#fbfdfb] p-6 shadow-xs md:p-9">
+          <div className="text-center space-y-1">
+            <span className="text-xs font-extrabold text-[#2f6f44] tracking-widest uppercase">FAQ</span>
+            <h2 className="text-2xl font-black text-[#162419]">자주 묻는 질문</h2>
+          </div>
 
-            <div className="space-y-3">
-              {FAQS.map((faq, idx) => {
-                const opened = openFaq === idx;
-                return (
-                  <div key={idx} className="bg-[#fbfdfb] rounded-2xl border border-[#d7e2d8] overflow-hidden">
-                    <button
-                      type="button"
-                      onClick={() => setOpenFaq(opened ? -1 : idx)}
-                      className="w-full p-5 flex justify-between items-center text-left font-extrabold text-sm text-[#162419] cursor-pointer"
-                    >
-                      <span>Q. {faq.q}</span>
-                      {opened ? <ChevronUp className="w-4 h-4 text-[#2f6f44] shrink-0" /> : <ChevronDown className="w-4 h-4 text-[#546657] shrink-0" />}
-                    </button>
-                    {opened && (
-                      <div className="px-5 pb-5 pt-2 text-xs text-[#546657] leading-relaxed border-t border-[#e3f0e5]">
-                        {faq.a}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-
+          <div className="space-y-3">
+            {FAQS.map((faq, idx) => {
+              const opened = openFaq === idx;
+              return (
+                <div key={idx} className="bg-[#fbfdfb] rounded-2xl border border-[#d7e2d8] overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setOpenFaq(opened ? -1 : idx)}
+                    className="w-full p-5 flex justify-between items-center text-left font-extrabold text-sm text-[#162419] cursor-pointer"
+                  >
+                    <span>Q. {faq.q}</span>
+                    {opened ? <ChevronUp className="w-4 h-4 text-[#2f6f44] shrink-0" /> : <ChevronDown className="w-4 h-4 text-[#546657] shrink-0" />}
+                  </button>
+                  {opened && (
+                    <div className="px-5 pb-5 pt-2 text-xs text-[#546657] leading-relaxed border-t border-[#e3f0e5]">
+                      {faq.a}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
         {/* 하단 CTA 배너 */}
-          <section className="max-w-6xl mx-auto bg-[#162419] text-white rounded-3xl p-8 md:p-12 flex flex-col md:flex-row items-center justify-between gap-6">
-            <div className="space-y-2 text-center md:text-left">
-              <h2 className="text-xl md:text-2xl font-black">고민하지 말고, 굿바이브와 함께 지금 시작하세요.</h2>
-              <p className="text-xs text-[#b5d9be]">로그인하시면 작성 중인 이력서와 자기소개서를 언제든 이어서 관리할 수 있습니다.</p>
-            </div>
-            <div className="flex flex-wrap gap-3 shrink-0">
-              <button
-                type="button"
-                onClick={onOpenLogin || onLogin}
-                className="px-6 py-3.5 bg-white text-[#162419] hover:bg-[#e3f0e5] rounded-xl text-xs font-extrabold transition cursor-pointer"
-              >
-                로그인하고 시작하기
-              </button>
-              <Link
-                to="/resume-builder"
-                className="px-6 py-3.5 bg-[#2f6f44] hover:bg-[#3a8553] text-white rounded-xl text-xs font-extrabold transition"
-              >
-                이력서 바로 작성
-              </Link>
-            </div>
-          </section>
-    </div>
+        <section className="max-w-6xl mx-auto bg-[#162419] text-white rounded-3xl p-8 md:p-12 flex flex-col md:flex-row items-center justify-between gap-6">
+          <div className="space-y-2 text-center md:text-left">
+            <h2 className="text-xl md:text-2xl font-black">고민하지 말고, 굿바이브와 함께 지금 시작하세요.</h2>
+            <p className="text-xs text-[#b5d9be]">로그인하시면 작성 중인 이력서와 자기소개서를 언제든 이어서 관리할 수 있습니다.</p>
+          </div>
+          <div className="flex flex-wrap gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={onOpenLogin || onLogin}
+              className="px-6 py-3.5 bg-white text-[#162419] hover:bg-[#e3f0e5] rounded-xl text-xs font-extrabold transition cursor-pointer"
+            >
+              로그인하고 시작하기
+            </button>
+            <Link
+              to="/resume-builder"
+              className="px-6 py-3.5 bg-[#2f6f44] hover:bg-[#3a8553] text-white rounded-xl text-xs font-extrabold transition"
+            >
+              이력서 바로 작성
+            </Link>
+          </div>
+        </section>
+      </div>
 
       {/* 우측 하단 챗봇 */}
       <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end gap-3">
@@ -612,11 +616,8 @@ export default function HomePage({ onOpenLogin, onLogin }) {
             </div>
           )}
         </button>
-
-
-
-
       </div>
     </div>
   );
 }
+
