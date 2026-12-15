@@ -1,8 +1,8 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
   FileText, PenTool, Target, MessageSquareHeart, ArrowRight,
-  ChevronDown, ChevronUp, Award, Users, TrendingUp
+  ChevronDown, ChevronUp, Users, Eye, Sparkles
 } from 'lucide-react';
 import HeroMotionStage from '../components/HeroMotionStage';
 
@@ -90,11 +90,104 @@ const FAQS = [
     a: '네! 우측 AI 코치에서 맞춤법 교정, 띄어쓰기, 결론부 실행력 보강 등 고친 이유와 함께 항목별 카드로 분리해 보여드리므로 원하는 항목만 [이 부분만 적용] 버튼으로 선택 반영할 수 있습니다.',
   },
 ];
+function RandomRollNumber({ target, suffix, isLoaded }) {
+  const [displayValue, setDisplayValue] = useState(0);
+  const [started, setStarted] = useState(false);
+  const spanRef = useRef(null);
+
+  useEffect(() => {
+    const el = spanRef.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setStarted(true);
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.2 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!started || !isLoaded) return;
+
+    const finalNum = Math.max(0, Number(target) || 0);
+    const digits = Math.max(2, String(finalNum).length);
+    const minRand = digits <= 2 ? 10 : 10 ** (digits - 1);
+    const maxRand = 10 ** digits - 1;
+
+    const durationMs = 2000;
+    const startTime = performance.now();
+
+    const timer = setInterval(() => {
+      const elapsed = performance.now() - startTime;
+      if (elapsed >= durationMs) {
+        setDisplayValue(finalNum);
+        clearInterval(timer);
+        return;
+      }
+      const nextRand = Math.floor(Math.random() * (maxRand - minRand + 1)) + minRand;
+      setDisplayValue(nextRand);
+    }, 40);
+
+    return () => clearInterval(timer);
+  }, [started, isLoaded, target]);
+
+  return (
+    <span ref={spanRef} className="tabular-nums">
+      {displayValue.toLocaleString('ko-KR')}
+      {suffix}
+    </span>
+  );
+}
 
 export default function HomePage({ onOpenLogin }) {
   const [activeTab, setActiveTab] = useState(0);
   const [openFaq, setOpenFaq] = useState(0);
+  const [coachingStats, setCoachingStats] = useState({
+    memberCount: 0,
+    todayVisitors: 0,
+    totalAiCoaching: 0,
+  });
+  const [statsLoaded, setStatsLoaded] = useState(false);
   const contentRef = useRef(null);
+
+  useEffect(() => {
+    let active = true;
+    const visitKey = 'goodvibe_main_visit_tracked';
+    const track = sessionStorage.getItem(visitKey) ? 0 : 1;
+
+    const loadOverview = async () => {
+      try {
+        let res = await fetch(`http://localhost:8000/api/stats/overview?track=${track}&path=/`);
+        if (res.status === 404) {
+          res = await fetch(`http://localhost:8000/stats/overview?track=${track}&path=/`);
+        }
+        if (!res.ok) throw new Error('코칭 내역 집계 조회 실패');
+        if (track === 1) sessionStorage.setItem(visitKey, '1');
+        const data = await res.json();
+        if (active) {
+          setCoachingStats({
+            memberCount: data.member_count ?? 0,
+            todayVisitors: data.today_visitors ?? 0,
+            totalAiCoaching: data.total_ai_coaching ?? 0,
+          });
+        }
+      } catch (err) {
+        console.error(err);
+      } finally {
+        if (active) setStatsLoaded(true);
+      }
+    };
+
+    loadOverview();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleHeroClick = () => {
     contentRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -102,7 +195,6 @@ export default function HomePage({ onOpenLogin }) {
 
   const currentService = SERVICE_TABS[activeTab];
   const CurrentIcon = currentService.icon;
-
   return (
     <div className="pb-20">
       <div onClick={handleHeroClick} title="클릭하면 아래 서비스 소개로 이동합니다" className="cursor-pointer">
@@ -115,7 +207,7 @@ export default function HomePage({ onOpenLogin }) {
             <div className="text-center mb-8">
               <span className="text-xs font-extrabold text-[#2f6f44] tracking-widest uppercase">PROVEN PERFORMANCE</span>
               <h2 className="text-xl md:text-2xl font-black text-[#162419] mt-1">
-                굿바이브와 함께 만든 확실한 서류 · 면접 성과
+                굿바이브 코칭 내역
               </h2>
             </div>
 
@@ -124,22 +216,28 @@ export default function HomePage({ onOpenLogin }) {
                 <div className="inline-flex p-2.5 bg-[#e3f0e5] text-[#2f6f44] rounded-xl mb-1">
                   <Users className="w-5 h-5" />
                 </div>
-                <p className="text-3xl md:text-4xl font-black text-[#162419]">2,309건+</p>
-                <p className="text-xs font-bold text-[#546657]">누적 AI 이력서 · 자소서 진단 완료</p>
+                <p className="text-3xl md:text-4xl font-black text-[#162419]">
+                  <RandomRollNumber target={coachingStats.memberCount} suffix="명" isLoaded={statsLoaded} />
+                </p>
+                <p className="text-xs font-bold text-[#546657]">회원수</p>
               </div>
               <div className="pt-4 md:pt-0 space-y-1">
                 <div className="inline-flex p-2.5 bg-[#e3f0e5] text-[#2f6f44] rounded-xl mb-1">
-                  <Award className="w-5 h-5" />
+                  <Eye className="w-5 h-5" />
                 </div>
-                <p className="text-3xl md:text-4xl font-black text-[#2f6f44]">446곳+</p>
-                <p className="text-xs font-bold text-[#546657]">주요 대기업 · 중견 · 외국계 합격 배출</p>
+                <p className="text-3xl md:text-4xl font-black text-[#2f6f44]">
+                  <RandomRollNumber target={coachingStats.todayVisitors} suffix="회" isLoaded={statsLoaded} />
+                </p>
+                <p className="text-xs font-bold text-[#546657]">오늘 접속자 수</p>
               </div>
               <div className="pt-4 md:pt-0 space-y-1">
                 <div className="inline-flex p-2.5 bg-[#e3f0e5] text-[#2f6f44] rounded-xl mb-1">
-                  <TrendingUp className="w-5 h-5" />
+                  <Sparkles className="w-5 h-5" />
                 </div>
-                <p className="text-3xl md:text-4xl font-black text-[#162419]">96.4%</p>
-                <p className="text-xs font-bold text-[#546657]">서류 전형 완성도 향상 만족도</p>
+                <p className="text-3xl md:text-4xl font-black text-[#162419]">
+                  <RandomRollNumber target={coachingStats.totalAiCoaching} suffix="회" isLoaded={statsLoaded} />
+                </p>
+                <p className="text-xs font-bold text-[#546657]">총 ai 코칭 횟수</p>
               </div>
             </div>
           </div>
@@ -212,6 +310,7 @@ export default function HomePage({ onOpenLogin }) {
             </Link>
           </div>
         </section>
+
         <section className="max-w-6xl mx-auto space-y-10">
           <div className="text-center space-y-2">
             <span className="text-xs font-extrabold text-[#2f6f44] tracking-widest uppercase">HOW TO USE</span>

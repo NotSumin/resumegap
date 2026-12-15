@@ -1,5 +1,6 @@
-from datetime import datetime, timezone
-from uuid import uuid4
+from datetime import date, datetime, timezone
+from pathlib import Path
+import sqlite3
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
@@ -34,6 +35,89 @@ class GuestSessionStats(BaseModel):
 
 class GuestVisitRequest(BaseModel):
     visit_id: str = Field(min_length=1, max_length=100)
+
+
+class CoachingOverviewStats(BaseModel):
+    member_count: int
+    today_visitors: int
+    total_ai_coaching: int
+
+
+def _resolve_db_path() -> Path:
+    for attr in ("DB_PATH", "DATABASE_PATH", "SQLITE_PATH"):
+        val = getattr(database, attr, None)
+        if val:
+            return Path(val)
+    return Path(__file__).resolve().parents[2] / "resumegap.sqlite3"
+
+
+def _open_stats_conn() -> sqlite3.Connection:
+    conn = sqlite3.connect(_resolve_db_path())
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS page_visits (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            path TEXT NOT NULL DEFAULT '/',
+            client_ip TEXT,
+            visit_date TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+        )
+        """
+    )
+    conn.commit()
+    return conn
+
+
+def _count_existing_tables(conn: sqlite3.Connection, candidates: list[str]) -> int:
+    existing = {
+        row[0].lower(): row[0]
+        for row in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table'"
+        ).fetchall()
+    }
+    total = 0
+    for name in candidates:
+        real_name = existing.get(name.lower())
+        if real_name:
+            total += int(conn.execute(f'SELECT COUNT(*) FROM "{real_name}"').fetchone()[0])
+    return total
+
+
+@router.get("/overview", response_model=CoachingOverviewStats, summary="굿바이브 코칭 내역 집계")
+def get_coaching_overview(
+    request: Request,
+    track: int = 1,
+    path: str = "/",
+) -> CoachingOverviewStats:
+    with _open_stats_conn() as conn:
+        if track == 1:
+            client_ip = request.client.host if request.client else ""
+            conn.execute(
+                "INSERT INTO page_visits (path, client_ip, visit_date) VALUES (?, ?, ?)",
+                (path[:200], client_ip, date.today().isoformat()),
+            )
+            conn.commit()
+
+        member_count = _count_existing_tables(conn, ["users", "members", "accounts"])
+        total_visits = int(conn.execute("SELECT COUNT(*) FROM page_visits").fetchone()[0])
+        extra_coaching = _count_existing_tables(
+            conn,
+            ["coaching_logs", "ai_coaching", "chat_messages", "chats"],
+        )
+
+    usage = database.public_usage_stats()
+    total_ai_coaching = (
+        int(usage.get("analyses", 0))
+        + int(usage.get("cover_letters", 0))
+        + int(usage.get("interviews", 0))
+        + extra_coaching
+    )
+
+    return CoachingOverviewStats(
+        member_count=member_count,
+        today_visitors=total_visits,
+        total_ai_coaching=total_ai_coaching,
+    )
 
 
 @router.get("", response_model=PublicUsageStats, summary="서비스 사용 기록 집계")

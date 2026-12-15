@@ -695,7 +695,7 @@ const handleRemoveCustomTemplate = () => {
           <div className="lg:col-span-4 bg-[#f2f8f3] rounded-2xl border border-dashed border-[#86c297] p-4 flex flex-col justify-between gap-2.5">
             <div>
               <p className="text-xs font-black text-[#162419]">이력서 및 기업 양식 첨부</p>
-              <p className="text-[11px] text-[#546657] mt-0.5">내 이력서 자동 추출(지원 확장자: .xlsx, .docx, hwp 미지원)</p>
+              <p className="text-[11px] text-[#546657] mt-0.5">내 이력서 자동 추출(지원 확장자: .xlsx, .docx, 미지원: .hwp)</p>
             </div>
             <div className="flex items-center gap-2">
               <button
