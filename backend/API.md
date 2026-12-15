@@ -229,10 +229,11 @@ Authorization: Bearer <access_token>
 ## 자소서 초안
 
 - `POST /documents/coach`: 자소서 문항과 본문을 보내면 기본 맞춤법 규칙으로 확인한 교정 항목을 반환합니다. 문서 저장은 아래 CRUD API를 사용합니다.
+- `POST /documents/suggest-title`: 지원자 이름, 지원 직무, 문항과 본문을 받아 자기소개서 제목 후보 3개를 반환합니다.
 
-- `POST /documents`: 초안을 저장합니다. `title`, `content`를 받고, 선택적으로 `original_content`, `revision_reason`을 받습니다. 원본을 생략하면 최초 `content`를 원본으로 보관합니다.
-- `GET /documents`, `GET /documents/{document_id}`: 초안 목록 또는 한 건을 조회합니다.
-- `PATCH /documents/{document_id}`: 제목, 수정 본문, 수정 이유를 갱신합니다. `original_content`는 보존됩니다.
+- `POST /documents`: 초안을 저장합니다. `title`, `content`를 받고, 선택적으로 `original_content`, `revision_reason`을 받습니다. 원본을 생략하면 최초 `content`를 원본으로 보관합니다. 자기소개서 문항들은 선택적으로 `cover_letter_title`(자기소개서 전체 제목)과 `cover_letter_group_id`(같은 자기소개서에 속한 문항들이 공유하는 묶음 ID)를 함께 저장해 묶을 수 있습니다.
+- `GET /documents`, `GET /documents/{document_id}`: 초안 목록 또는 한 건을 조회합니다. 응답에는 `cover_letter_title`, `cover_letter_group_id`가 포함되며, 묶지 않은 문서는 빈 문자열입니다.
+- `PATCH /documents/{document_id}`: 제목, 수정 본문, 수정 이유, 자기소개서 전체 제목과 묶음 ID를 갱신합니다. `original_content`는 보존됩니다.
 - `GET /documents/{document_id}/revisions`: 원문과 각 수정본, 수정 이유의 이력을 조회합니다.
 - `DELETE /documents/{document_id}`: 초안을 삭제합니다.
 

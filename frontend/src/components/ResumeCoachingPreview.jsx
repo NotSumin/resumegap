@@ -3,7 +3,7 @@ import { CheckCircle2, MessageSquarePlus, Sparkles } from 'lucide-react';
 
 const PIN_STYLES = {
   add: { label: '역량 추가', className: 'border-rose-200 bg-rose-50 text-rose-800', Icon: MessageSquarePlus },
-  improve: { label: '보완 권장', className: 'border-amber-200 bg-amber-50 text-amber-800', Icon: Sparkles },
+  improve: { label: '보완 권장', className: 'border-[#fde68a] bg-[#fffbeb] text-[#92400e]', Icon: Sparkles },
   good: { label: '강점', className: 'border-emerald-200 bg-emerald-50 text-emerald-800', Icon: CheckCircle2 },
 };
 

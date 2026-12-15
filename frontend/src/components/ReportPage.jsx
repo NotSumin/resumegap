@@ -49,7 +49,7 @@ const NOTE_BADGE = {
   },
 };
 
-export default function ReportPage({ reportData, onReset }) {
+export default function ReportPage({ reportData, onReset, embedded = false }) {
   const { id: routeId } = useParams();
   const location = useLocation();
   const id = routeId || reportData?.analysis?.id;
@@ -212,32 +212,34 @@ export default function ReportPage({ reportData, onReset }) {
             </h1>
           </div>
 
-          <div className="flex flex-wrap gap-2.5 print:hidden">
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-white hover:bg-stone-50 border border-stone-200 rounded-xl text-xs font-bold text-stone-700 cursor-pointer"
-            >
-              <Printer className="w-3.5 h-3.5" />
-              <span>리포트 PDF 저장</span>
-            </button>
-            <Link
-              to="/resume-builder"
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-stone-800 hover:bg-stone-900 text-white rounded-xl text-xs font-bold"
-            >
-              <FileEdit className="w-3.5 h-3.5 text-amber-400" />
-              <span>한글 이력서 바로 수정</span>
-            </Link>
-            <Link
-              to={job?.id && resume?.id
-                ? `/interview?jobId=${encodeURIComponent(job.id)}&resumeId=${encodeURIComponent(resume.id)}&autostart=1`
-                : '/interview'}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold"
-            >
-              <MessageSquareHeart className="w-3.5 h-3.5" />
-              <span>이 공고로 실전 모의면접</span>
-            </Link>
-          </div>
+          {!embedded && (
+            <div className="flex flex-wrap gap-2.5 print:hidden">
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-white hover:bg-stone-50 border border-stone-200 rounded-xl text-xs font-bold text-stone-700 cursor-pointer"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>리포트 PDF 저장</span>
+              </button>
+              <Link
+                to="/resume-builder"
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-stone-800 hover:bg-stone-900 text-white rounded-xl text-xs font-bold"
+              >
+                <FileEdit className="w-3.5 h-3.5 text-amber-400" />
+                <span>한글 이력서 바로 수정</span>
+              </Link>
+              <Link
+                to={job?.id && resume?.id
+                  ? `/interview?jobId=${encodeURIComponent(job.id)}&resumeId=${encodeURIComponent(resume.id)}&autostart=1`
+                  : '/interview'}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold"
+              >
+                <MessageSquareHeart className="w-3.5 h-3.5" />
+                <span>이 공고로 실전 모의면접</span>
+              </Link>
+            </div>
+          )}
         </div>
 
         {/* 조건 일치도 참고치 + 요구 조건 충족 요약 */}
@@ -260,13 +262,13 @@ export default function ReportPage({ reportData, onReset }) {
                 <span>요구 조건별 충족 현황 요약</span>
               </h2>
               <div className="flex gap-2 text-[11px] font-bold">
-                <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <span className="px-2 py-0.5 rounded border border-emerald-200 bg-emerald-50 text-emerald-800">
                   충족 {matchedCount}건
                 </span>
-                <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">
+                <span className="px-2 py-0.5 rounded border border-[#fde047] bg-[#fefce8] text-yellow-800">
                   일부 충족 {partialCount}건
                 </span>
-                <span className="px-2 py-0.5 rounded bg-stone-100 text-stone-700 border border-stone-200">
+                <span className="px-2 py-0.5 rounded border border-red-300 bg-red-50 text-red-800">
                   보완·확인 필요 {reviewCount}건
                 </span>
               </div>
@@ -314,9 +316,9 @@ export default function ReportPage({ reportData, onReset }) {
             </p>
           </div>
           {isAnnotating && (
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-700 bg-amber-50 px-3 py-1.5 rounded-xl border border-amber-200">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#b45309] bg-[#fffbeb] px-3 py-1.5 rounded-xl border border-[#fde68a] print:hidden">
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              <span>AI가 PDF 위치별 첨삭 핀을 생성하고 있어요...</span>
+              <span>이력서에 첨삭 피드백을 추가하고 있어요...</span>
             </span>
           )}
         </div>
@@ -353,6 +355,18 @@ export default function ReportPage({ reportData, onReset }) {
                 </div>
               ))}
             </div>
+          </div>
+        )}
+
+        {embedded && (
+          <div className="flex flex-wrap items-center justify-center gap-2.5 print:hidden">
+            <Link
+              to={resume?.id ? `/resume-builder?resumeId=${encodeURIComponent(resume.id)}` : '/resume-builder'}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#2f6f44] hover:bg-[#245a36] text-white rounded-xl text-xs font-bold"
+            >
+              <FileEdit className="w-3.5 h-3.5" />
+              <span>이력서 작성 페이지로 가기</span>
+            </Link>
           </div>
         )}
       </section>

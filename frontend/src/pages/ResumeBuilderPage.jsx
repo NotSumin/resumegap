@@ -1,5 +1,5 @@
 import CustomTemplateSheet from '../components/CustomTemplateSheet';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   FileText, Save, FolderOpen, Plus, Trash2, Printer, Sparkles,
   CheckCircle2, AlertCircle, User, GraduationCap, Briefcase, Award, X,
@@ -7,6 +7,7 @@ import {
   ChevronDown, ChevronUp, Building2
 } from 'lucide-react';
 import { useCareer } from '../App';
+import { useSearchParams } from 'react-router-dom';
 import {
   saveResumeApi,
   fetchResumesApi,
@@ -85,10 +86,28 @@ export default function ResumeBuilderPage() {
   const fileInputRef = useRef(null);
   const photoInputRef = useRef(null);
   const customTemplateInputRef = useRef(null);
+  const requestedResumeIdRef = useRef('');
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [form, setForm] = useState(INITIAL_STATE);
   const [savedList, setSavedList] = useState([]);
   const [isLoadOpen, setIsLoadOpen] = useState(false);
+
+  const loadSavedList = useCallback(async () => {
+    if (!user) {
+      setSavedList([]);
+      return;
+    }
+    try {
+      setSavedList(await fetchResumesApi(userId));
+    } catch {
+      setSavedList([]);
+    }
+  }, [user, userId]);
+
+  useEffect(() => {
+    void loadSavedList();
+  }, [loadSavedList]);
   const [isSaving, setIsSaving] = useState(false);
   const [isDiagnosing, setIsDiagnosing] = useState(false);
   const [isExtracting, setIsExtracting] = useState(false);
@@ -164,11 +183,11 @@ const [isConvertingTemplate, setIsConvertingTemplate] = useState(false);
     }
   };
 
-const handleRemoveCustomTemplate = () => {
+const handleRemoveCustomTemplate = useCallback(() => {
   setCustomTemplateFile(null);
   setCustomSchema(null);
   showToast('기본 표준 이력서 양식으로 복귀했습니다.');
-};
+}, [showToast]);
 
   // ONLYOFFICE 에디터 자동 마운트 및 정리
   const downloadResolverRef = useRef(null);
@@ -332,7 +351,7 @@ const handleRemoveCustomTemplate = () => {
     setIsLoadOpen(true);
   };
 
-  const handleSelectSaved = (item) => {
+  const handleSelectSaved = useCallback((item) => {
     handleRemoveCustomTemplate();
     setForm({
       ...INITIAL_STATE,
@@ -349,7 +368,30 @@ const handleRemoveCustomTemplate = () => {
     });
     setIsLoadOpen(false);
     showToast("'" + item.title + "' 이력서를 불러왔습니다.");
-  };
+  }, [handleRemoveCustomTemplate, showToast]);
+
+  useEffect(() => {
+    const requestedResumeId = searchParams.get('resumeId');
+    if (!requestedResumeId || !user || requestedResumeIdRef.current === requestedResumeId) return;
+    requestedResumeIdRef.current = requestedResumeId;
+    void (async () => {
+      try {
+        const list = await fetchResumesApi(userId);
+        setSavedList(list);
+        const found = list.find((item) => item.id === requestedResumeId);
+        if (found) {
+          handleSelectSaved(found);
+        } else {
+          showToast('연결된 이력서를 찾을 수 없습니다.');
+        }
+      } catch {
+        showToast('저장된 이력서를 불러오지 못했습니다.');
+      }
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete('resumeId');
+      setSearchParams(nextParams, { replace: true });
+    })();
+  }, [handleSelectSaved, searchParams, setSearchParams, showToast, user, userId]);
 
   const handleDeleteSaved = async (e, id) => {
     e.stopPropagation();
@@ -417,6 +459,50 @@ const handleRemoveCustomTemplate = () => {
             educations: prev.educations.map((e) => ({ ...e, period: normalizeDateStr(e.period) })),
             careers: prev.careers.map((c) => ({ ...c, period: normalizeDateStr(c.period) })),
             certificates: prev.certificates.map((c) => ({ ...c, date: normalizeDateStr(c.date) })),
+          };
+        case 'reorder_education': {
+          setOpenSections((s) => ({ ...s, educations: true }));
+          const eduKey = (p) => {
+            const m = (p || '').match(/(\d{4}|\d{2})[.\-/년]\s*(\d{1,2})?/);
+            if (!m) return 0;
+            let y = Number(m[1]);
+            if (y < 100) y += 2000;
+            return y * 100 + (m[2] ? Number(m[2]) : 1);
+          };
+          return {
+            ...prev,
+            educations: [...prev.educations].sort((a, b) => eduKey(b.period) - eduKey(a.period)),
+          };
+        }
+        case 'reorder_career': {
+          setOpenSections((s) => ({ ...s, careers: true }));
+          const careerKey = (p) => {
+            const m = (p || '').match(/(\d{4}|\d{2})[.\-/년]\s*(\d{1,2})?/);
+            if (!m) return 0;
+            let y = Number(m[1]);
+            if (y < 100) y += 2000;
+            return y * 100 + (m[2] ? Number(m[2]) : 1);
+          };
+          return {
+            ...prev,
+            careers: [...prev.careers].sort((a, b) => careerKey(b.period) - careerKey(a.period)),
+          };
+        }
+        case 'fill_cert_info':
+          setOpenSections((s) => ({ ...s, certificates: true }));
+          return {
+            ...prev,
+            certificates: prev.certificates.map((c) => ({
+              ...c,
+              date: c.date || 'YYYY.MM',
+              issuer: c.issuer || '발행기관명',
+            })),
+          };
+        case 'fill_skill_level':
+          setOpenSections((s) => ({ ...s, programSkills: true }));
+          return {
+            ...prev,
+            programSkills: prev.programSkills.map((p) => ({ ...p, level: p.level || '중' })),
           };
         case 'fill_profile':
           return {

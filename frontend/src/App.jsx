@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, useEffect, useLayoutEffect, useRef } from 'react';
+import { Fragment, lazy, Suspense, useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   FileText, PenTool, Target, MessageSquareHeart, Hand,
@@ -54,11 +54,11 @@ function NavLayout({ children, toast, user, onOpenLogin, onLogout }) {
   const showHeader = !isHome || scrolled;
 
   const menus = [
-    { path: '/resume-builder', label: '1. 이력서 작성', icon: FileText },
-    { path: '/cover-letter', label: '2. 자소서 작성', icon: PenTool },
-    { path: '/analyze', label: '3. 기업 분석', icon: Compass },
-    { path: '/interview', label: '4. 모의 면접', icon: MessageSquareHeart },
-    { path: '/feedback', label: '5. AI 코칭', icon: FileText },
+    { path: '/resume-builder', label: '이력서 작성', icon: FileText },
+    { path: '/cover-letter', label: '자소서 작성', icon: PenTool },
+    { path: '/analyze', label: '기업 분석', icon: Compass },
+    { path: '/feedback', label: 'AI 코칭', icon: FileText },
+    { path: '/interview', label: '모의 면접', icon: MessageSquareHeart },
   ];
 
   const handleConfirmLogout = () => {
@@ -102,23 +102,25 @@ function NavLayout({ children, toast, user, onOpenLogin, onLogout }) {
             </Link>
 
             <nav className="flex min-w-0 max-w-full items-center justify-center gap-1 overflow-x-auto xl:gap-2">
-              {menus.map((m) => {
+              {menus.map((m, index) => {
                 const Icon = m.icon;
                 const active = location.pathname.startsWith(m.path);
                 return (
-                  <Link
-                    key={m.path}
-                    to={m.path}
-                    className={`flex min-h-12 w-[7.5rem] shrink-0 items-center justify-center gap-1.5 rounded-lg text-[12px] leading-tight text-center whitespace-nowrap transition-all duration-200 ${
-                      active
-                        ? 'text-[#2F6F44] font-black'
-                        : 'text-[#546657] font-bold hover:-translate-y-0.5 hover:text-[#162419] hover:font-extrabold'
-                    }`}
-                    style={{ border: active ? '2px solid #2F6F44' : '2px solid transparent' }}
-                  >
-                    <Icon className="w-4 h-4 shrink-0" />
-                    <span>{m.label}</span>
-                  </Link>
+                  <Fragment key={m.path}>
+                    <Link
+                      to={m.path}
+                      className={`flex min-h-12 w-[7.5rem] shrink-0 items-center justify-center gap-1.5 rounded-lg text-sm leading-tight text-center whitespace-nowrap transition-all duration-200 ${
+                        active
+                          ? 'text-[#2F6F44] font-black'
+                          : 'text-[#546657] font-bold hover:-translate-y-0.5 hover:text-[#162419] hover:font-extrabold'
+                      }`}
+                      style={{ border: active ? '2px solid #2F6F44' : '2px solid transparent' }}
+                    >
+                      <Icon className="w-4 h-4 shrink-0" />
+                      <span>{m.label}</span>
+                    </Link>
+                    {index === menus.length - 2 && <span aria-hidden="true" className="mx-2 h-5 w-[1.5px] shrink-0 rotate-[18deg] rounded-full bg-[#9db8a6] xl:mx-3" />}
+                  </Fragment>
                 );
               })}
             </nav>

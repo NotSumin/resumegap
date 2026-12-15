@@ -195,6 +195,30 @@ def diagnose_resume(payload: ResumeDiagnosisRequest) -> ResumeDiagnosisResponse:
             formats_found.add("YY.MM.DD")
     date_inconsistent = len(formats_found) >= 2
 
+    def _start_key(item: dict):
+        raw = str(item.get("start_date") or item.get("period") or item.get("issued_at") or "")
+        nums = re.findall(r"\d+", raw)
+        if not nums:
+            return None
+        year = int(nums[0])
+        if year < 100:
+            year += 2000
+        month = int(nums[1]) if len(nums) > 1 else 1
+        return year * 100 + month
+
+    def _is_reverse_chronological(items: list[dict]) -> bool:
+        keys = [key for key in (_start_key(item) for item in items) if key is not None]
+        return len(keys) < 2 or all(a >= b for a, b in zip(keys, keys[1:]))
+
+    education_out_of_order = not _is_reverse_chronological(education)
+    experience_out_of_order = not _is_reverse_chronological(experience)
+    certs_missing_info = sum(
+        1
+        for cert in certs
+        if not str(cert.get("issued_at") or "").strip() or not str(cert.get("issuer") or "").strip()
+    )
+    skills_missing_level = sum(1 for skill in skills if not re.search(r"\((?:상|중|하)\)\s*$", skill))
+
     vague_title = any(w in payload.headline for w in ("항상 배우는", "성실함과 책임감", "열심히", "최선을 다하는"))
     default_title = payload.headline.strip() in ("", "표준 이력서", "직무 역량과 성과 중심의 표준 이력서")
 
@@ -211,6 +235,10 @@ def diagnose_resume(payload: ResumeDiagnosisRequest) -> ResumeDiagnosisResponse:
         - (15 if has_rrn else 0)
         - (10 if has_typo else 0)
         - (8 if date_inconsistent else 0)
+        - (5 if education_out_of_order else 0)
+        - (5 if experience_out_of_order else 0)
+        - (5 if certs_missing_info else 0)
+        - (3 if skills_missing_level else 0)
     )
     score = max(15, min(100, score))
 
@@ -221,6 +249,8 @@ def diagnose_resume(payload: ResumeDiagnosisRequest) -> ResumeDiagnosisResponse:
         strengths.append(f"경력 및 대외활동 {len(experience) + len(projects)}건이 정리되어 있습니다.")
     if certs:
         strengths.append(f"자격증 {len(certs)}건이 직무 역량 근거로 등록되었습니다.")
+    if certs and not certs_missing_info:
+        strengths.append("자격증에 취득일과 발급기관이 포함되어 있습니다.")
     if skills:
         strengths.append(f"프로그램 활용 능력 {len(skills)}개가 명시되어 있습니다.")
     if has_metrics:
@@ -251,9 +281,45 @@ def diagnose_resume(payload: ResumeDiagnosisRequest) -> ResumeDiagnosisResponse:
         improvements.append(
             ResumeImprovement(
                 title="[날짜 통일] 모든 기간 표기를 'YYYY.MM' 형식으로 통일",
-                desc="학력·경력·자격증의 날짜 표기를 YYYY.MM 표준 형식으로 일괄 변환합니다.",
+                desc="학력·병역·경력·자격증의 날짜 표기를 하나의 형식(YYYY.MM)으로 일괄 변환합니다.",
                 patchText="",
                 actionType="normalize_dates",
+            )
+        )
+    if education_out_of_order:
+        improvements.append(
+            ResumeImprovement(
+                title="[학력 순서] 최신 학력부터 역순으로 정렬",
+                desc="학력사항이 최근 학력부터 역순으로 나열되어 있는지 확인하세요.",
+                patchText="",
+                actionType="reorder_education",
+            )
+        )
+    if experience_out_of_order:
+        improvements.append(
+            ResumeImprovement(
+                title="[경력 순서] 최신 경력부터 역순으로 정렬",
+                desc="경력사항이 최근 경력부터 역순으로 나열되어 있는지 확인하세요.",
+                patchText="",
+                actionType="reorder_career",
+            )
+        )
+    if certs_missing_info:
+        improvements.append(
+            ResumeImprovement(
+                title="[자격증 정보 보완] 취득일·발급기관 누락",
+                desc=f"취득일 또는 발급기관이 누락된 자격증이 {certs_missing_info}건 있습니다. 자격증은 취득 순서가 아닌 직무 관련성 순으로 정렬하고 취득일·발급기관을 입력하세요.",
+                patchText="",
+                actionType="fill_cert_info",
+            )
+        )
+    if skills_missing_level:
+        improvements.append(
+            ResumeImprovement(
+                title="[프로그램 숙련도] 상/중/하 표기",
+                desc=f"숙련도(상/중/하)가 표기되지 않은 프로그램이 {skills_missing_level}개 있습니다. 프로그램은 학습 순서가 아닌 직무 관련성 순으로 정렬하고 숙련도를 표기하세요.",
+                patchText="",
+                actionType="fill_skill_level",
             )
         )
     if not has_role or not has_birth or not has_address:
@@ -303,7 +369,7 @@ def diagnose_resume(payload: ResumeDiagnosisRequest) -> ResumeDiagnosisResponse:
             )
         )
 
-    return ResumeDiagnosisResponse(score=score, strengths=strengths, improvements=improvements[:6])
+    return ResumeDiagnosisResponse(score=score, strengths=strengths, improvements=improvements[:8])
 def _extract_pdf_text_and_anchors(file_bytes: bytes) -> tuple[str, list[PdfTextAnchor]]:
     reader = PdfReader(io.BytesIO(file_bytes))
     pages_text: list[str] = []

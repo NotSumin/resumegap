@@ -535,16 +535,20 @@ class DocumentCreate(RequestModel):
     content: str = Field(min_length=1, max_length=20_000)
     original_content: str | None = Field(default=None, max_length=20_000)
     revision_reason: str = Field(default="", max_length=2_000)
+    cover_letter_title: str = Field(default="", max_length=200)
+    cover_letter_group_id: str = Field(default="", max_length=64)
 
 
 class DocumentUpdate(RequestModel):
     title: str | None = Field(default=None, min_length=1, max_length=200)
     content: str | None = Field(default=None, min_length=1, max_length=20_000)
     revision_reason: str | None = Field(default=None, max_length=2_000)
+    cover_letter_title: str | None = Field(default=None, max_length=200)
+    cover_letter_group_id: str | None = Field(default=None, max_length=64)
 
     @model_validator(mode="after")
     def require_non_nullable_fields(self) -> "DocumentUpdate":
-        for field in ("title", "content", "revision_reason"):
+        for field in ("title", "content", "revision_reason", "cover_letter_title", "cover_letter_group_id"):
             if field in self.model_fields_set and getattr(self, field) is None:
                 raise ValueError(f"{field} 필드에는 null을 사용할 수 없습니다.")
         return self
@@ -557,6 +561,8 @@ class DocumentResponse(BaseModel):
     original_content: str
     content: str
     revision_reason: str
+    cover_letter_title: str = ""
+    cover_letter_group_id: str = ""
     created_at: datetime
     updated_at: datetime
 
@@ -664,6 +670,7 @@ class CoverLetterExtraSection(BaseModel):
 
 
 class CoverLetterParseResponse(BaseModel):
+    applicant_name: str = Field(default="", max_length=100, description="지원자 성명 (문서 머리말에서 추출)")
     motivation: str = Field(default="", max_length=20_000, description="지원 동기")
     experience: str = Field(default="", max_length=20_000, description="직무 경험 및 역량")
     growth: str = Field(default="", max_length=20_000, description="성장과정")

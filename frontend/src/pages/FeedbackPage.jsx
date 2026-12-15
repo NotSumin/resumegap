@@ -65,9 +65,13 @@ function deduplicateCoverLetterDocuments(records) {
       return;
     }
 
-    if (seen.has(title)) duplicates.push(document);
+    const groupKey =
+      document.cover_letter_group_id || document.cover_letter_title || '';
+    const dedupeKey = groupKey ? `${groupKey}::${title}` : title;
+
+    if (seen.has(dedupeKey)) duplicates.push(document);
     else {
-      seen.add(title);
+      seen.add(dedupeKey);
       uniqueDocuments.push(document);
     }
   });
@@ -174,11 +178,109 @@ function getResumeSectionAnchors(resume) {
   }));
 }
 
+const COVER_LETTER_SECTION_ORDER = ['지원 동기', '직무 경험 및 역량', '성장과정'];
+
+function getCoverLetterSectionTitle(document) {
+  return (document.title || '').replace(/^(?:자소서|자기소개서)[:：]\s*/, '').trim() || '자기소개서';
+}
+
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function formatCombinedCoverLetterText(sections) {
+  return sections
+    .map((section, index) => `${index + 1}. ${section.title} (${section.content.length}자)\n${section.content}`)
+    .join('\n\n');
+}
+
+function buildCombinedCoverLetter(documents) {
+  const sections = documents
+    .map((document, index) => ({
+      document,
+      documentId: document.id,
+      index,
+      title: getCoverLetterSectionTitle(document),
+      content: document.content?.trim() || '',
+    }))
+    .filter((section) => section.content)
+    .sort((left, right) => {
+      const leftOrder = COVER_LETTER_SECTION_ORDER.indexOf(left.title);
+      const rightOrder = COVER_LETTER_SECTION_ORDER.indexOf(right.title);
+      const leftRank = leftOrder < 0 ? COVER_LETTER_SECTION_ORDER.length : leftOrder;
+      const rightRank = rightOrder < 0 ? COVER_LETTER_SECTION_ORDER.length : rightOrder;
+      return leftRank - rightRank || left.index - right.index;
+    })
+    .map(({ document, documentId, title, content }) => ({ document, documentId, title, content }));
+  return { sections, text: formatCombinedCoverLetterText(sections) };
+}
+
+function groupCoverLetterDocuments(documents) {
+  const groups = [];
+  const groupsByKey = new Map();
+
+  documents.forEach((document) => {
+    const groupId = String(document.cover_letter_group_id || '').trim();
+    const coverLetterTitle = String(document.cover_letter_title || '').trim();
+    const key = groupId
+      ? `group:${groupId}`
+      : coverLetterTitle
+        ? `title:${coverLetterTitle}`
+        : `document:${document.id}`;
+
+    let group = groupsByKey.get(key);
+    if (!group) {
+      group = {
+        key,
+        title: coverLetterTitle || getCoverLetterSectionTitle(document),
+        hasCoverLetterTitle: Boolean(coverLetterTitle),
+        documents: [],
+      };
+      groupsByKey.set(key, group);
+      groups.push(group);
+    } else if (coverLetterTitle && !group.hasCoverLetterTitle) {
+      group.title = coverLetterTitle;
+      group.hasCoverLetterTitle = true;
+    }
+    group.documents.push(document);
+  });
+
+  return groups;
+}
+
+function splitCombinedCoverLetterText(text, sections) {
+  const lines = text.split('\n');
+  const headings = sections.map((section, index) => ({
+    section,
+    index,
+    lineIndex: -1,
+    pattern: new RegExp(`^\\d+\\.\\s+${escapeRegExp(section.title)}\\s*\\(\\d+자\\)\\s*$`),
+  }));
+  let searchFrom = 0;
+  headings.forEach((heading) => {
+    const foundIndex = lines.findIndex(
+      (line, lineIndex) => lineIndex >= searchFrom && heading.pattern.test(line.trim()),
+    );
+    if (foundIndex < 0) {
+      throw new Error('문항 제목 형식이 변경되어 문항별로 저장할 수 없습니다. 미리보기 형식의 문항 제목을 유지해 주세요.');
+    }
+    heading.lineIndex = foundIndex;
+    searchFrom = foundIndex + 1;
+  });
+  return headings.map((heading, headingIndex) => {
+    const endIndex = headingIndex + 1 < headings.length ? headings[headingIndex + 1].lineIndex : lines.length;
+    return {
+      ...heading.section,
+      content: lines.slice(heading.lineIndex + 1, endIndex).join('\n').trim(),
+    };
+  });
+}
+
 export default function FeedbackPage({ user, authLoading, onLogin }) {
   const [resumes, setResumes] = useState([]);
   const [resumeId, setResumeId] = useState('');
   const [coverLetters, setCoverLetters] = useState([]);
-  const [coverLetterId, setCoverLetterId] = useState('');
+  const [selectedCoverLetterKey, setSelectedCoverLetterKey] = useState('');
   const [jobs, setJobs] = useState([]);
   const [jobId, setJobId] = useState('');
   const [jobUrl, setJobUrl] = useState('');
@@ -205,7 +307,7 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
       setResumes([]);
       setResumeId('');
       setCoverLetters([]);
-      setCoverLetterId('');
+      setSelectedCoverLetterKey('');
       setJobs([]);
       setJobId('');
       setIsLoadingInputs(false);
@@ -240,7 +342,7 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
         setResumes(savedResumes);
         setResumeId('');
         setCoverLetters(savedCoverLetters);
-        setCoverLetterId('');
+        setSelectedCoverLetterKey('');
         setJobs(Array.isArray(jobRecords) ? [...jobRecords].reverse() : []);
         setJobId('');
         if (failedIds.size) {
@@ -261,14 +363,15 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
 
   const selectedResume = resumes.find((resume) => resume.id === resumeId);
   const selectedResumeText = getResumeText(selectedResume);
-  const selectedCoverLetter = coverLetterId.startsWith('document:')
-    ? coverLetters.find((document) => document.id === coverLetterId.slice('document:'.length))
-    : null;
-  const selectedCoverLetterText = selectedCoverLetter?.content?.trim() || '';
-  const selectedCoverLetterAnchors = getCoverLetterAnchors(selectedCoverLetterText);
+  const coverLetterGroups = groupCoverLetterDocuments(coverLetters);
+  const selectedCoverLetterGroup =
+    coverLetterGroups.find((group) => group.key === selectedCoverLetterKey) || null;
+  const combinedCoverLetter = buildCombinedCoverLetter(selectedCoverLetterGroup?.documents || []);
+  const combinedCoverLetterText = combinedCoverLetter.text;
+  const combinedCoverLetterAnchors = getCoverLetterAnchors(combinedCoverLetterText);
   const selectedJob = jobs.find((job) => job.id === jobId);
   const hasResume = Boolean(selectedResumeText.trim());
-  const hasCoverLetter = Boolean(selectedCoverLetterText);
+  const hasCoverLetter = Boolean(selectedCoverLetterGroup && combinedCoverLetterText);
   const analysisResult = reportData?.analysis;
   const coverLetterAnalysisResult = reportData?.coverLetterAnalysis;
 
@@ -286,29 +389,52 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
   }, [coverLetterScrollRequest]);
 
   const handleCoverLetterSave = async (content) => {
-    const documentId = reportData?.coverLetter?.id;
-    if (!documentId) throw new Error('저장된 자기소개서를 찾을 수 없습니다.');
+    const currentSections = reportData?.coverLetterSections;
+    if (!currentSections?.length) throw new Error('저장된 자기소개서를 찾을 수 없습니다.');
 
-    const updatedDocument = await apiRequest(`/documents/${encodeURIComponent(documentId)}`, {
-      method: 'PATCH',
-      body: { content },
-    });
-    setCoverLetters((current) =>
-      current.map((document) =>
-        document.id === updatedDocument.id ? updatedDocument : document,
-      ),
-    );
+    const parsedSections = splitCombinedCoverLetterText(content, currentSections);
+    if (parsedSections.some((section) => !section.content)) {
+      throw new Error('비어 있는 자기소개서 문항이 있습니다. 모든 문항 내용을 입력해 주세요.');
+    }
+
+    const updatedSections = [];
+    for (const section of parsedSections) {
+      const original = currentSections.find((item) => item.documentId === section.documentId);
+      if ((original?.content || '').trim() === section.content) {
+        updatedSections.push({ documentId: section.documentId, title: section.title, content: section.content });
+        continue;
+      }
+      const updatedDocument = await apiRequest(`/documents/${encodeURIComponent(section.documentId)}`, {
+        method: 'PATCH',
+        body: { content: section.content },
+      });
+      setCoverLetters((current) =>
+        current.map((document) => (document.id === updatedDocument.id ? updatedDocument : document)),
+      );
+      updatedSections.push({
+        documentId: section.documentId,
+        title: section.title,
+        content: updatedDocument.content?.trim() || section.content,
+      });
+    }
+
+    const updatedText = formatCombinedCoverLetterText(updatedSections);
+    const updatedCoverLetter = {
+      id: 'combined-cover-letter',
+      title: reportData?.coverLetter?.title || '전체 자기소개서',
+      content: updatedText,
+    };
     setReportData((current) =>
-      current?.coverLetter?.id === updatedDocument.id
+      current
         ? {
             ...current,
-            coverLetter: updatedDocument,
-            coverLetterAnchors: getCoverLetterAnchors(updatedDocument.content),
+            coverLetter: updatedCoverLetter,
+            coverLetterAnchors: getCoverLetterAnchors(updatedText),
+            coverLetterSections: updatedSections,
           }
         : current,
     );
-    setCoverLetterScrollRequest((current) => current + 1);
-    return updatedDocument;
+    return updatedCoverLetter;
   };
 
   const handleCoverLetterReanalyze = async (contentOverride) => {
@@ -318,7 +444,7 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
     const coverLetterText = (
       typeof contentOverride === 'string' ? contentOverride : currentCoverLetter?.content || ''
     ).trim();
-    if (!currentCoverLetter?.id || !coverLetterText || !currentJob) {
+    if (!currentCoverLetter?.content || !coverLetterText || !currentJob) {
       throw new Error('다시 분석할 자기소개서와 채용 공고를 찾을 수 없습니다.');
     }
 
@@ -335,8 +461,7 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
       });
 
       setReportData((current) =>
-        current?.coverLetter?.id === currentCoverLetter.id &&
-        current?.job?.id === currentJob.id
+        current?.coverLetter && current?.job?.id === currentJob.id
           ? {
               ...current,
               coverLetterAnalysis: analysis,
@@ -492,7 +617,7 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
           body: {
             url: parsedUrl.toString(),
             resume_skills: selectedResume?.skills || [],
-            resume_summary: selectedResume?.summary || selectedResume?.content || selectedCoverLetterText.slice(0, 4_000),
+            resume_summary: selectedResume?.summary || selectedResume?.content || combinedCoverLetterText.slice(0, 4_000),
           },
         });
         coachingJob = parsedPosting.job;
@@ -515,8 +640,8 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
               method: 'POST',
               body: {
                 job_text: getJobText(coachingJob),
-                cover_letter_text: selectedCoverLetterText,
-                anchors: selectedCoverLetterAnchors.map(({ anchor_id, text }) => ({ anchor_id, text })),
+                cover_letter_text: combinedCoverLetterText,
+                anchors: combinedCoverLetterAnchors.map(({ anchor_id, text }) => ({ anchor_id, text })),
               },
             })
           : Promise.resolve(null),
@@ -547,8 +672,17 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
         visualResumeAnchors: hasResume ? getResumeSectionAnchors(selectedResume) : [],
         job: coachingJob,
         coverLetterAnalysis,
-        coverLetter: hasCoverLetter ? selectedCoverLetter : null,
-        coverLetterAnchors: hasCoverLetter ? selectedCoverLetterAnchors : [],
+        coverLetter: hasCoverLetter
+          ? {
+              id: 'combined-cover-letter',
+              title: selectedCoverLetterGroup?.title || '전체 자기소개서',
+              content: combinedCoverLetterText,
+            }
+          : null,
+        coverLetterAnchors: hasCoverLetter ? combinedCoverLetterAnchors : [],
+        coverLetterSections: hasCoverLetter
+          ? combinedCoverLetter.sections.map(({ documentId, title, content }) => ({ documentId, title, content }))
+          : [],
       });
     } catch (error) {
       if (analysisIdToRollback) {
@@ -705,8 +839,8 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
           {jobUrlNotice && <p role="status" className="text-xs font-semibold text-[#2f6f44]">{jobUrlNotice}</p>}
         </div>
 
-        <div className="grid gap-6 md:grid-cols-2">
-          <div className="space-y-4">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+          <div className="min-w-0 space-y-4">
             <div className="space-y-2">
               <div>
                 <div className="flex items-start justify-between gap-2">
@@ -751,7 +885,7 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
 
           </div>
 
-          <div className="space-y-4">
+          <div className="min-w-0 space-y-4">
             <div className="space-y-2">
               <div className="flex items-start justify-between gap-2">
                 <div>
@@ -759,9 +893,9 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
                     <PenTool className="h-4 w-4 text-[#2f6f44]" />
                     자소서 선택
                   </h2>
-                  <p className="mt-1 text-xs leading-5 text-[#718174]">저장된 이력서나 자기소개서 문항을 골라 분석할 수 있어요.</p>
+                  <p className="mt-1 text-xs leading-5 text-[#718174]">제목별로 저장된 자기소개서를 선택하면 해당 자기소개서의 문항 전체를 합쳐 분석합니다.</p>
                 </div>
-                {coverLetterId && <button type="button" onClick={() => setCoverLetterId('')} className="shrink-0 rounded-lg border border-[#d7e2d8] bg-white px-2.5 py-1.5 text-xs font-bold text-[#546657] transition hover:border-[#2f6f44] hover:text-[#2f6f44]">선택 해제</button>}
+                {selectedCoverLetterGroup && <button type="button" onClick={() => setSelectedCoverLetterKey('')} className="shrink-0 rounded-lg border border-[#d7e2d8] bg-white px-2.5 py-1.5 text-xs font-bold text-[#546657] transition hover:border-[#2f6f44] hover:text-[#2f6f44]">선택 해제</button>}
               </div>
               {isLoadingInputs ? (
                 <div className="flex items-center gap-2 py-3 text-sm text-[#546657]">
@@ -771,16 +905,18 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
               ) : coverLetters.length ? (
                 <div className="space-y-3 rounded-2xl border border-[#e3ebe4] bg-[#f8fbf8] p-3">
                   <section>
-                    <h3 className="mb-2 flex items-center justify-between text-[11px] font-extrabold text-[#536958]"><span>저장된 자기소개서</span><span className="rounded-full bg-white px-2 py-0.5 text-[10px] text-[#718174]">{coverLetters.length}</span></h3>
-                    <div className="max-h-40 space-y-1.5 overflow-y-auto pr-1">
-                      {coverLetters.map((document) => {
-                        const value = `document:${document.id}`;
-                        const selected = coverLetterId === value;
-                        return <button key={value} type="button" aria-pressed={selected} onClick={() => setCoverLetterId((current) => current === value ? '' : value)} className={`flex w-full items-start gap-2.5 rounded-xl border p-2.5 text-left transition ${selected ? 'border-[#2f6f44] bg-[#edf7ef] ring-1 ring-[#2f6f44]/15' : 'border-[#e5ebe5] bg-white hover:border-[#9fc4a6] hover:bg-[#f7fbf7]'}`}>
-                          <PenTool className={`mt-0.5 h-4 w-4 shrink-0 ${selected ? 'text-[#2f6f44]' : 'text-[#849487]'}`} />
-                          <span className="min-w-0 flex-1"><b className="block truncate text-xs font-bold text-[#24372a]">{document.title.replace(/^(?:자소서|자기소개서)[:：]\s*/, '')}</b><small className="mt-1 block line-clamp-2 whitespace-pre-wrap break-words text-[10px] leading-4 text-[#718174]">{document.content}</small></span>
-                          {selected && <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#2f6f44]" />}
-                        </button>;
+                    <h3 className="mb-2 flex items-center justify-between text-[11px] font-extrabold text-[#536958]"><span>저장된 자기소개서</span><span className="rounded-full bg-white px-2 py-0.5 text-[10px] text-[#718174]">{coverLetterGroups.length}개 자기소개서</span></h3>
+                    <div className="space-y-2">
+                      {coverLetterGroups.map((group) => {
+                        const isSelected = group.key === selectedCoverLetterKey;
+                        const groupSections = buildCombinedCoverLetter(group.documents).sections;
+                        return (
+                          <button key={group.key} type="button" aria-pressed={isSelected} onClick={() => setSelectedCoverLetterKey(isSelected ? '' : group.key)} className={`flex w-full items-start gap-2.5 rounded-xl border p-2.5 text-left transition ${isSelected ? 'border-[#2f6f44] bg-[#edf7ef] ring-1 ring-[#2f6f44]/15' : 'border-[#e5ebe5] bg-white hover:border-[#9fc4a6] hover:bg-[#f7fbf7]'}`}>
+                            <PenTool className={`mt-0.5 h-4 w-4 shrink-0 ${isSelected ? 'text-[#2f6f44]' : 'text-[#849487]'}`} />
+                            <span className="min-w-0 flex-1"><b className="block break-words text-xs font-bold text-[#24372a]">{group.title}</b><small className="mt-1 block whitespace-pre-wrap break-words text-[10px] leading-4 text-[#718174]">{groupSections.map((section, index) => `${index + 1}. ${section.title} (${section.content.length}자)`).join('\n')}</small></span>
+                            {isSelected && <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#2f6f44]" />}
+                          </button>
+                        );
                       })}
                     </div>
                   </section>
@@ -803,7 +939,7 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
           disabled={
             isLoadingInputs ||
             (!jobId && !jobUrl.trim()) ||
-            (!resumeId && !coverLetterId) ||
+            (!resumeId && !selectedCoverLetterGroup) ||
             isSubmitting ||
             isCoverLetterReanalyzing
           }
@@ -873,6 +1009,7 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
             key={reportData.analysis.id}
             reportData={reportData}
             onReset={() => setReportData(null)}
+            embedded
           />
         </div>
       )}

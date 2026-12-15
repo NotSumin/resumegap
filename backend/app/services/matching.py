@@ -12,6 +12,23 @@ from app.schemas import (
     MatchingAnalyzeRequest,
 )
 
+RESUME_WRITING_TIPS = """
+[이력서 작성 기준 - 평가와 피드백에 함께 적용하세요]
+인적사항: 최근 6개월 이내 촬영한 사진을 좌상단 모서리에 배치하고, 옆 인적사항 표에 성명·생년월일(나이 병기)·연락처·이메일·주소를 포함하세요.
+학력사항: 최신 학력부터 역순(최근→오래된 순)으로 나열하고 고등학교 졸업 이상만 기재하며, 재학 기간은 '00년 00개월' 형식으로 표기하세요.
+경력사항: 최신 경력부터 역순으로 '00년 00개월' 형식으로 표기하고, 직무와 무관한 단기 아르바이트는 제외하세요. 신입 지원자는 인턴십과 주요 프로젝트 활동을 정규 경력처럼 상세히 기술했는지 확인하세요.
+자격증: 취득일이 아닌 직무 관련성 순서로 나열하고 각 자격증의 취득일과 발급기관을 포함하세요. 어학 시험 성적과 운전면허는 보유 시 반드시 포함하세요.
+프로그램 활용 능력: 학습 순서가 아닌 직무 관련성 순서로 나열하고 숙련도(상/중/하 등)를 표기하세요.
+기타 사항: 병역 사항, 이수한 교육·훈련 과정, 활동(봉사·대회·사이드 프로젝트 등)을 포함했는지 확인하세요.
+작성 오류 지적 사항:
+- 개인정보보호 관련 규정을 이유로 주민등록번호가 기재되어 있으면 완전히 삭제를 권고하세요.
+- 사진이 지정된 프레임보다 작아 가장자리에 여백이 남는 등 사진 크기가 맞지 않으면 지적하세요.
+- 오탈자(예: '고등학교'에서 마지막 글자가 누락된 '고등학')와 맞춤법 오류가 있으면 지적하세요.
+- 학력·병역·경력·자격증 표 전반에서 기간 표기 형식이 섞여 있으면(예: 한 행은 '년·월' 병기, 다른 행은 'YY.MM', 또 다른 행은 'YY.MM.DD') 하나의 통일된 형식으로 바꾸라고 지적하세요.
+- 표의 셀 높이가 들쭉날쭉해 정렬이 맞지 않으면 지적하세요.
+단, 사진 여백과 셀 높이는 시각 정보가 제공될 때만 지적하고, 텍스트만 제공된 경우 확인되지 않은 항목을 언급하지 마세요.
+""".strip()
+
 MATCHING_SYSTEM_PROMPT = """
 당신은 채용공고 요구사항과 지원자 이력서를 비교해 직무 적합도를 평가하는 백엔드 분석 엔진입니다.
 단순 키워드 일치 수만 세지 말고, 요구 수준과 실제 경험의 깊이·근거를 비교하세요.
@@ -22,7 +39,8 @@ MATCHING_SYSTEM_PROMPT = """
 3. improvement_suggestions의 target_gap_id는 반드시 skill_gaps에 존재하는 gap_id와 일치시켜야 합니다.
 4. improvement_suggestions에는 단순 키워드 암기 대신 이력서 보완·프로젝트 구성·성과 서술 방향을 구체적으로 적으세요.
 5. interview_seeds는 면접 질문 생성기가 바로 쓸 수 있도록 강점 검증과 갭 확인 관점을 제시하세요.
-""".strip()
+6. 평가·개선 제안 작성 시 아래 이력서 작성 기준 위반(기간 표기 불일치, 주민등록번호 노출, 자격증 취득일·발급기관 누락, 무관한 단기 아르바이트 기재 등 확인 가능한 항목)은 관련 improvement_suggestions에 함께 언급하세요. 단, 확인되지 않은 사진·표 높이는 언급하지 마세요.
+""".strip() + "\n\n" + RESUME_WRITING_TIPS
 
 COVER_LETTER_SYSTEM_PROMPT = """
 당신은 채용공고에 맞춰 자기소개서를 개선하는 전문 코치입니다.
@@ -453,6 +471,65 @@ def _score_requirement_matches(requirement_matches: list[dict]) -> int:
     return round(points / total_weight * 100) if total_weight else 0
 
 
+def _resume_tip_recommendations(resume: dict) -> list[str]:
+    text = _resume_text(resume)
+    tips: list[str] = []
+    if re.search(r"\d{6}\s*-\s*[1-4]\d{6}", text):
+        tips.append("개인정보보호를 위해 주민등록번호는 이력서에서 삭제하세요.")
+    if re.search(r"(?:고등학(?!교)|대학(?!교|원)|산업기(?!사))", text):
+        tips.append("오탈자(예: '고등학')가 없도록 학교명·자격명을 확인하세요.")
+
+    sections = resume.get("sections") or {}
+
+    def _start_key(item: dict):
+        raw = str(item.get("start_date") or item.get("period") or item.get("issued_at") or "")
+        nums = re.findall(r"\d+", raw)
+        if not nums:
+            return None
+        year = int(nums[0])
+        if year < 100:
+            year += 2000
+        month = int(nums[1]) if len(nums) > 1 else 1
+        return year * 100 + month
+
+    for section_key, label in (("education", "학력"), ("experience", "경력")):
+        items = [item for item in (sections.get(section_key) or []) if isinstance(item, dict)]
+        keys = [key for key in (_start_key(item) for item in items) if key is not None]
+        if len(keys) >= 2 and any(a < b for a, b in zip(keys, keys[1:])):
+            tips.append(f"{label}은(는) 최신순(역순)으로 정렬하세요.")
+
+    formats: set[str] = set()
+    dated_items: list[dict] = []
+    for section_key in ("education", "experience", "projects", "certifications"):
+        dated_items.extend(item for item in (sections.get(section_key) or []) if isinstance(item, dict))
+    for item in dated_items:
+        for field in ("start_date", "end_date", "issued_at"):
+            val = str(item.get(field) or "")
+            if re.search(r"\d{4}\.\d{2}", val):
+                formats.add("YYYY.MM")
+            if re.search(r"\d{2}년\s*\d{1,2}월", val):
+                formats.add("YY년MM월")
+            if re.search(r"(?<!\d)\d{2}\.\d{2}(?!\.\d{2})", val):
+                formats.add("YY.MM")
+            if re.search(r"\d{2}\.\d{2}\.\d{2}", val):
+                formats.add("YY.MM.DD")
+    if len(formats) >= 2:
+        tips.append("기간 표기 형식이 섞여 있습니다. 하나의 형식으로 통일하세요.")
+
+    certs = [item for item in (sections.get("certifications") or []) if isinstance(item, dict)]
+    if certs and any(
+        not str(item.get("issued_at") or "").strip() or not str(item.get("issuer") or "").strip()
+        for item in certs
+    ):
+        tips.append("자격증의 취득일과 발급기관을 입력하세요.")
+
+    skills = [skill.strip() for skill in resume.get("skills", []) if isinstance(skill, str) and skill.strip()]
+    if skills and any(not re.search(r"\((?:상|중|하)\)\s*$", skill) for skill in skills):
+        tips.append("프로그램 활용 능력에 숙련도(상/중/하)를 표기하세요.")
+
+    return tips
+
+
 def analyze_resume_job(resume: dict, job: dict) -> tuple[dict, list[dict]]:
     """Build the stored analysis result from a resume and a saved job posting."""
     result = analyze_match(resume.get("skills", []), job.get("required_skills", []))
@@ -460,6 +537,12 @@ def analyze_resume_job(resume: dict, job: dict) -> tuple[dict, list[dict]]:
         resume, job
     )
     result["recommendations"] = list(
-        dict.fromkeys([*result["recommendations"], *qualification_recommendations])
+        dict.fromkeys(
+            [
+                *result["recommendations"],
+                *_resume_tip_recommendations(resume),
+                *qualification_recommendations,
+            ]
+        )
     )
     return result, requirement_matches

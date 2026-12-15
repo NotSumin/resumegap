@@ -89,6 +89,8 @@ _TABLE_FIELDS = {
         "id",
         "user_id",
         "title",
+        "cover_letter_title",
+        "cover_letter_group_id",
         "original_content",
         "content",
         "revision_reason",
@@ -331,6 +333,8 @@ def initialize_database() -> None:
                 id TEXT PRIMARY KEY,
                 user_id TEXT NOT NULL,
                 title TEXT NOT NULL,
+                cover_letter_title TEXT NOT NULL DEFAULT '',
+                cover_letter_group_id TEXT NOT NULL DEFAULT '',
                 original_content TEXT NOT NULL,
                 content TEXT NOT NULL,
                 revision_reason TEXT NOT NULL DEFAULT '',
@@ -339,6 +343,8 @@ def initialize_database() -> None:
             )
             """
         )
+        _ensure_column(connection, "documents", "cover_letter_title", "TEXT NOT NULL DEFAULT ''")
+        _ensure_column(connection, "documents", "cover_letter_group_id", "TEXT NOT NULL DEFAULT ''")
         connection.execute(
             """
             CREATE TABLE IF NOT EXISTS document_revisions (
@@ -472,7 +478,14 @@ def _encode_values(table: str, record: dict[str, Any]) -> tuple[Any, ...]:
             record.get(field, {} if field == "sections" else []), ensure_ascii=False
         )
         if field in _JSON_FIELDS
-        else record.get(field, False if field == "completed" else None)
+        else record.get(
+            field,
+            ""
+            if field in {"cover_letter_title", "cover_letter_group_id"}
+            else False
+            if field == "completed"
+            else None,
+        )
         for field in fields
     )
 

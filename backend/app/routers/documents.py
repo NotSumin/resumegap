@@ -1,3 +1,5 @@
+import re
+from collections import Counter
 from datetime import datetime, timezone
 from uuid import uuid4
 
@@ -36,6 +38,22 @@ class CoachingResponse(BaseModel):
     notice: str
 
 
+class CoverLetterTitleSection(BaseModel):
+    title: str = Field(default="", max_length=200)
+    content: str = Field(default="", max_length=20_000)
+
+
+class CoverLetterTitleRequest(BaseModel):
+    name: str = Field(default="지원자", max_length=100)
+    position: str = Field(default="", max_length=150)
+    headline: str = Field(default="", max_length=200)
+    sections: list[CoverLetterTitleSection] = Field(default_factory=list, max_length=30)
+
+
+class CoverLetterTitleResponse(BaseModel):
+    suggestions: list[str]
+
+
 @router.post("/coach", response_model=CoachingResponse, summary="자소서 맞춤법·문장 코칭")
 def coach_document(payload: CoachingRequest) -> CoachingResponse:
     text = payload.content
@@ -50,6 +68,47 @@ def coach_document(payload: CoachingRequest) -> CoachingResponse:
         if before in text:
             edits.append(CoachingEdit(id=f"rule-{len(edits) + 1}", type="replace", category=category, before=before, after=after, reason=reason))
     return CoachingResponse(edits=edits, notice="기본 표기 규칙으로 확인한 제안입니다. 문맥과 실제 경험을 확인한 뒤 적용해 주세요.")
+
+
+@router.post("/suggest-title", response_model=CoverLetterTitleResponse, summary="자기소개서 타이틀 추천")
+def suggest_cover_letter_titles(payload: CoverLetterTitleRequest) -> CoverLetterTitleResponse:
+    position = payload.position.strip() or payload.headline.strip() or "지원 직무"
+    candidate = payload.name.strip() or "지원자"
+    filled = [section for section in payload.sections if section.content.strip()]
+
+    particles = ("에서는", "에서", "으로", "부터", "까지", "을", "를", "이", "가", "은", "는", "의", "에", "로", "와", "과", "도")
+    stopwords = {
+        "입니다", "합니다", "있습니다", "되었습니다", "했습니다", "그리고", "또한",
+        "저는", "제가", "저의", "있는", "하는", "자기소개서", "자소서",
+    }
+    counts: Counter[str] = Counter()
+    for token in re.findall(r"[가-힣A-Za-z0-9]{2,}", " ".join(section.content for section in filled)):
+        keyword = token
+        for particle in particles:
+            if keyword.endswith(particle) and len(keyword) - len(particle) >= 2:
+                keyword = keyword[: -len(particle)]
+                break
+        if keyword and not keyword.isdigit() and keyword not in stopwords:
+            counts[keyword[:20]] += 1
+    skills = [word for word, _ in counts.most_common(2)]
+
+    tech_pair = " · ".join(skills[:2]) if len(skills) >= 2 else (skills[0] if skills else f"{position} 핵심 역량")
+    main_skill = skills[0] if skills else position
+    exp_snippet = ""
+    for section in filled:
+        text = section.content.strip()
+        if text:
+            exp_snippet = re.split(r"[.!?。？！]", text, maxsplit=1)[0].strip()[:40].strip()
+            break
+    if not exp_snippet:
+        exp_snippet = f"{position} 프로젝트"
+
+    suggestions = [
+        f"{tech_pair} 기반 {exp_snippet} 경험을 담은 자기소개서"[:200],
+        f"{main_skill} 역량과 데이터 기반 문제 해결 능력을 갖춘 {candidate}의 자기소개서"[:200],
+        f"{position} 실무 역량과 협업 실행력으로 성과를 만드는 {candidate}의 자기소개서"[:200],
+    ]
+    return CoverLetterTitleResponse(suggestions=list(dict.fromkeys(suggestions))[:3])
 
 
 @router.post(
@@ -69,6 +128,8 @@ def create_document(
         "id": str(uuid4()),
         "user_id": user["id"] if user else f"guest:{guest_id}",
         "title": payload.title,
+        "cover_letter_title": payload.cover_letter_title,
+        "cover_letter_group_id": payload.cover_letter_group_id,
         "original_content": payload.original_content or payload.content,
         "content": payload.content,
         "revision_reason": payload.revision_reason,

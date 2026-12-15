@@ -108,12 +108,57 @@ def _generate_structured_json(prompt: str, response_schema: Any) -> dict[str, An
     return dict(parsed_obj)
 
 
+APPLICANT_NAME_RE = re.compile(r"^\s*(?:지원\s*자\s*명?|성\s*명|이\s*름)\s*(?:[:：|]\s*|\s+)(\S.*)$")
+APPLICANT_LABEL_ONLY_RE = re.compile(r"^\s*(?:지원\s*자\s*명?|성\s*명|이\s*름)\s*$")
+_APPLICANT_NAME_PLACEHOLDERS = {"홍길동", "한글", "영문", "지원자", "성명", "이름"}
+
+
+def _clean_applicant_name(raw: str) -> str:
+    token = re.split(r"[\s(|]", raw.strip())[0].strip(" .,·-")
+    if not (2 <= len(token) <= 30):
+        return ""
+    if re.search(r"[0-9.!?]", token) or token in _APPLICANT_NAME_PLACEHOLDERS:
+        return ""
+    return token
+
+
+def _applicant_name_from_line(line: str) -> str:
+    match = APPLICANT_NAME_RE.match(line)
+    return _clean_applicant_name(match.group(1)) if match else ""
+
+
+def _extract_applicant_name(extracted_text: str) -> str:
+    pending_label = False
+    scanned = 0
+    for line in (part.strip() for part in extracted_text.splitlines()):
+        if not line:
+            continue
+        scanned += 1
+        if scanned > 50:
+            break
+        name = _applicant_name_from_line(line)
+        if name:
+            return name
+        if APPLICANT_LABEL_ONLY_RE.match(line):
+            pending_label = True
+            continue
+        if pending_label:
+            pending_label = False
+            name = _clean_applicant_name(line)
+            if name:
+                return name
+    return ""
+
+
 def _classify_cover_letter_locally(extracted_text: str) -> CoverLetterParseResponse:
     buckets = {"motivation": [], "experience": [], "growth": []}
     extra_sections: list[dict[str, str]] = []
     active: str | None = None
     preamble: list[str] = []
     recognized_headings = 0
+    applicant_name = _extract_applicant_name(extracted_text)
+    name_line_consumed = False
+    awaiting_name_value = False
 
     def category_for(line: str) -> str | None:
         heading = re.sub(r"^\s*(?:\d+[.)、]?\s*)", "", line).strip(" #[]【】(){}:：-•·")
@@ -141,6 +186,19 @@ def _classify_cover_letter_locally(extracted_text: str) -> CoverLetterParseRespo
         if active:
             buckets[active].append(line)
         else:
+            if applicant_name and not name_line_consumed:
+                if _applicant_name_from_line(line) == applicant_name:
+                    name_line_consumed = True
+                    awaiting_name_value = False
+                    continue
+                if awaiting_name_value:
+                    awaiting_name_value = False
+                    if _clean_applicant_name(line) == applicant_name:
+                        name_line_consumed = True
+                        continue
+                elif APPLICANT_LABEL_ONLY_RE.match(line):
+                    awaiting_name_value = True
+                    continue
             preamble.append(line)
 
     if not recognized_headings:
@@ -151,6 +209,7 @@ def _classify_cover_letter_locally(extracted_text: str) -> CoverLetterParseRespo
             extra_sections.append({"title": "문항 미분류", "content": "\n".join(preamble)[:20_000]})
 
     return CoverLetterParseResponse(
+        applicant_name=applicant_name,
         motivation="\n".join(buckets["motivation"])[:20_000],
         experience="\n".join(buckets["experience"])[:20_000],
         growth="\n".join(buckets["growth"])[:20_000],
@@ -173,6 +232,7 @@ def classify_cover_letter_text(
 1. motivation: 지원 동기
 2. experience: 직무 경험 및 역량
 3. growth: 성장과정
+4. applicant_name: 원문 머리말의 지원자/성명/이름 표기에 적힌 지원자 성명 (없으면 빈 문자열)
 
 세 항목에 명확히 속하지 않거나 별도 문항인 내용은 extra_sections에 (title, content) 형태로 담으세요.
 해당 항목에 맞는 내용이 없으면 빈 문자열("")로 두세요.
@@ -182,7 +242,10 @@ def classify_cover_letter_text(
 """.strip()
 
     data = _generate_structured_json(prompt, CoverLetterParseResponse)
-    return CoverLetterParseResponse(**data)
+    parsed_response = CoverLetterParseResponse(**data)
+    if not parsed_response.applicant_name.strip():
+        parsed_response.applicant_name = _extract_applicant_name(extracted_text)
+    return parsed_response
 
 
 def proofread_cover_letter_section(

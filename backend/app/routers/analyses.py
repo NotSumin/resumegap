@@ -21,7 +21,7 @@ from app.config import get_openai_api_key
 from app.auth import get_optional_user
 from app import guest_store
 from app.schemas import AnalysisRequest, AnalysisResponse
-from app.services.matching import analyze_match, analyze_resume_job, build_evidence
+from app.services.matching import RESUME_WRITING_TIPS, analyze_match, analyze_resume_job, build_evidence
 
 router = APIRouter(prefix="/analyses", tags=["analyses"])
 matching_service = MatchingService()
@@ -440,7 +440,9 @@ def annotate_resume(
             "요구사항과 잘 맞는 강점은 'good'으로 표시하세요.\n"
             "8) 각 핀은 선택한 anchor_id의 section에 표시됩니다. 섹션과 관계없는 위치를 선택하지 마세요.\n"
             "9) korean_note는 입력 칸 이름을 포함한 한 문장(100자 이내), suggested_revision은 해당 칸에 바로 넣을 짧은 문장(140자 이내)으로 작성하세요. "
-            "목록이나 줄바꿈을 사용하지 마세요."
+            "목록이나 줄바꿈을 사용하지 마세요.\n"
+            "10) 아래 이력서 작성 기준을 함께 확인하되, 핀은 공고 적합도 코멘트를 우선하고 기준 위반이 실제 입력 칸에서 확인될 때만 관련 핀을 포함하세요.\n"
+            + RESUME_WRITING_TIPS
         )
     else:
         annotation_instructions = (
@@ -453,7 +455,10 @@ def annotate_resume(
             "korean_note='여기에 OO 기술(예: Node.js, AWS 등) 활용 경험을 추가하세요' 형태로 작성하세요.\n"
             "4) 성과 수치가 없거나 추상적인 문장에는 note_type='improve'로 구체화 방법과 suggested_revision(수정 예시)을 제시하세요.\n"
             "5) 공고 요구사항과 잘 맞는 강점에는 note_type='good'으로 강점을 짚어주세요.\n"
-            "6) 모든 코멘트는 자연스러운 한국어로 작성하세요."
+            "6) 모든 코멘트는 자연스러운 한국어로 작성하세요.\n"
+            "7) 아래 이력서 작성 기준을 함께 확인하되, 핀은 공고 적합도 코멘트를 우선하고 기준 위반이 제공된 텍스트에서 실제로 확인될 때만 관련 핀을 포함하세요. "
+            "사진 여백과 셀 높이는 텍스트 좌표만으로는 확인할 수 없으므로 언급하지 마세요.\n"
+            + RESUME_WRITING_TIPS
         )
     try:
         response = client.responses.parse(

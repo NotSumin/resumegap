@@ -25,7 +25,7 @@ const PIN_STYLES = {
   improve: {
     label: '보완 권장',
     description: '기존 문장의 구체성 보완',
-    className: 'border-yellow-300 bg-[#fefce8] text-yellow-800',
+    className: 'border-[#fde047] bg-[#fefce8] text-yellow-800',
     selectedRing: 'ring-2 ring-yellow-500 ring-offset-1',
     Icon: AlertTriangle,
   },
@@ -160,6 +160,8 @@ export default function CoverLetterFeedbackReport({
   const [isReanalyzing, setIsReanalyzing] = useState(false);
   const [reanalyzeError, setReanalyzeError] = useState('');
   const documentRef = useRef(null);
+  const highlightIdPrefix = `cover-letter-highlight-${coverLetter?.id || 'document'}`;
+  const noteIdPrefix = `cover-letter-note-${coverLetter?.id || 'document'}`;
   const documentAnchors = anchors.length
     ? anchors
     : coverLetter?.content?.trim()
@@ -237,11 +239,11 @@ export default function CoverLetterFeedbackReport({
 
   useEffect(() => {
     if (activePin === null || isEditing) return;
-    document.getElementById(`cover-letter-highlight-${activePin}`)?.scrollIntoView({
+    document.getElementById(`${highlightIdPrefix}-${activePin}`)?.scrollIntoView({
       behavior: 'smooth',
       block: 'center',
     });
-  }, [activePin, isEditing]);
+  }, [activePin, highlightIdPrefix, isEditing]);
 
   const startEditing = () => {
     if (editingPin !== null || applyingPin !== null) return;
@@ -390,7 +392,7 @@ export default function CoverLetterFeedbackReport({
         {coverLetter?.title && (
           <p className="flex items-center gap-1.5 text-xs text-[#546657]">
             <FileText className="h-3.5 w-3.5" />
-            {coverLetter.title.replace(/^자소서:\s*/, '')}
+            {coverLetter.title.replace(/^(?:자소서|자기소개서)[:：]\s*/, '')}
           </p>
         )}
       </div>
@@ -426,7 +428,7 @@ export default function CoverLetterFeedbackReport({
                 </span>
                 <h4 className="mt-2 text-xl font-black tracking-[0.3em] text-[#162419]">자 기 소 개 서</h4>
                 <p className="mt-1 text-xs font-bold text-stone-600">
-                  {coverLetter?.title?.replace(/^자소서:\s*/, '') || '작성 내용'}
+                  {coverLetter?.title?.replace(/^(?:자소서|자기소개서)[:：]\s*/, '') || '작성 내용'}
                 </p>
               </div>
               {isEditing ? (
@@ -487,7 +489,7 @@ export default function CoverLetterFeedbackReport({
                       className={isSelectedAnchor && !selectedPin?.target_quote ? 'rounded bg-amber-100' : ''}
                     >
                       {isSelectedAnchor
-                        ? renderHighlightedText(text, selectedPin.target_quote, `cover-letter-highlight-${activePin}`)
+                        ? renderHighlightedText(text, selectedPin.target_quote, `${highlightIdPrefix}-${activePin}`)
                         : text}
                     </span>
                   );
@@ -523,7 +525,7 @@ export default function CoverLetterFeedbackReport({
                         onClick={() => setActivePin(isSelected ? null : pin.displayIndex)}
                         disabled={editingPin !== null || applyingPin !== null || isReanalyzing}
                         aria-expanded={isSelected}
-                        aria-controls={`cover-letter-note-${pin.displayIndex}`}
+                        aria-controls={`${noteIdPrefix}-${pin.displayIndex}`}
                         className="flex w-full items-center gap-2 p-3 text-left text-xs disabled:cursor-not-allowed"
                       >
                         <Icon className="h-3.5 w-3.5 shrink-0" />
@@ -540,7 +542,7 @@ export default function CoverLetterFeedbackReport({
                       </button>
                       {isSelected && (
                         <div
-                          id={`cover-letter-note-${pin.displayIndex}`}
+                          id={`${noteIdPrefix}-${pin.displayIndex}`}
                           className="space-y-2 border-t border-white/70 p-3 text-xs"
                         >
                           {pin.target_quote?.trim() && (
@@ -658,7 +660,7 @@ export default function CoverLetterFeedbackReport({
       )}
 
       <p className="text-xs leading-5 text-[#718174]">
-        개선 예시는 원문에 없는 성과나 사실을 추가하지 않도록 작성되었습니다. 실제 경험과 일치하는지 확인한 뒤 반영해 주세요.
+        AI 코칭으로 인한 피드백은 참고용이며 본인의 실제 경험으로 작성하여야합니다.
       </p>
     </section>
   );

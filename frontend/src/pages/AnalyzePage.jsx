@@ -735,7 +735,7 @@ export default function AnalyzePage() {
                       <span>요구 조건별 매칭 & 보완 전략</span>
                     </div>
                     {previewMatch && (
-                      <span className="px-2.5 py-0.5 rounded-full bg-white border border-amber-300 text-sm font-bold text-amber-800">
+                      <span className="px-2.5 py-0.5 rounded-full bg-white border border-[#fcd34d] text-sm font-bold text-[#92400e]">
                         조건 일치도 (참고치): {previewMatch.match_score}%
                       </span>
                     )}
