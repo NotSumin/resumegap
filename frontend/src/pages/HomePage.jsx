@@ -443,7 +443,7 @@ export default function HomePage({ onOpenLogin, onLogin }) {
 
       <div
         ref={contentRef}
-        className="w-full max-w-[1440px] mx-auto px-4 md:px-8 pt-6 pb-20 space-y-20 scroll-mt-24"
+        className="w-full max-w-[1440px] mx-auto px-4 md:px-8 pt-16 md:pt-20 pb-20 space-y-32 md:space-y-36 scroll-mt-24"
       >
 
         <RevealOnScroll>
@@ -566,9 +566,9 @@ export default function HomePage({ onOpenLogin, onLogin }) {
           </section>
         </RevealOnScroll>
 
-        <section ref={servicesSectionRef} className="w-full space-y-5 py-2">
+        <section ref={servicesSectionRef} className="w-full space-y-6 pt-14 md:pt-16 pb-10">
           <RevealOnScroll>
-            <div className="text-center space-y-1">
+            <div className="text-center space-y-1.5">
               <span
                 className={`text-xs font-extrabold tracking-widest uppercase transition-colors duration-700 ${
                   isDarkSection ? 'text-[#86c297]' : 'text-[#2f6f44]'
@@ -606,72 +606,63 @@ export default function HomePage({ onOpenLogin, onLogin }) {
                   {isInterview ? (
                     <Link
                       to={srv.path}
-                      className={`group block h-full rounded-2xl border p-2.5 shadow-xs hover:shadow-xl transition-all duration-500 ${
+                      className={`group block h-full rounded-2xl border p-2 shadow-xs hover:shadow-xl transition-all duration-500 ${
                         isDarkSection
                           ? 'bg-[#1a2b1f] hover:bg-[#223829] border-[#2f6f44]/50 hover:border-[#86c297]'
                           : 'bg-[#f4f7f4] hover:bg-[#eaf2eb] border-[#d7e2d8] hover:border-[#2f6f44]'
                       }`}
                     >
-                      <div className="grid grid-cols-1 lg:grid-cols-[1.05fr_1fr_1.15fr] items-stretch overflow-hidden rounded-xl border border-[#e3f0e5] bg-white lg:h-40">
-                        {/* 왼쪽: /images/step5.jpg 이미지 */}
-                        <div className="h-36 lg:h-auto overflow-hidden bg-[#e3f0e5]">
+                      <div className="flex flex-col lg:flex-row items-stretch rounded-xl overflow-hidden bg-white border border-[#e3f0e5] lg:h-44">
+                        <div className="lg:w-6/12 px-6 py-4 flex flex-col justify-between bg-white text-left">
+                          <div className="space-y-1.5">
+                            <div className="flex items-center gap-2">
+                              <div className="w-7 h-7 bg-[#2f6f44] text-white rounded-lg flex items-center justify-center shrink-0">
+                                <Icon className="w-3.5 h-3.5" />
+                              </div>
+                              <span className="font-mono text-[11px] font-extrabold text-[#2f6f44]">
+                                {srv.step}
+                              </span>
+                            </div>
+                            <h3 className="break-keep text-base font-black text-[#162419]">
+                              {srv.title}
+                            </h3>
+                            <p className="w-full break-keep text-xs text-[#546657] leading-relaxed">
+                              작성한 이력서와 자기소개서, 기업 분석 결과를 바탕으로
+                              <br />
+                              예상질문 확인부터 모의연습, AI 답변 평가까지 마무리합니다.
+                            </p>
+                          </div>
+
+                          <div className="flex w-full items-center justify-between gap-2 pt-2">
+                            <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-[#26392b]">
+                              <span className="rounded-md bg-[#eef5ef] px-2 py-0.5 text-[#2f6f44]">
+                                01 예상질문 확인
+                              </span>
+                              <ArrowRight className="w-3 h-3 text-[#8fa393]" aria-hidden="true" />
+                              <span className="rounded-md bg-[#eef5ef] px-2 py-0.5 text-[#2f6f44]">
+                                02 모의연습
+                              </span>
+                              <ArrowRight className="w-3 h-3 text-[#8fa393]" aria-hidden="true" />
+                              <span className="rounded-md bg-[#eef5ef] px-2 py-0.5 text-[#2f6f44]">
+                                03 AI 답변 평가
+                              </span>
+                            </div>
+
+                            <span className="inline-flex shrink-0 items-center gap-1 text-xs font-extrabold text-[#2f6f44] group-hover:translate-x-1 transition-transform">
+                              <span>{srv.cta}</span>
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="h-36 lg:h-auto lg:w-6/12 overflow-hidden bg-[#e3f0e5]">
                           <img
                             src="/images/step5.jpg"
                             alt={srv.title}
                             loading="lazy"
                             decoding="async"
-                            className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-500"
+                            className="w-full h-full object-cover object-[50%_calc(50%+35px)] group-hover:scale-105 transition-transform duration-500"
                           />
-                        </div>
-
-                        {/* 가운데: 면접 준비 설명글 */}
-                        <div className="flex flex-col items-center justify-center px-5 py-3 text-center bg-white">
-                          <div className="flex items-center gap-2">
-                            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#2f6f44] text-white shrink-0">
-                              <Icon className="h-3.5 w-3.5" />
-                            </span>
-                            <span className="font-mono text-[11px] font-extrabold tracking-[0.12em] text-[#2f6f44]">
-                              {srv.step}
-                            </span>
-                          </div>
-                          <h3 className="mt-1.5 break-keep text-base sm:text-lg font-black text-[#162419]">
-                            {srv.title}
-                          </h3>
-                          <p className="mt-1 break-keep text-[11px] leading-relaxed text-[#546657] line-clamp-2">
-                            {srv.desc}
-                          </p>
-                          <span className="mt-2 inline-flex items-center gap-1 text-xs font-extrabold text-[#2f6f44] transition-transform group-hover:translate-x-1">
-                            {srv.cta} <ArrowRight className="h-3.5 w-3.5" />
-                          </span>
-                        </div>
-
-                        {/* 오른쪽: 면접 준비 진행 흐름 */}
-                        <div className="flex flex-col justify-center border-t border-[#e3f0e5] bg-[#f7faf7] px-4 py-3 lg:border-t-0 lg:border-l">
-                          <p className="mb-2 text-[10px] font-extrabold tracking-[0.08em] text-[#748579]">
-                            면접 준비 진행 흐름
-                          </p>
-                          <div className="grid grid-cols-3 gap-2">
-                            {[
-                              { title: '예상질문 확인', desc: '서류·기업 기반 질문' },
-                              { title: '모의연습', desc: '실전 흐름 답변 연습' },
-                              { title: 'AI 답변 평가', desc: '논리·근거 개선 확인' },
-                            ].map((item, stepIndex) => (
-                              <div
-                                key={item.title}
-                                className="flex flex-col gap-1 rounded-lg border border-[#e7efe8] bg-white p-2.5"
-                              >
-                                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#e5f1e7] text-[#2f6f44]">
-                                  <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                                </span>
-                                <p className="break-keep text-[11px] font-extrabold leading-tight text-[#26392b]">
-                                  0{stepIndex + 1} · {item.title}
-                                </p>
-                                <p className="break-keep text-[10px] leading-snug text-[#718075]">
-                                  {item.desc}
-                                </p>
-                              </div>
-                            ))}
-                          </div>
                         </div>
                       </div>
                     </Link>
