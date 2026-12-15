@@ -283,7 +283,9 @@ export default function HeroMotionStage({ onScrollDown }) {
     if (onScrollDown) {
       onScrollDown();
     } else {
-      window.scrollTo({ top: window.innerHeight, behavior: 'smooth' });
+      const headerHeight = document.querySelector('header')?.getBoundingClientRect().height ?? 0;
+      const targetTop = Math.max(0, window.innerHeight - headerHeight);
+      window.scrollTo({ top: targetTop, behavior: 'smooth' });
     }
   };
 
