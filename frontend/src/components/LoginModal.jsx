@@ -47,22 +47,20 @@ export default function LoginModal({ isOpen, onClose, onAuthenticated }) {
     }
   };
 
+  const isReadyToSubmit = mode === 'recovery'
+    ? recoveryValue.trim().length > 0
+    : mode === 'signup'
+      ? Boolean(form.name.trim() && form.username.trim().length >= 4 && form.email.trim() && form.password.length >= 1)
+      : Boolean(form.identifier.trim() && form.password.length >= 1);
+
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <section role="dialog" aria-modal="true" aria-labelledby="login-modal-title" className="bg-[#fbfdfb] w-full max-w-md rounded-3xl border border-[#d7e2d8] shadow-2xl overflow-hidden">
-        <div className="bg-[#162419] p-6 text-white flex justify-between items-start">
-          <div><div className="font-extrabold text-lg">goodvibe</div><p className="text-xs text-[#b5d9be] mt-2">{mode === 'signup' ? '계정을 만들고 준비 자료를 저장하세요.' : mode === 'recovery' ? '등록한 이메일로 계정 안내를 받아보세요.' : '로그인해 저장된 자료와 준비를 이어가세요.'}</p></div>
-          <button type="button" onClick={onClose} aria-label="닫기" className="p-1.5 text-stone-300 hover:text-white rounded-lg"><X className="w-5 h-5" /></button>
+      <section role="dialog" aria-modal="true" aria-labelledby="login-modal-title" className="bg-white w-full max-w-lg rounded-3xl shadow-2xl overflow-hidden">
+          <div className="login-header-gradient p-6 text-white flex justify-between items-start">
+            <div>{mode === 'login' ? <section aria-label="로그인 혜택"><h2 className="flex items-center gap-2 text-2xl font-extrabold text-white"><img src="/logo2.png" alt="" className="h-6 w-auto" />로그인 혜택</h2><div className="relative mt-2 grid grid-cols-2 gap-14 text-xs leading-5 text-emerald-100"><span aria-hidden="true" className="absolute left-1/2 top-0 h-full w-px -translate-x-1/2 rotate-12 bg-white/40" /><div><b className="block text-sm text-white">자료 저장</b><span className="whitespace-nowrap">이력서·자소서·기업·모의 면접 데이터</span></div><div><b className="block text-sm text-white">AI 코칭</b><span className="whitespace-nowrap">공고 맞춤 이력서·자소서 분석</span></div></div></section> : <><p className="flex items-center gap-2 text-2xl font-extrabold text-white"><img src="/logo2.png" alt="" className="h-6 w-auto" />{mode === 'signup' ? '회원가입' : '아이디/비밀번호 찾기'}</p><p className="mt-2 text-xs leading-5 text-emerald-100">{mode === 'signup' ? '계정을 만들고 준비 자료를 저장하세요.' : '등록한 이메일로 계정 안내를 받아보세요.'}</p></>}</div>
+          <button type="button" onClick={onClose} aria-label="닫기" className="p-1.5 text-emerald-100 hover:text-white rounded-lg"><X className="w-5 h-5" /></button>
         </div>
         <form onSubmit={submit} className="p-6 space-y-4 text-xs">
-          {mode === 'login' && <section aria-label="로그인 혜택" className="rounded-2xl border border-[#dceee4] bg-[#f4faf6] p-3.5">
-            <h2 className="font-extrabold text-[#245735]">로그인 혜택</h2>
-            <div className="mt-2 grid grid-cols-3 gap-2 text-[10px] leading-4 text-[#61786d]">
-              <div className="rounded-xl bg-white/80 p-2"><b className="block text-[#365c48]">자료 저장</b><span>이력서·자소서</span></div>
-              <div className="rounded-xl bg-white/80 p-2"><b className="block text-[#365c48]">결과 보관</b><span>분석·개선 제안</span></div>
-              <div className="rounded-xl bg-white/80 p-2"><b className="block text-[#365c48]">연습 이어가기</b><span>면접 답변·피드백</span></div>
-            </div>
-          </section>}
           {error && <p role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700">{error}</p>}
           {notice && mode === 'recovery' && <p role="status" className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800">{notice}</p>}
           {mode === 'recovery' && <>
@@ -87,13 +85,13 @@ export default function LoginModal({ isOpen, onClose, onAuthenticated }) {
             </label>
             <p className="text-[11px] leading-4 text-[#718174]">체크하면 이 기기에 아이디와 로그인 상태를 저장합니다. 비밀번호는 보안상 저장하지 않습니다.</p>
           </div>}
-          <button disabled={busy} type="submit" className="w-full py-3 bg-[#2f6f44] hover:bg-[#245735] disabled:opacity-60 text-white rounded-xl font-extrabold flex items-center justify-center gap-1.5">{busy ? '처리 중…' : mode === 'signup' ? '회원가입' : mode === 'recovery' ? '이메일로 안내 받기' : '로그인'} <ArrowRight className="w-4 h-4" /></button>
+          <button disabled={busy} type="submit" className={`login-button-glow ${isReadyToSubmit ? 'is-ready text-white hover:bg-[#245735]' : 'text-[#2f6f44] hover:bg-[#f2f6f2]'} bg-white border border-[#b5d9be] w-full py-3 disabled:opacity-60 cursor-pointer disabled:cursor-not-allowed rounded-xl font-extrabold transition-colors duration-500 ease-in-out`}><span className="relative z-10 flex items-center justify-center gap-1.5">{busy ? '처리 중…' : mode === 'signup' ? '회원가입' : mode === 'recovery' ? '이메일로 안내 받기' : '로그인'} <ArrowRight className="w-4 h-4" /></span></button>
           <div className="flex justify-center gap-3 pt-2 border-t border-[#e3f0e5] text-[#546657] font-bold">
             {mode === 'login' ? <>
-              <button type="button" onClick={() => { setMode('signup'); setError(''); setNotice(''); }}>회원가입</button>
+              <button type="button" onClick={() => { setMode('signup'); setError(''); setNotice(''); }} className="cursor-pointer transition-colors hover:text-[#162419]">회원가입</button>
               <span aria-hidden="true">·</span>
-              <button type="button" onClick={() => { setMode('recovery'); setError(''); setNotice(''); }}>아이디/비밀번호 찾기</button>
-            </> : <button type="button" onClick={() => { setMode('login'); setError(''); setNotice(''); }}>로그인으로 돌아가기</button>}
+              <button type="button" onClick={() => { setMode('recovery'); setError(''); setNotice(''); }} className="cursor-pointer transition-colors hover:text-[#162419]">아이디/비밀번호 찾기</button>
+            </> : <button type="button" onClick={() => { setMode('login'); setError(''); setNotice(''); }} className="cursor-pointer transition-colors hover:text-[#162419]">로그인으로 돌아가기</button>}
           </div>
         </form>
       </section>

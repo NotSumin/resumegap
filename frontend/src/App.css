@@ -114,6 +114,47 @@ select:focus {
   background: #8da893;
 }
 
+/* 로그인 버튼 글로우 그라데이션 테두리 */
+.login-button-glow {
+  position: relative;
+}
+
+.login-button-glow::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: #2f6f44;
+  opacity: 0;
+  transition: opacity 0.5s ease-in-out;
+  pointer-events: none;
+}
+
+.login-button-glow.is-ready::after {
+  opacity: 1;
+}
+
+.login-button-glow:hover:not(:disabled)::after {
+  background: #245735;
+}
+
+/* 로그인 모달 헤더 움직이는 그라데이션 */
+.login-header-gradient {
+  background: linear-gradient(120deg, #162419 0%, #245735 35%, #2f6f44 70%, #1c4d2e 100%);
+  background-size: 200% 200%;
+  animation: login-header-gradient-shift 10s ease-in-out infinite alternate;
+}
+
+@keyframes login-header-gradient-shift {
+  from { background-position: 0% 50%; }
+  to { background-position: 100% 50%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-button-glow::after { animation: none; transition: none; }
+  .login-header-gradient { animation: none; }
+}
+
 /* 계정 화면 */
 .auth-page { min-height: calc(100vh - 64px); display: grid; place-items: center; padding: 32px 20px; background: radial-gradient(circle at 20% 10%, #e3f0e5, transparent 40%), var(--bg-page); }
 .auth-layout { width: min(940px, 100%); min-height: 560px; display: grid; grid-template-columns: 0.92fr 1.08fr; overflow: hidden; border: 1px solid var(--border-base); border-radius: 24px; background: var(--bg-card); box-shadow: 0 24px 70px rgba(27, 59, 37, 0.12); }
@@ -1522,18 +1563,18 @@ select:focus {
 .overview-dashboard-heading p { margin: 0; color: #75887c; font-size: 11px; }
 .overview-updated { display: inline-flex; align-items: center; gap: 7px; padding: 8px 11px; border: 1px solid #dceee5; border-radius: 999px; color: #6d877b; background: #f4faf6; font-size: 9px; white-space: nowrap; }
 .overview-updated i { width: 7px; height: 7px; border-radius: 50%; background: #13a17b; }
-.overview-dashboard-layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(320px, .85fr); align-items: start; gap: 14px; }
+.overview-dashboard-layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(320px, .85fr); align-items: stretch; gap: 14px; }
 .overview-dashboard .journey-panel { min-width: 0; margin-top: 0; padding: 20px; }
 .overview-dashboard .journey-steps { grid-template-columns: 1fr; gap: 9px; }
 .overview-dashboard .journey-step { min-height: 62px; }
-.overview-side-column { min-width: 0; display: grid; gap: 12px; }
+.overview-side-column { min-width: 0; display: grid; grid-template-rows: auto 1fr; gap: 12px; }
 .overview-dashboard .overview-progress-card { min-height: 144px; padding: 17px 19px; border-radius: 17px; }
 .overview-progress-copy strong { font-size: 19px; }
-.overview-stats-panel { min-width: 0; padding: 16px; border: 1px solid #e0ebe5; border-radius: 17px; background: #fff; box-shadow: 0 6px 22px rgba(28, 65, 48, .035); }
+.overview-stats-panel { min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 16px; border: 1px solid #e0ebe5; border-radius: 17px; background: #fff; box-shadow: 0 6px 22px rgba(28, 65, 48, .035); }
 .overview-stats-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .overview-stats-heading h3 { margin: 4px 0 0; color: #234336; font-size: 15px; }
 .overview-stats-heading > span { color: #71867a; font-size: 9px; white-space: nowrap; }
-.overview-stats-panel .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin: 12px 0 0; }
+.overview-stats-panel .metric-grid { flex: 1; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 7px; margin: 12px 0 0; }
 .overview-stats-panel .metric-card { min-height: 68px; grid-template-columns: 32px minmax(0, 1fr); grid-template-rows: 19px 1fr 0; gap: 0 8px; padding: 8px 9px; border-radius: 11px; cursor: default; }
 .overview-stats-panel .metric-card:hover { border-color: var(--border-base); box-shadow: none; }
 .overview-stats-panel .metric-icon { width: 29px; height: 29px; grid-row: 1 / 3; border-radius: 9px; }
