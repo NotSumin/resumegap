@@ -362,6 +362,8 @@ export default function ReportPage({ reportData, onReset, embedded = false }) {
           <div className="flex flex-wrap items-center justify-center gap-2.5 print:hidden">
             <Link
               to={resume?.id ? `/resume-builder?resumeId=${encodeURIComponent(resume.id)}` : '/resume-builder'}
+              target="_blank"
+              rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#2f6f44] hover:bg-[#245a36] text-white rounded-xl text-xs font-bold"
             >
               <FileEdit className="w-3.5 h-3.5" />
