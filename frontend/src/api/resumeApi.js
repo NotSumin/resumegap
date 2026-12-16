@@ -25,7 +25,7 @@ function maskResidentNumber(value = '') {
   return String(value).replace(/(\d{6})\s*-?\s*[1-8]\d{6}\b/g, '$1-*******');
 }
 
-function toBackendPayload(form) {
+export function toBackendPayload(form) {
   const skillsArr = (form.programSkills || [])
     .filter((p) => p.name && p.name.trim())
     .map((p) => `${p.name.trim()}(${p.level})`);

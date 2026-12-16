@@ -4,7 +4,7 @@ import {
   FileText, Save, FolderOpen, Plus, Trash2, Printer, Sparkles,
   CheckCircle2, AlertCircle, User, GraduationCap, Briefcase, Award, X,
   Upload, Wand2, ArrowUpRight, Shield, Laptop, Compass, RefreshCw, Loader2,
-  ChevronDown, ChevronUp, Building2
+  ChevronDown, ChevronUp, Building2, Download,
 } from 'lucide-react';
 import { useCareer } from '../App';
 import { useSearchParams } from 'react-router-dom';
@@ -15,8 +15,8 @@ import {
   diagnoseResumeApi,
   suggestResumeTitlesApi,
   extractPdfResumeApi,
+  toBackendPayload,
 } from '../api/resumeApi';
-
 
 const INITIAL_STATE = {
   id: null,
@@ -41,6 +41,7 @@ const INITIAL_STATE = {
   ],
   summary: '',
 };
+
 function calcKoreanAge(birthStr) {
   if (!birthStr) return '';
   const m = birthStr.match(/((?:19|20)\d{2})[-./년]?\s*(\d{1,2})?[-./월]?\s*(\d{1,2})?/);
@@ -83,6 +84,7 @@ function calcDurationText(periodStr) {
   if (mos > 0) parts.push(mos + '개월');
   return parts.length ? '(' + parts.join(' ') + ')' : '';
 }
+
 export default function ResumeBuilderPage() {
   const { user, showToast = () => {}, setSharedData = () => {} } = useCareer() || {};
   const userId = user?.id || user?.username || user?.name || 'guest';
@@ -110,6 +112,7 @@ export default function ResumeBuilderPage() {
   useEffect(() => {
     void loadSavedList();
   }, [loadSavedList]);
+
   const [isSaving, setIsSaving] = useState(false);
   const [isDiagnosing, setIsDiagnosing] = useState(false);
   const [isExtracting, setIsExtracting] = useState(false);
@@ -135,12 +138,12 @@ export default function ResumeBuilderPage() {
     }));
   };
 
-const [customTemplateFile, setCustomTemplateFile] = useState(null);
-const [customSchema, setCustomSchema] = useState(null);
-const [onlyofficeSession, setOnlyofficeSession] = useState(null);
-const onlyofficeEditorRef = useRef(null);
-const [customFontScale, setCustomFontScale] = useState(100);
-const [isConvertingTemplate, setIsConvertingTemplate] = useState(false);
+  const [customTemplateFile, setCustomTemplateFile] = useState(null);
+  const [customSchema, setCustomSchema] = useState(null);
+  const [onlyofficeSession, setOnlyofficeSession] = useState(null);
+  const onlyofficeEditorRef = useRef(null);
+  const [customFontScale, setCustomFontScale] = useState(100);
+  const [isConvertingTemplate, setIsConvertingTemplate] = useState(false);
 
   const handleCustomTemplateUpload = async (e) => {
     const file = e.target.files?.[0];
@@ -185,13 +188,12 @@ const [isConvertingTemplate, setIsConvertingTemplate] = useState(false);
     }
   };
 
-const handleRemoveCustomTemplate = useCallback(() => {
-  setCustomTemplateFile(null);
-  setCustomSchema(null);
-  showToast('기본 표준 이력서 양식으로 복귀했습니다.');
-}, [showToast]);
+  const handleRemoveCustomTemplate = useCallback(() => {
+    setCustomTemplateFile(null);
+    setCustomSchema(null);
+    showToast('기본 표준 이력서 양식으로 복귀했습니다.');
+  }, [showToast]);
 
-  // ONLYOFFICE 에디터 자동 마운트 및 정리
   const downloadResolverRef = useRef(null);
 
   useEffect(() => {
@@ -213,7 +215,6 @@ const handleRemoveCustomTemplate = useCallback(() => {
       events: {
         onDownloadAs: (event) => {
           if (downloadResolverRef.current) {
-            // event.data가 객체({ url, fileType })인 경우 .url을 추출!
             const fileUrl = typeof event.data === 'string' ? event.data : event.data?.url;
             downloadResolverRef.current(fileUrl);
             downloadResolverRef.current = null;
@@ -235,7 +236,7 @@ const handleRemoveCustomTemplate = useCallback(() => {
         onlyofficeEditorRef.current = null;
       }
     };
-  }, [onlyofficeSession]);
+  }, [onlyofficeSession, showToast]);
 
   const handlePrintOrDownload = async () => {
     if (onlyofficeSession?.docKey) {
@@ -316,6 +317,83 @@ const handleRemoveCustomTemplate = useCallback(() => {
     }
   };
 
+  const handleDownloadLocal = async () => {
+    if (onlyofficeSession?.docKey) {
+      await handlePrintOrDownload();
+      return;
+    }
+
+    const previewEl = document.getElementById('resume-a4-sheet');
+    if (!previewEl) {
+      alert('저장할 이력서 미리보기 내용을 찾을 수 없습니다.');
+      return;
+    }
+
+    const docTitle =
+      (form.title || '').trim() ||
+      `${form.profile.targetCompany ? `${form.profile.targetCompany}_` : ''}${form.profile.name || '이력서'}`;
+    const safeFileName = `${docTitle.replace(/[\\/:*?"<>|]/g, '_')}.doc`;
+
+    const htmlDocument = `
+      <html xmlns:o="urn:schemas-microsoft-com:office:office"
+            xmlns:w="urn:schemas-microsoft-com:office:word"
+            xmlns="http://w3.org">
+      <head>
+        <meta charset="utf-8" />
+        <title>${docTitle}</title>
+        <style>
+          @page { size: A4 portrait; margin: 12mm; }
+          body { font-family: 'Malgun Gothic', '맑은 고딕', sans-serif; color: #162419; }
+          table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
+          th, td { border: 1px solid #d7e2d8; padding: 5px 8px; font-size: 11px; }
+        </style>
+      </head>
+      <body>
+        ${previewEl.innerHTML}
+      </body>
+      </html>
+    `;
+
+    const blob = new Blob([`\uFEFF${htmlDocument}`], {
+      type: 'application/msword;charset=utf-8;',
+    });
+
+    if (typeof window !== 'undefined' && 'showSaveFilePicker' in window) {
+      try {
+        const fileHandle = await window.showSaveFilePicker({
+          suggestedName: safeFileName,
+          types: [
+            {
+              description: 'Word 문서 (.doc)',
+              accept: {
+                'application/msword': ['.doc'],
+              },
+            },
+          ],
+        });
+        const writable = await fileHandle.createWritable();
+        await writable.write(blob);
+        await writable.close();
+        showToast('지정한 폴더에 이력서 파일(.doc)을 저장했습니다!');
+        return;
+      } catch (err) {
+        if (err?.name === 'AbortError') {
+          showToast('파일 저장이 취소되었습니다.');
+          return;
+        }
+      }
+    }
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = safeFileName;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    showToast('이력서 파일(.doc)을 저장했습니다!');
+  };
 
   const handleSave = async () => {
     if (!user) {
@@ -324,12 +402,30 @@ const handleRemoveCustomTemplate = useCallback(() => {
       return;
     }
     if (!form.profile.name.trim()) {
+      alert('성명을 먼저 입력해 주세요.');
       showToast('성명을 먼저 입력해 주세요.');
       return;
     }
+
+    const normalizeStr = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+    const currentPayload = toBackendPayload(form);
+
+    const isDuplicate = savedList.some((savedItem) => {
+      const savedPayload = toBackendPayload(savedItem);
+      return (
+        normalizeStr(savedPayload.headline) === normalizeStr(currentPayload.headline) &&
+        normalizeStr(savedPayload.content) === normalizeStr(currentPayload.content)
+      );
+    });
+
+    if (isDuplicate) {
+      alert('이미 동일한 내용의 이력서가 저장되어 있습니다. 제목이나 내용을 수정한 후 저장해 주세요.');
+      return;
+    }
+
     setIsSaving(true);
     try {
-      const saved = await saveResumeApi(userId, form);
+      const saved = await saveResumeApi(userId, { ...form, id: null });
       setForm((prev) => ({ ...prev, id: saved.id }));
       setSharedData((prev) => ({
         ...prev,
@@ -338,11 +434,14 @@ const handleRemoveCustomTemplate = useCallback(() => {
         projectDesc: form.careers.map((c) => c.company + ' (' + c.role + '): ' + c.duties).join('\n'),
       }));
       await loadSavedList();
-      showToast("'" + form.title + "' 이력서가 저장되었습니다!");
+      alert('저장되었습니다.');
+    } catch (error) {
+      alert(error?.message || '이력서 저장 중 오류가 발생했습니다.');
     } finally {
       setIsSaving(false);
     }
   };
+
   const handleOpenSavedModal = async () => {
     if (!user) {
       alert('회원 전용 기능입니다. 로그인 후 이용해 주세요.');
@@ -398,10 +497,14 @@ const handleRemoveCustomTemplate = useCallback(() => {
   const handleDeleteSaved = async (e, id) => {
     e.stopPropagation();
     if (!window.confirm('저장된 이력서를 삭제하시겠습니까?')) return;
-    await deleteResumeApi(userId, id);
-    if (form.id === id) setForm((prev) => ({ ...prev, id: null }));
-    await loadSavedList();
-    showToast('삭제되었습니다.');
+    try {
+      await deleteResumeApi(userId, id);
+      if (form.id === id) setForm((prev) => ({ ...prev, id: null }));
+      await loadSavedList();
+      alert('삭제되었습니다.');
+    } catch (error) {
+      alert(error?.message || '이력서 삭제 중 오류가 발생했습니다.');
+    }
   };
 
   const handleSuggestTitle = async () => {
@@ -428,6 +531,7 @@ const handleRemoveCustomTemplate = useCallback(() => {
       setIsDiagnosing(false);
     }
   };
+
   const handleApplyImprovement = (imp, idx) => {
     const fixTypo = (str) =>
       (str || '')
@@ -555,6 +659,7 @@ const handleRemoveCustomTemplate = useCallback(() => {
     setAppliedPatches((prev) => ({ ...prev, [idx]: true }));
     showToast("'" + imp.title + "' 내용이 이력서에 반영되었습니다!");
   };
+
   const handleRegenerateSummary = () => {
     const validProgs = (form.programSkills || []).filter((p) => p.name && p.name.trim());
     const highProgs = validProgs.filter((p) => p.level === '상').map((p) => p.name.trim());
@@ -654,7 +759,7 @@ const handleRemoveCustomTemplate = useCallback(() => {
   };
 
   const computedAge = calcKoreanAge(form.profile.birth);
-    return (
+  return (
     <div className="space-y-6 pb-16 print:pb-0 print:space-y-0">
       <style>{
         '@media print {' +
@@ -690,6 +795,7 @@ const handleRemoveCustomTemplate = useCallback(() => {
 
       <input ref={fileInputRef} type="file" accept=".pdf,.hwp,.hwpx,.xlsx,.xls,.docx" onChange={handleFileExtract} className="hidden" />
       <input ref={customTemplateInputRef} type="file" accept="*/*" onChange={handleCustomTemplateUpload} className="hidden" />
+
       <div className="space-y-4 print:hidden">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
@@ -708,34 +814,28 @@ const handleRemoveCustomTemplate = useCallback(() => {
             <button
               type="button"
               onClick={handleOpenSavedModal}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-white hover:bg-[#e3f0e5] text-[#162419] border border-[#d7e2d8] rounded-xl text-xs font-extrabold transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-white hover:bg-[#e3f0e5] text-[#162419] border border-[#b5d9be] rounded-xl text-xs font-extrabold transition cursor-pointer"
             >
               <FolderOpen className="w-4 h-4 text-[#2f6f44]" />
-              <span>내 이력서 {user ? '(' + savedList.length + ')' : ''}</span>
+              <span>내 이력서 보관함 {user ? `(${savedList.length})` : ''}</span>
             </button>
 
             <button
               type="button"
-              onClick={handleSave}
-              disabled={isSaving}
-              className={
-                'inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-extrabold border transition cursor-pointer ' +
-                (user
-                  ? 'bg-white hover:bg-[#e3f0e5] text-[#162419] border-[#b5d9be]'
-                  : 'bg-white text-stone-500 border-stone-200 hover:bg-stone-50')
-              }
+              onClick={handleDownloadLocal}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-white hover:bg-[#e3f0e5] text-[#162419] border border-[#b5d9be] rounded-xl text-xs font-extrabold transition cursor-pointer"
             >
-              <Save className="w-4 h-4 text-[#2f6f44]" />
-              <span>{isSaving ? '저장 중...' : user ? '이력서 보관' : '이력서 보관 (회원전용)'}</span>
+              <Download className="w-4 h-4 text-[#2f6f44]" />
+              <span>내 컴퓨터에 저장</span>
             </button>
 
             <button
               type="button"
-              onClick={handlePrintOrDownload}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#2f6f44] hover:bg-[#245735] text-white rounded-xl text-xs font-extrabold shadow-xs transition cursor-pointer"
+              onClick={() => window.print()}
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-[#2f6f44] hover:bg-[#245735] text-white rounded-xl text-xs font-extrabold shadow-xs transition cursor-pointer"
             >
               <Printer className="w-4 h-4" />
-              <span>{customTemplateFile ? '기업 이력서 양식 저장' : '내 컴퓨터 저장'}</span>
+              <span>인쇄하기</span>
             </button>
           </div>
         </div>
@@ -849,6 +949,7 @@ const handleRemoveCustomTemplate = useCallback(() => {
           </div>
         )}
       </div>
+
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start print:block">
         <div className="xl:col-span-6 space-y-3.5 print:hidden">
           <section className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] overflow-hidden">
@@ -909,6 +1010,7 @@ const handleRemoveCustomTemplate = useCallback(() => {
               </div>
             )}
           </section>
+
           <section className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] overflow-hidden">
             <div
               onClick={() => toggleSection('educations')}
@@ -969,6 +1071,7 @@ const handleRemoveCustomTemplate = useCallback(() => {
               </div>
             )}
           </section>
+
           <section className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] overflow-hidden">
             <div
               onClick={() => toggleSection('careers')}
@@ -1076,6 +1179,7 @@ const handleRemoveCustomTemplate = useCallback(() => {
               </div>
             )}
           </section>
+
           <section className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] overflow-hidden">
             <div
               onClick={() => toggleSection('certificates')}
@@ -1136,6 +1240,7 @@ const handleRemoveCustomTemplate = useCallback(() => {
               </div>
             )}
           </section>
+
           <section className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] overflow-hidden text-xs">
             <button
               type="button"
@@ -1243,6 +1348,7 @@ const handleRemoveCustomTemplate = useCallback(() => {
             )}
           </section>
         </div>
+
         <div className="xl:col-span-6 space-y-5 print:w-full print:space-y-0">
           {diagnosis && (
             <div className="bg-[#162419] text-white rounded-3xl p-6 space-y-4 shadow-md print:hidden">
@@ -1310,6 +1416,7 @@ const handleRemoveCustomTemplate = useCallback(() => {
               </div>
             </div>
           )}
+
           {isConvertingTemplate && <div className="p-6 text-center text-xs font-bold text-[#2f6f44]">기업 양식에 이력서 내용을 기입하고 에디터를 여는 중입니다...</div>}
           {onlyofficeSession ? (
             <div className="bg-white rounded-2xl border border-[#d7e2d8] shadow-sm overflow-hidden flex flex-col">
@@ -1335,7 +1442,6 @@ const handleRemoveCustomTemplate = useCallback(() => {
             </div>
           ) : (
             <div className="space-y-2.5">
-              {/* 미리보기 상단 타이틀 바 */}
               <div className="flex items-center justify-between px-1 print:hidden">
                 <span className="text-xs font-extrabold text-[#162419] flex items-center gap-1.5">
                   📄 이력서 미리보기
@@ -1345,12 +1451,10 @@ const handleRemoveCustomTemplate = useCallback(() => {
                 </span>
               </div>
 
-              {/* A4 이력서 실시간 미리보기 본문 */}
               <div
                 id="resume-a4-sheet"
                 className="bg-white rounded-2xl border border-[#d7e2d8] p-6 sm:p-8 shadow-sm text-[#141517] space-y-5 print:border-0 print:shadow-none print:p-0"
               >
-                {/* 문서 헤더 */}
                 <div className="text-center border-b-2 border-[#141517] pb-2.5">
                   <h1 className="text-2xl font-black tracking-[0.35em]">이 력 서</h1>
                   <p className="text-xs font-bold text-[#2f6f44] mt-1">
@@ -1358,7 +1462,6 @@ const handleRemoveCustomTemplate = useCallback(() => {
                   </p>
                 </div>
 
-                {/* 1. 기본 인적사항 표 (입력 전에도 빈칸 틀 유지) */}
                 <div className="border border-stone-400 text-[11px]">
                   <table className="w-full border-collapse table-fixed">
                     <tbody>
@@ -1382,7 +1485,6 @@ const handleRemoveCustomTemplate = useCallback(() => {
                   </table>
                 </div>
 
-                {/* 2. 학력사항 (미입력 시 기본 2줄 빈칸 표) */}
                 <div className="space-y-1">
                   <h2 className="text-xs font-black text-[#141517]">■ 학력사항</h2>
                   <table className="w-full border-collapse border border-stone-400 text-[11px] table-fixed">
@@ -1407,7 +1509,6 @@ const handleRemoveCustomTemplate = useCallback(() => {
                   </table>
                 </div>
 
-                {/* 3. 경력사항 (미입력 시 기본 2줄 빈칸 표) */}
                 <div className="space-y-1">
                   <h2 className="text-xs font-black text-[#141517]">■ 경력사항</h2>
                   <table className="w-full border-collapse border border-stone-400 text-[11px] table-fixed">
@@ -1432,7 +1533,6 @@ const handleRemoveCustomTemplate = useCallback(() => {
                   </table>
                 </div>
 
-                {/* 4. 자격증 및 어학 (미입력 시 기본 2줄 빈칸 표) */}
                 <div className="space-y-1">
                   <h2 className="text-xs font-black text-[#141517]">■ 자격증 및 어학</h2>
                   <table className="w-full border-collapse border border-stone-400 text-[11px] table-fixed">
@@ -1455,7 +1555,6 @@ const handleRemoveCustomTemplate = useCallback(() => {
                   </table>
                 </div>
 
-                {/* 5. 핵심 요약 및 보유기술 */}
                 <div className="space-y-1">
                   <h2 className="text-xs font-black text-[#141517]">■ 핵심 역량 요약</h2>
                   <div className="border border-stone-400 p-2.5 min-h-[56px] text-[11px] whitespace-pre-wrap leading-relaxed">
@@ -1463,7 +1562,6 @@ const handleRemoveCustomTemplate = useCallback(() => {
                   </div>
                 </div>
 
-                {/* 하단 확인 서명란 (이름 미입력 시 공란 표시) */}
                 <div className="pt-2 text-center text-xs space-y-1">
                   <p className="font-bold">위의 기재사항은 사실과 다름이 없음을 확인합니다.</p>
                   <p className="font-black">작성자 : {form.profile.name || '        '} (인)</p>
@@ -1471,7 +1569,6 @@ const handleRemoveCustomTemplate = useCallback(() => {
               </div>
             </div>
           )}
-
         </div>
       </div>
 
@@ -1479,37 +1576,78 @@ const handleRemoveCustomTemplate = useCallback(() => {
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 print:hidden">
           <div className="bg-[#fbfdfb] w-full max-w-lg rounded-3xl border border-[#d7e2d8] shadow-2xl overflow-hidden">
             <div className="bg-[#162419] p-5 text-white flex justify-between items-center">
-              <h3 className="text-sm font-black">저장된 내 이력서 불러오기</h3>
+              <h3 className="text-sm font-black flex items-center gap-2">
+                <FolderOpen className="w-4 h-4 text-[#8fd19e]" />
+                <span>내 이력서 보관함 (회원전용)</span>
+              </h3>
               <button type="button" onClick={() => setIsLoadOpen(false)} className="text-stone-400 hover:text-white cursor-pointer">
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="p-5 max-h-96 overflow-y-auto space-y-2.5">
-              {savedList.length === 0 ? (
-                <p className="text-center text-xs text-[#546657] py-10">저장된 이력서가 없습니다. 작성 후 [이력서 저장]을 눌러보세요.</p>
-              ) : (
-                savedList.map((item) => (
-                  <div
-                    key={item.id}
-                    onClick={() => handleSelectSaved(item)}
-                    className="p-4 bg-[#f2f6f2] hover:bg-[#e3f0e5] rounded-2xl border border-[#d7e2d8] flex justify-between items-center cursor-pointer transition"
-                  >
-                    <div>
-                      <p className="text-sm font-black text-[#162419]">{item.title}</p>
-                      <p className="text-xs text-[#546657] mt-0.5">
-                        {item.profile?.name || '이름 미입력'} · {item.profile?.targetRole || '직무 미지정'}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={(e) => handleDeleteSaved(e, item.id)}
-                      className="p-2 text-rose-500 hover:bg-rose-100 rounded-xl cursor-pointer"
+
+            <div className="p-5 bg-[#e3f0e5]/60 border-b border-[#d7e2d8] space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-black text-[#162419]">현재 작성 중인 이력서 저장</span>
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={form.title}
+                  onChange={(e) => setForm((prev) => ({ ...prev, title: e.target.value }))}
+                  placeholder="저장할 이력서 제목 입력"
+                  className="flex-1 px-3 py-2 text-xs bg-white rounded-xl border border-[#b5d9be] focus:outline-none focus:border-[#2f6f44]"
+                />
+                <button
+                  type="button"
+                  onClick={handleSave}
+                  disabled={isSaving}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#2f6f44] hover:bg-[#245735] text-white rounded-xl text-xs font-extrabold transition disabled:opacity-60 cursor-pointer shrink-0"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>{isSaving ? '저장 중…' : '현재 이력서 저장'}</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="p-5 space-y-2.5">
+              <p className="text-xs font-black text-[#162419]">
+                저장된 내 이력서 ({savedList.length})
+              </p>
+              <div className="max-h-72 overflow-y-auto space-y-2.5 pr-1">
+                {savedList.length === 0 ? (
+                  <p className="text-center text-xs text-[#546657] py-10">
+                    저장된 이력서가 없습니다. 위 입력란에 제목을 확인하고 저장해 보세요.
+                  </p>
+                ) : (
+                  savedList.map((item) => (
+                    <div
+                      key={item.id}
+                      onClick={() => handleSelectSaved(item)}
+                      className="p-4 bg-[#f2f6f2] hover:bg-[#e3f0e5] rounded-2xl border border-[#d7e2d8] flex justify-between items-center cursor-pointer transition"
                     >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                ))
-              )}
+                      <div>
+                        <p className="text-sm font-black text-[#162419]">{item.title}</p>
+                        <p className="text-xs text-[#546657] mt-0.5">
+                          {item.profile?.name || '이름 미입력'} · {item.profile?.targetRole || '직무 미지정'}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[11px] font-extrabold text-[#2f6f44] bg-white px-2.5 py-1 rounded-lg border border-[#b5d9be]">
+                          불러오기
+                        </span>
+                        <button
+                          type="button"
+                          onClick={(e) => handleDeleteSaved(e, item.id)}
+                          className="p-2 text-rose-500 hover:bg-rose-100 rounded-xl cursor-pointer"
+                          title="삭제"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -1517,9 +1655,3 @@ const handleRemoveCustomTemplate = useCallback(() => {
     </div>
   );
 }
-
-
-
-
-
-
