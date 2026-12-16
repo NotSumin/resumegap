@@ -688,6 +688,9 @@ class CoverLetterExtraSection(BaseModel):
 
 class CoverLetterParseResponse(BaseModel):
     applicant_name: str = Field(default="", max_length=100, description="지원자 성명 (문서 머리말에서 추출)")
+    company_name: str = Field(default="", max_length=100, description="지원 기업명 (문서 머리말/본문에서 추출)")
+    position_name: str = Field(default="", max_length=100, description="지원 직무명 (문서 머리말에서 추출)")
+    suggested_title: str = Field(default="", max_length=200, description="기업명·직무명을 우선한 자동 제안 자기소개서 제목")
     motivation: str = Field(default="", max_length=20_000, description="지원 동기")
     experience: str = Field(default="", max_length=20_000, description="직무 경험 및 역량")
     growth: str = Field(default="", max_length=20_000, description="성장과정")
