@@ -40,6 +40,7 @@ MATCHING_SYSTEM_PROMPT = """
 4. improvement_suggestions에는 단순 키워드 암기 대신 이력서 보완·프로젝트 구성·성과 서술 방향을 구체적으로 적으세요.
 5. interview_seeds는 면접 질문 생성기가 바로 쓸 수 있도록 강점 검증과 갭 확인 관점을 제시하세요.
 6. 평가·개선 제안 작성 시 아래 이력서 작성 기준 위반(기간 표기 불일치, 주민등록번호 노출, 자격증 취득일·발급기관 누락, 무관한 단기 아르바이트 기재 등 확인 가능한 항목)은 관련 improvement_suggestions에 함께 언급하세요. 단, 확인되지 않은 사진·표 높이는 언급하지 마세요.
+7. 지원자 희망 조건이 제공되면 공고에서 확인되는 연봉·복지·기업 정보와 비교해 요약에 반영하세요. 지원자 희망 조건을 채용 필수 요건으로 바꾸거나 공고에 없는 처우·평판을 추측하지 마세요.
 """.strip() + "\n\n" + RESUME_WRITING_TIPS
 
 COVER_LETTER_SYSTEM_PROMPT = """
@@ -54,6 +55,7 @@ COVER_LETTER_SYSTEM_PROMPT = """
 6. suggested_revision은 원문의 사실과 의미를 유지해야 합니다. 수치·성과·경험을 지어내거나 과장하지 마세요.
 7. 근거가 부족하면 사실을 만들지 말고 어떤 사실이나 수치를 보강해야 하는지 안내하세요.
 8. 모든 피드백은 자연스러운 한국어로 작성하세요.
+9. 지원자 희망 조건이 제공되면 공고에서 확인되는 연봉·복지·기업 정보와 지원자의 희망을 비교해 overall_feedback에 반영하세요. 확인되지 않은 처우나 기업 평판은 추측하지 마세요.
 """.strip()
 
 
@@ -187,10 +189,12 @@ class MatchingService:
         client = self._get_client()
         job_text = await self.prepare_job_text(payload)
         resume_text = clean_text(payload.resume_text)
+        candidate_preferences = clean_text(payload.candidate_preferences)
 
         user_prompt = (
             f"[채용공고]\n{job_text[:12000]}\n\n"
             f"[이력서]\n{resume_text[:12000]}"
+            + (f"\n\n[지원자 희망 조건]\n{candidate_preferences[:3000]}" if candidate_preferences else "")
         )
 
         response = client.responses.parse(
@@ -213,6 +217,7 @@ class MatchingService:
         client = self._get_client()
         job_text = clean_text(payload.job_text)
         cover_letter_text = clean_text(payload.cover_letter_text)
+        candidate_preferences = clean_text(payload.candidate_preferences)
         if not job_text or not cover_letter_text:
             raise ValueError("채용 공고와 자소서 내용을 모두 입력해 주세요.")
 
@@ -231,6 +236,7 @@ class MatchingService:
                 f"[채용 공고]\n{job_text[:12000]}\n\n"
                 f"[자소서]\n{cover_letter_text[:12000]}\n\n"
                 f"[자소서 문장 anchor 목록]\n{anchor_lines}"
+                + (f"\n\n[지원자 희망 조건]\n{candidate_preferences[:3000]}" if candidate_preferences else "")
             ),
             text_format=CoverLetterAnalysisResult,
         )

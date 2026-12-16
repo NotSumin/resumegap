@@ -178,22 +178,29 @@ def diagnose_resume(payload: ResumeDiagnosisRequest) -> ResumeDiagnosisResponse:
     has_rrn = bool(re.search(r"\d{6}\s*-?\s*[1-8]\d{6}", full_text))
     has_typo = bool(re.search(r"(?:고등학(?!교)|대학(?!교|원)|산업기(?!사))", full_text))
 
+    training = [item for item in sections.get("training", []) if isinstance(item, dict)]
+    activities = [item for item in sections.get("activities", []) if isinstance(item, dict)]
     all_dates = []
-    for item in [*education, *experience, *certs]:
+    for item in [*education, *experience, *projects, *certs, *training, *activities]:
         for k in ("start_date", "end_date", "issued_at", "period", "date"):
             val = str(item.get(k) or "").strip()
             if val:
                 all_dates.append(val)
+    military_match = re.search(r"^\[병역\]\s*([^|\n]+)", content, re.MULTILINE)
+    if military_match and military_match.group(1).strip():
+        all_dates.append(military_match.group(1).strip())
     formats_found = set()
     for d in all_dates:
-        if re.search(r"\d{4}\.\d{2}", d):
+        if re.search(r"\d{4}[./-]\s*\d{1,2}[./-]\s*\d{1,2}", d):
+            formats_found.add("YYYY.MM.DD")
+        elif re.search(r"\d{4}[./-]\s*\d{1,2}", d):
             formats_found.add("YYYY.MM")
         if re.search(r"\d{2}년\s*\d{1,2}월", d):
             formats_found.add("YY년MM월")
-        if re.search(r"(?<!\d)\d{2}\.\d{2}(?!\.\d{2})", d):
-            formats_found.add("YY.MM")
-        if re.search(r"\d{2}\.\d{2}\.\d{2}", d):
+        if re.search(r"(?<!\d)\d{2}[./-]\s*\d{1,2}[./-]\s*\d{1,2}(?!\d)", d):
             formats_found.add("YY.MM.DD")
+        elif re.search(r"(?<!\d)\d{2}[./-]\s*\d{1,2}(?!\d)", d):
+            formats_found.add("YY.MM")
     date_inconsistent = len(formats_found) >= 2
 
     def _start_key(item: dict):

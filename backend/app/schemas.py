@@ -288,6 +288,7 @@ class MatchingAnalyzeRequest(RequestModel):
     job_url: str | None = None
     job_posting_text: str | None = None
     resume_text: str = Field(..., min_length=20)
+    candidate_preferences: str = Field(default="", max_length=3_000)
 
     @model_validator(mode="after")
     def validate_job_source(self) -> "MatchingAnalyzeRequest":
@@ -307,6 +308,7 @@ class CoverLetterAnalyzeRequest(RequestModel):
     job_text: str = Field(..., min_length=1, max_length=20_000)
     cover_letter_text: str = Field(..., min_length=1, max_length=20_000)
     anchors: list[CoverLetterAnchor] = Field(default_factory=list, max_length=80)
+    candidate_preferences: str = Field(default="", max_length=3_000)
 
 
 class CoverLetterImprovement(BaseModel):

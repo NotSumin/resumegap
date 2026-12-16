@@ -755,6 +755,15 @@ export default function CoverLetterPage() {
 
   return (
     <div className="max-w-7xl mx-auto space-y-6 pb-16">
+      {isParsing && (
+        <div role="status" aria-live="polite" aria-label="자기소개서 파일 분석 중" className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs print:hidden">
+          <div className="w-full max-w-sm space-y-4 rounded-3xl border border-[#b5d9be] bg-[#fbfdfb] p-7 text-center shadow-2xl">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#e3f0e5] text-[#2f6f44]"><UploadCloud className="h-7 w-7" /></div>
+            <div className="space-y-1.5"><h2 className="text-base font-black text-[#162419]">자기소개서 파일을 분석하고 있습니다</h2><p className="text-xs leading-5 text-[#546657]">{uploadedFile}에서 문항과 내용을 찾아 정리하고 있어요.</p></div>
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#e3f0e5]"><div className="h-full w-2/3 animate-pulse rounded-full bg-[#2f6f44]" /></div>
+          </div>
+        </div>
+      )}
       <div className="flex flex-wrap justify-between items-center gap-4 print:hidden">
         <div>
           <h1 className="text-2xl font-extrabold text-[#162419]">자소서 · 맞춤법 코칭</h1>
@@ -795,6 +804,7 @@ export default function CoverLetterPage() {
           </button>
         </div>
       </div>
+      {!user?.id && <p className="-mt-4 rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-xs leading-5 text-emerald-900">비회원 자소서는 이 브라우저의 임시 보관함에 저장됩니다. 24시간 이상 이용하지 않거나 백엔드 서버가 재시작되면 사라질 수 있으니, 계속 보관하려면 로그인해 주세요.</p>}
 
       {pageError && (
         <p role="alert" className="p-3 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 text-xs">
@@ -843,6 +853,7 @@ export default function CoverLetterPage() {
                     <FileText className="w-4 h-4 text-[#2f6f44]" /> 자기소개서 제목
                   </span>
                 </div>
+                <p className="text-[10px] leading-4 text-[#718174]">현재 작성 중인 문항은 유지되고, 이전에 저장한 지원서도 그대로 남습니다. 기업명을 바꾸고 저장하면 별도 지원서로 보관됩니다.</p>
                 <input
                   type="text"
                   value={coverLetterTitle}
@@ -1037,7 +1048,6 @@ export default function CoverLetterPage() {
         isOpen={isPreviewOpen}
         onClose={() => setIsPreviewOpen(false)}
         items={items}
-        candidateName={applicantName || undefined}
         targetPosition={sharedData?.targetPosition}
       />
 

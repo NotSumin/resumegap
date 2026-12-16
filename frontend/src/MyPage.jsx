@@ -288,6 +288,7 @@ function CoverLetterPreview({ documents, targetRole }) {
 
 function CoverLetterGroup({ group, selectedIds, setSelectedIds, onDeleteMany }) {
   const [previewing, setPreviewing] = useState(false)
+  const [expanded, setExpanded] = useState(false)
   const firstDocument = group.documents[0]
   const editPath = firstDocument?.cover_letter_group_id
     ? `/cover-letter?groupId=${encodeURIComponent(firstDocument.cover_letter_group_id)}`
@@ -390,7 +391,7 @@ function DocumentItem({ document, onSave, onDelete, notify, user, selected, onTo
     </div>
   </details>
   {previewing && <DocumentPreviewModal title={document.title} subtitle={kind === 'cover_letter' ? '자기소개서' : kind === 'resume_note' ? '이력서 메모' : '문서'} onClose={() => setPreviewing(false)} onPrint={kind === 'cover_letter' ? printDocumentPreview : undefined} variant={kind === 'cover_letter' ? 'cover-letter-template-modal' : ''}>
-    {kind === 'cover_letter' ? <CoverLetterPreview documents={[document]} applicantName={user?.name} /> : <>
+    {kind === 'cover_letter' ? <CoverLetterPreview documents={[document]} /> : <>
       <div className="document-reading-paper"><h3>현재 내용</h3><pre>{document.content}</pre></div>
       {document.original_content !== document.content && <div className="document-reading-paper document-reading-original"><h3>원문</h3><pre>{document.original_content}</pre></div>}
     </>}
@@ -446,7 +447,7 @@ function JobsView({ jobs, error, onRetry, onDelete, onDeleteMany, onTrash }) {
   const filteredJobs = jobs.filter((job) => [job.company, job.title, job.description, job.content, ...(job.required_skills || []), ...(job.required_qualifications || []), ...(job.preferred_qualifications || [])].join(' ').toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
   const updateQuery = (value) => { setQuery(value); setSelectedIds([]) }
   return <>
-    <SectionHeading eyebrow="SAVED JOBS" title="저장한 공고" description="면접 연습과 분석에 사용할 공고를 찾고 관리하세요." action={<div className="section-heading-actions"><Link className="button button-primary" to="/analyze"><Icon name="plus" size={17} /> 공고 등록</Link><button className="button button-soft" type="button" onClick={onTrash}><Icon name="trash" size={16} /> 휴지통</button></div>} />
+    <SectionHeading eyebrow="SAVED JOBS" title="저장한 공고" description="기업 공고와 기업 정보를 확인하고 관리하세요. 이력서 비교와 맞춤 코칭은 AI 코칭에서 진행합니다." action={<div className="section-heading-actions"><Link className="button button-primary" to="/analyze"><Icon name="plus" size={17} /> 공고 등록</Link><button className="button button-soft" type="button" onClick={onTrash}><Icon name="trash" size={16} /> 휴지통</button></div>} />
     <ResourceError error={error} onRetry={onRetry} />
     {jobs.length > 0 && <div className="saved-job-library-bar"><div className="saved-job-count"><span className="saved-job-count-icon"><Icon name="briefcase" size={17} /></span><span><b>내 공고 보관함</b><small>{jobs.length}건 저장됨</small></span></div><label className="saved-job-search"><Icon name="search" size={17} /><input value={query} onChange={(event) => updateQuery(event.target.value)} placeholder="회사명, 직무, 역량 검색" aria-label="저장한 공고 검색" />{query && <button type="button" onClick={() => updateQuery('')} aria-label="검색어 지우기">×</button>}</label></div>}
     <BulkDeleteToolbar items={filteredJobs} selectedIds={selectedIds} setSelectedIds={setSelectedIds} onDeleteMany={onDeleteMany} label="공고" />
