@@ -1236,6 +1236,8 @@ select:focus {
 .saved-job-list { display: grid; gap: 13px; }
 .saved-job-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 18px; border: 1px solid #e2ebe5; border-radius: 17px; background: #fff; box-shadow: 0 6px 20px rgba(26, 66, 44, .035); }
 .saved-job-card-top { display: grid; grid-template-columns: 18px 42px minmax(0, 1fr) 34px; align-items: center; gap: 11px; }
+.saved-job-detail-toggle { justify-self: start; padding: 7px 10px; border: 1px solid #d9e9df; border-radius: 9px; color: #087b60; background: #f4faf6; font-size: 9px; font-weight: 750; cursor: pointer; }
+.saved-job-detail-toggle:hover { background: #eaf6ef; }
 .saved-job-card-icon { width: 42px; height: 42px; display: grid; place-items: center; border-radius: 13px; color: #087b60; background: #eaf6ef; }
 .saved-job-heading { min-width: 0; display: grid; gap: 3px; }
 .saved-job-heading > span { overflow: hidden; color: #829188; font-size: 10px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
