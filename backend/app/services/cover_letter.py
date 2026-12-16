@@ -151,6 +151,65 @@ def _extract_applicant_name(extracted_text: str) -> str:
     return ""
 
 
+COMPANY_LABEL_RE = re.compile(r"^\s*(?:지원\s*기업(?:명)?|기업\s*명|회사\s*명)\s*(?:[:：|]\s*|\s+)(\S.*)$")
+POSITION_LABEL_RE = re.compile(r"^\s*(?:지원\s*(?:직무|직책|부문|분야)|모집\s*직무|직무\s*명|포지션)\s*(?:[:：|]\s*|\s+)(\S.*)$")
+_COMPANY_ABBREV_RE = re.compile(r"\(\s*(?:주|유)\s*\)\s*([가-힣A-Za-z0-9&+\-]+)")
+_HEADER_PLACEHOLDERS = {"미입력", "없음", "해당없음", "지원자", "성명", "이름", "자기소개서", "자소서"}
+
+
+def _clean_company_name(raw: str) -> str:
+    token = re.split(r"[\s(|,]", raw.strip())[0].strip(" .,·-()[]")
+    if not (1 <= len(token) <= 30) or token in _HEADER_PLACEHOLDERS or re.search(r"[.!?]", token):
+        return ""
+    return token
+
+
+def _clean_position_name(raw: str) -> str:
+    token = re.sub(r"\s+", " ", re.split(r"[|(]", raw.strip())[0]).strip(" .,·-()[]")
+    if not (1 <= len(token) <= 50) or token in _HEADER_PLACEHOLDERS or re.search(r"[.!?]", token):
+        return ""
+    return token
+
+
+def _extract_company_and_position(extracted_text: str) -> tuple[str, str]:
+    company_name = ""
+    position_name = ""
+    scanned = 0
+    for line in (part.strip() for part in extracted_text.splitlines()):
+        if not line:
+            continue
+        scanned += 1
+        if scanned > 50:
+            break
+        if not company_name:
+            match = COMPANY_LABEL_RE.match(line)
+            if match:
+                company_name = _clean_company_name(match.group(1))
+            else:
+                abbrev = _COMPANY_ABBREV_RE.search(line)
+                if abbrev:
+                    company_name = _clean_company_name(abbrev.group(1))
+        if not position_name:
+            match = POSITION_LABEL_RE.match(line)
+            if match:
+                position_name = _clean_position_name(match.group(1))
+        if company_name and position_name:
+            break
+    return company_name, position_name
+
+
+def _build_suggested_cover_letter_title(company_name: str, position_name: str) -> str:
+    company = (company_name or "").strip()
+    position = (position_name or "").strip()
+    if company and position:
+        return f"{company} {position} 자기소개서"[:200]
+    if company:
+        return f"{company} 자기소개서"[:200]
+    if position:
+        return f"{position} 자기소개서"[:200]
+    return ""
+
+
 def _classify_cover_letter_locally(extracted_text: str) -> CoverLetterParseResponse:
     buckets = {"motivation": [], "experience": [], "growth": []}
     extra_sections: list[dict[str, str]] = []
@@ -158,6 +217,7 @@ def _classify_cover_letter_locally(extracted_text: str) -> CoverLetterParseRespo
     preamble: list[str] = []
     recognized_headings = 0
     applicant_name = _extract_applicant_name(extracted_text)
+    company_name, position_name = _extract_company_and_position(extracted_text)
     name_line_consumed = False
     awaiting_name_value = False
 
@@ -211,6 +271,9 @@ def _classify_cover_letter_locally(extracted_text: str) -> CoverLetterParseRespo
 
     return CoverLetterParseResponse(
         applicant_name=applicant_name,
+        company_name=company_name,
+        position_name=position_name,
+        suggested_title=_build_suggested_cover_letter_title(company_name, position_name),
         motivation="\n".join(buckets["motivation"])[:20_000],
         experience="\n".join(buckets["experience"])[:20_000],
         growth="\n".join(buckets["growth"])[:20_000],
@@ -234,6 +297,8 @@ def classify_cover_letter_text(
 2. experience: 직무 경험 및 역량
 3. growth: 성장과정
 4. applicant_name: 원문 머리말의 지원자/성명/이름 표기에 적힌 지원자 성명 (없으면 빈 문자열)
+5. company_name: 원문 머리말이나 본문에 명시된 지원 기업명 (예: 본문의 '삼성전자에 지원한 이유'에서 삼성전자; 없으면 빈 문자열, 근거 없는 추측 금지)
+6. position_name: 원문 머리말이나 본문에 명시된 지원 직무명/지원 부문 (예: '백엔드 개발자 직무에 지원'; 없으면 빈 문자열, 근거 없는 추측 금지)
 
 세 항목에 명확히 속하지 않거나 별도 문항인 내용은 extra_sections에 (title, content) 형태로 담으세요.
 해당 항목에 맞는 내용이 없으면 빈 문자열("")로 두세요.
@@ -242,10 +307,25 @@ def classify_cover_letter_text(
 {extracted_text}
 """.strip()
 
-    data = _generate_structured_json(prompt, CoverLetterParseResponse)
-    parsed_response = CoverLetterParseResponse(**data)
+    try:
+        data = _generate_structured_json(prompt, CoverLetterParseResponse)
+        parsed_response = CoverLetterParseResponse(**data)
+    except Exception:
+        return _classify_cover_letter_locally(extracted_text)
     if not parsed_response.applicant_name.strip():
         parsed_response.applicant_name = _extract_applicant_name(extracted_text)
+    parsed_response.company_name = _clean_company_name(parsed_response.company_name)
+    parsed_response.position_name = _clean_position_name(parsed_response.position_name)
+    if not parsed_response.company_name or not parsed_response.position_name:
+        local_company, local_position = _extract_company_and_position(extracted_text)
+        if not parsed_response.company_name:
+            parsed_response.company_name = local_company
+        if not parsed_response.position_name:
+            parsed_response.position_name = local_position
+    parsed_response.suggested_title = (
+        _build_suggested_cover_letter_title(parsed_response.company_name, parsed_response.position_name)
+        or parsed_response.suggested_title.strip()[:200]
+    )
     return parsed_response
 
 

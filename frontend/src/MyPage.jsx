@@ -132,12 +132,17 @@ function BulkDeleteToolbar({ items, selectedIds, setSelectedIds, onDeleteMany, l
 }
 
 function Overview({ user, data, onNavigate }) {
+  const coverLetterCount = new Set(data.documents.map((document) => {
+    if (document.cover_letter_group_id) return `group:${document.cover_letter_group_id}`
+    if (document.cover_letter_title) return `title:${document.cover_letter_title}`
+    return `document:${document.id}`
+  })).size
   const metrics = [
     { label: '내 이력서', value: data.resumes.length, icon: 'file', tone: 'orange', to: 'resumes' },
-    { label: '자소서·문서', value: data.documents.length, icon: 'edit', tone: 'green', to: 'documents' },
+    { label: '자소서·문서', value: coverLetterCount, icon: 'edit', tone: 'green', to: 'documents' },
     { label: '저장한 공고', value: data.jobs.length, icon: 'briefcase', tone: 'blue', to: 'jobs' },
-    { label: 'AI 코칭', value: null, detail: '맞춤 코칭 받기', icon: 'edit', tone: 'green', to: '/feedback' },
-    { label: '분석 결과', value: data.analyses.length, icon: 'chart', tone: 'lavender', to: 'analyses' },
+    { label: 'AI 코칭', value: data.analyses.length, icon: 'chart', tone: 'green', to: 'analyses' },
+    { label: '면접 데이터', value: data.interviews.length, icon: 'mic', tone: 'lavender', to: 'interviews' },
     { label: '휴지통', value: data.trash.length, icon: 'trash', tone: 'neutral', to: 'trash' },
   ]
   const journey = [
@@ -172,7 +177,7 @@ function Overview({ user, data, onNavigate }) {
           <section className="overview-stats-panel" aria-label="저장 자료 현황">
             <div className="overview-stats-heading"><div><span className="eyebrow">MY MATERIALS</span><h3>저장 자료 현황</h3></div><span>총 {materialTotal}건</span></div>
             <div className="metric-grid">
-              {metrics.map((metric) => <button className={`metric-card${metric.label === 'AI 코칭' ? ' metric-ai-coaching' : ''}`} type="button" onClick={() => onNavigate(metric.to)} key={metric.label}>
+              {metrics.map((metric) => <button className="metric-card" type="button" onClick={() => onNavigate(metric.to)} key={metric.label}>
                 <span className={`metric-icon metric-${metric.tone}`}><Icon name={metric.icon} size={20} /></span><span className="metric-label">{metric.label}</span><b>{metric.value === null ? metric.detail : <>{metric.value}<small>건</small></>}</b>
               </button>)}
             </div>
@@ -240,7 +245,7 @@ function ResumeDetails({ resume }) {
   </article>
 }
 
-function CoverLetterPreview({ documents, applicantName, targetRole }) {
+function CoverLetterPreview({ documents, targetRole }) {
   const order = ['지원 동기', '직무 경험 및 역량', '성장과정']
   const sorted = [...documents].sort((left, right) => {
     const cleanTitle = (document) => (document.title || '').replace(/^자소서[:：]\s*/, '')
@@ -249,7 +254,7 @@ function CoverLetterPreview({ documents, applicantName, targetRole }) {
     return (leftIndex < 0 ? order.length : leftIndex) - (rightIndex < 0 ? order.length : rightIndex)
   })
   return <article className="cover-letter-template-paper" style={{ minHeight: 0, border: '1px solid #c9d9cf', borderRadius: 14, boxShadow: '0 2px 8px rgba(30, 42, 34, .06)' }}>
-    <header className="cover-letter-template-heading" style={{ alignItems: 'end', margin: '0 0 24px', paddingBottom: 13 }}><div><p style={{ display: 'inline-block', margin: '0 0 9px', padding: '5px 9px', borderRadius: 5, background: '#e6f1e8' }}>지원 기업 · 직무 : {targetRole || '미입력'}</p><h2>자 기 소 개 서</h2></div><strong>지원자 : {applicantName || '-'}</strong></header>
+    <header className="cover-letter-template-heading" style={{ alignItems: 'end', margin: '0 0 24px', paddingBottom: 13 }}><div><p style={{ display: 'inline-block', margin: '0 0 9px', padding: '5px 9px', borderRadius: 5, background: '#e6f1e8' }}>지원 기업 · 직무 : {targetRole || '미입력'}</p><h2>자 기 소 개 서</h2></div></header>
     <div className="cover-letter-template-sections">
       {sorted.length ? sorted.map((document, index) => {
         const title = (document.title || '').replace(/^자소서[:：]\s*/, '') || '자기소개서'
@@ -278,13 +283,15 @@ function CoverLetterGroup({ group, user, onSave, onDelete, notify, selectedIds, 
 
 function ResumeCard({ resume, onDownload, downloading, onDelete, selected, onToggleSelect }) {
   const [previewing, setPreviewing] = useState(false)
+  const [skillsExpanded, setSkillsExpanded] = useState(false)
+  const resumeTitle = resume.headline || resume.name || '제목이 등록되지 않았습니다.'
+  const resumeDescription = `지원자 · ${resume.name || '이름 미입력'}${resume.summary ? ` · ${resume.summary}` : ''}`
 
   return <>
   <article className="resume-card" key={resume.id}>
-    <div className="resume-card-top"><label className="resource-select"><input aria-label={`${resume.name} 선택`} type="checkbox" checked={selected} onChange={(event) => onToggleSelect(resume.id, event.target.checked)} /></label><span className="resume-document-icon"><Icon name="file" size={23} /></span><span className="resume-tag">이력서</span><button className="record-delete-button" type="button" onClick={() => void onDelete(resume.id, '이력서')} aria-label="이력서를 휴지통으로 이동"><Icon name="trash" size={16} /></button></div>
-    <h3>{resume.headline || resume.name || '제목이 등록되지 않았습니다.'}</h3><p className="resume-headline">지원자 · {resume.name || '이름 미입력'}{resume.summary ? ` · ${shortText(resume.summary, 90)}` : ''}</p>
+    <div className="resume-card-top"><label className="resource-select"><input aria-label={`${resume.name} 선택`} type="checkbox" checked={selected} onChange={(event) => onToggleSelect(resume.id, event.target.checked)} /></label><span className="resume-document-icon"><Icon name="file" size={23} /></span><div className="resume-card-heading"><h3 title={resumeTitle}>{resumeTitle}</h3><p className="resume-headline" title={resumeDescription}>{resumeDescription}</p></div><button className="record-delete-button" type="button" onClick={() => void onDelete(resume.id, '이력서')} aria-label="이력서를 휴지통으로 이동"><Icon name="trash" size={16} /></button></div>
     {resume.file_name && <p className="resume-filename">원본 파일 · {resume.file_name}</p>}
-    {resume.skills?.length > 0 ? <div className="skill-chips">{resume.skills.slice(0, 5).map((skill) => <span key={skill}>{skill}</span>)}{resume.skills.length > 5 && <span>+{resume.skills.length - 5}</span>}</div> : <div className="resume-no-skills">등록된 기술 정보가 없습니다.</div>}
+    {resume.skills?.length > 0 ? <div className="skill-chips">{(skillsExpanded ? resume.skills : resume.skills.slice(0, 5)).map((skill, index) => <span key={`${skill}-${index}`} title={String(skill)}>{skill}</span>)}{resume.skills.length > 5 && !skillsExpanded && <button className="skill-chip-toggle" type="button" aria-expanded="false" aria-label={`추가 기술 ${resume.skills.length - 5}개 보기`} title={`추가 기술 ${resume.skills.length - 5}개 보기`} onClick={() => setSkillsExpanded(true)}>+{resume.skills.length - 5}</button>}</div> : <div className="resume-no-skills">등록된 기술 정보가 없습니다.</div>}
     <button className="document-preview-button" type="button" onClick={() => setPreviewing(true)}><Icon name="file" size={16} /> 이력서 미리보기</button>
     <div className="resume-card-footer"><span>{resume.sections?.experience?.length || 0}개 경력 · {resume.sections?.projects?.length || 0}개 프로젝트</span><div><button className="button button-outline button-small" type="button" onClick={() => setPreviewing(true)}>인쇄</button><button className="button button-outline button-small" type="button" onClick={() => onDownload(resume, 'pdf')} disabled={downloading.startsWith(resume.id)}>{downloading === `${resume.id}-pdf` ? '준비 중...' : 'PDF'}</button><button className="button button-outline button-small" type="button" onClick={() => onDownload(resume, 'docx')} disabled={downloading.startsWith(resume.id)}>{downloading === `${resume.id}-docx` ? '준비 중...' : 'Word'}</button></div></div>
     <Link className="resume-edit-link" to={`/resume-builder?resumeId=${encodeURIComponent(resume.id)}`}>
@@ -487,7 +494,7 @@ function AnalysesView({ analyses, jobs, resumes, error, onRetry, onDelete, onDel
       <div className="analysis-score"><b>{analysis.match_score}<small>%</small></b><span>요건 일치 참고값</span><small>합격 가능성 점수가 아닙니다</small></div>
       <div className="analysis-details"><div className="analysis-title-row"><div className="analysis-heading"><h3>{job ? `${job.company} · ${job.title}` : '이력서 분석'}</h3><span>{analysis.created_at ? dateLabel(analysis.created_at) : '저장된 결과'}</span></div><button className="record-delete-button" type="button" onClick={() => void onDelete(analysis.id, '분석 결과')} aria-label="분석 결과 삭제"><Icon name="trash" size={16} /></button></div>
         {resume && <p className="analysis-resume-label">분석한 이력서 <b>{resume.name}</b></p>}
-        <div className="analysis-pills"><span className="pill-positive">일치 역량 <b>{analysis.matched_skills?.length || 0}</b></span><span className="pill-warning">보완 역량 <b>{analysis.missing_skills?.length || 0}</b></span><span className="pill-neutral">확인 요건 <b>{analysis.requirement_matches?.length || 0}</b></span></div>
+        <div className="analysis-pills"><span className="pill-positive">일치 역량 <b>{analysis.matched_skills?.length || 0}</b></span><span className="pill-neutral">보완 역량 <b>{analysis.missing_skills?.length || 0}</b></span><span className="pill-warning">확인 요건 <b>{analysis.requirement_matches?.length || 0}</b></span></div>
         <div className="analysis-insight-grid"><section className="analysis-insight analysis-insight-strength"><h4>확인된 강점</h4><p>{analysis.matched_skills?.length ? analysis.matched_skills.join(' · ') : '공고 요건과 직접 맞닿은 역량이 아직 확인되지 않았습니다.'}</p></section><section className="analysis-insight analysis-insight-gap"><h4>보완할 역량</h4><p>{analysis.missing_skills?.length ? analysis.missing_skills.join(' · ') : '분석된 기술 역량 중 보완 항목이 없습니다.'}</p></section></div>
         {analysis.recommendations?.length > 0 && <section className="analysis-recommendations"><h4>다음 보완 제안</h4><ul className="recommendation-list">{analysis.recommendations.slice(0, 3).map((item, index) => <li key={`${index}-${item}`}>{item}</li>)}</ul></section>}
         <div className="fit-line"><span>문화 적합 참고</span><b>{analysis.culture_fit?.status === 'assessed' ? `${analysis.culture_fit.score ?? 0}%` : analysis.culture_fit?.status === 'review' ? '확인 필요' : '정보 부족'}</b><span>지원 동기 참고</span><b>{analysis.motivation_fit?.status === 'assessed' ? `${analysis.motivation_fit.score ?? 0}%` : analysis.motivation_fit?.status === 'review' ? '확인 필요' : '정보 부족'}</b></div>
@@ -678,7 +685,7 @@ function TrashView({ items, error, onRetry, onRestore, onRestoreMany, onPermanen
 const navItems = [
   ['overview', '한눈에 보기', 'grid'],
   ['resumes', '내 이력서', 'file'], ['documents', '자소서·문서', 'edit'], ['jobs', '저장한 공고', 'briefcase'],
-  ['interviews', '면접 연습', 'mic'], ['analyses', '분석 결과', 'chart'],
+  ['analyses', 'AI 코칭', 'chart'], ['interviews', '면접 연습', 'mic'],
   ['trash', '휴지통', 'trash'],
   ['profile', '프로필 설정', 'user'],
 ]
@@ -861,7 +868,6 @@ export default function MyPage({ user, onUserUpdate, onReauth }) {
         </aside>
 
         <div className="mypage-content">
-          <div className="mypage-topline"><div className="topline-right"><span className="sync-label"><span /> 저장 계정</span><button className="icon-button refresh-button" type="button" onClick={retry} disabled={loading} aria-label="자료 새로고침" title="새로고침"><span className={loading ? 'refresh-spinning' : ''}>↻</span></button></div></div>
           {sessionExpired && <div className="session-alert" role="alert"><Icon name="alert" size={18} /><span>로그인 정보가 만료되었습니다. 다시 로그인해 주세요.</span><button type="button" onClick={onReauth}>다시 로그인</button></div>}
           {loading && <div className="loading-line"><span className="loader loader-small" /> 저장한 자료를 불러오는 중...</div>}
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   Plus,
@@ -11,6 +11,8 @@ import {
   Printer,
   Save,
   FileText,
+  FolderOpen,
+  X,
 } from 'lucide-react';
 import { useCareer } from '../CareerContext.js';
 import CoverLetterCoachSidebar from './CoverLetterCoachSidebar';
@@ -22,6 +24,33 @@ const createCoverLetterGroupId = () =>
   typeof crypto !== 'undefined' && crypto.randomUUID
     ? crypto.randomUUID()
     : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+const groupCoverLetters = (documents) => {
+  const groups = new Map();
+  for (const document of documents) {
+    const key = document.cover_letter_group_id
+      ? `group:${document.cover_letter_group_id}`
+      : document.cover_letter_title
+        ? `title:${document.cover_letter_title}`
+        : `document:${document.id}`;
+    if (!groups.has(key)) groups.set(key, { key, title: '', documents: [] });
+    const group = groups.get(key);
+    group.documents.push(document);
+    if (!group.title) {
+      group.title = document.cover_letter_title
+        || String(document.title || '').replace(/^(?:자소서|자기소개서)[:：]\s*/, '').trim();
+    }
+  }
+  return [...groups.values()]
+    .map((group) => ({
+      ...group,
+      savedAt: group.documents.reduce((latest, document) => {
+        const stamp = document.updated_at || document.created_at || '';
+        return stamp > latest ? stamp : latest;
+      }, ''),
+    }))
+    .sort((left, right) => String(right.savedAt).localeCompare(String(left.savedAt)));
+};
 
 const inferSectionKey = (questionText = '') => {
   if (questionText.includes('지원 동기')) return 'motivation';
@@ -81,7 +110,22 @@ export default function CoverLetterPage() {
   const [isSaving, setIsSaving] = useState(false);
   const [isLoadingSavedGroup, setIsLoadingSavedGroup] = useState(false);
   const [pageError, setPageError] = useState('');
+  const [savedCoverLetters, setSavedCoverLetters] = useState([]);
+  const [isLoadOpen, setIsLoadOpen] = useState(false);
   const textAreaRefs = useRef({});
+
+  const loadSavedCoverLetters = useCallback(async () => {
+    try {
+      const records = await apiRequest('/documents');
+      setSavedCoverLetters(groupCoverLetters(Array.isArray(records) ? records : []));
+    } catch {
+      setSavedCoverLetters([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadSavedCoverLetters();
+  }, [loadSavedCoverLetters]);
 
   const applicantName = coverLetterName.trim() || sharedData?.candidateName || '';
 
@@ -120,15 +164,6 @@ export default function CoverLetterPage() {
     return () => { active = false; };
   }, [requestedGroupId, requestedDocumentId]);
 
-  const startSeparateApplication = () => {
-    setCoverLetterGroupId(createCoverLetterGroupId());
-    setDocumentIds({});
-    setCoverLetterTitle('');
-    setPageError('');
-    setSearchParams({}, { replace: true });
-    showToast?.('새 지원서 저장 묶음을 시작합니다. 기존에 저장한 자기소개서는 유지됩니다.');
-  };
-
   const [items, setItems] = useState([
     { id: 1, isRequired: true, question: '지원 동기', limit: 800, content: '' },
     { id: 2, isRequired: true, question: '직무 경험 및 역량', limit: 1000, content: '' },
@@ -137,6 +172,37 @@ export default function CoverLetterPage() {
 
   const [activeId, setActiveId] = useState(1);
   const activeItem = items.find((item) => item.id === activeId) || items[0];
+
+  const handleOpenSavedModal = async () => {
+    await loadSavedCoverLetters();
+    setIsLoadOpen(true);
+  };
+
+  const handleSelectCoverLetter = (group) => {
+    const loadedItems = group.documents.map((document) => {
+      const question = String(document.title || '').replace(/^(?:자소서|자기소개서)[:：]\s*/, '').trim() || '자기소개서 문항';
+      return {
+        id: document.id,
+        isRequired: ['지원 동기', '직무 경험 및 역량', '성장과정'].includes(question),
+        question,
+        limit: 20_000,
+        content: document.content || '',
+      };
+    });
+    if (!loadedItems.length) return;
+    const firstGrouped = group.documents.find((document) => document.cover_letter_group_id);
+    setItems(loadedItems);
+    setActiveId(loadedItems[0].id);
+    setDocumentIds(Object.fromEntries(group.documents.map((document) => [document.id, document.id])));
+    setCoverLetterGroupId(firstGrouped?.cover_letter_group_id || createCoverLetterGroupId());
+    setCoverLetterTitle(group.title || firstGrouped?.cover_letter_title || '');
+    setCoachResult(null);
+    setPageError('');
+    setUploadedFile('');
+    if (requestedGroupId || requestedDocumentId) setSearchParams({}, { replace: true });
+    setIsLoadOpen(false);
+    showToast?.(`'${group.title || '자기소개서'}' 자소서를 불러왔습니다. 저장하면 덮어씁니다.`);
+  };
 
   const handleUpdateContent = (id, newText) => {
     setItems((prev) => prev.map((item) => (item.id === id ? { ...item, content: newText } : item)));
@@ -193,6 +259,7 @@ export default function CoverLetterPage() {
     try {
       const formData = new FormData();
       formData.append('file', file);
+      formData.append('use_ai', 'true');
 
       const data = await apiUpload('/cover-letter/parse', formData);
       const parsed = data.data || data.sections || data;
@@ -209,6 +276,19 @@ export default function CoverLetterPage() {
       const uploadedName = String(parsed.applicant_name ?? parsed.applicantName ?? '').trim();
       if (uploadedName) {
         setCoverLetterName(uploadedName.slice(0, 100));
+      }
+      const uploadedCompany = String(parsed.company_name ?? parsed.companyName ?? '').trim();
+      const uploadedPosition = String(parsed.position_name ?? parsed.positionName ?? parsed.target_position ?? '').trim();
+      const suggestedTitle = String(parsed.suggested_title ?? parsed.suggestedTitle ?? '').trim()
+        || (uploadedCompany && uploadedPosition
+          ? `${uploadedCompany} ${uploadedPosition} 자기소개서`
+          : uploadedCompany
+            ? `${uploadedCompany} 자기소개서`
+            : uploadedPosition
+              ? `${uploadedPosition} 자기소개서`
+              : '');
+      if (suggestedTitle) {
+        setCoverLetterTitle(suggestedTitle.slice(0, 200));
       }
       let firstAddedId = null;
 
@@ -429,6 +509,7 @@ export default function CoverLetterPage() {
         nextIds[item.id] = saved.id;
       }
       setDocumentIds(nextIds);
+      void loadSavedCoverLetters();
       showToast?.('자소서를 저장했습니다.');
     } catch (error) {
       setPageError(error.message || '자소서를 저장하지 못했습니다.');
@@ -484,11 +565,19 @@ export default function CoverLetterPage() {
         <div className="flex gap-2">
           <button
             type="button"
+            onClick={handleOpenSavedModal}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-white hover:bg-[#e3f0e5] text-[#162419] border border-[#d7e2d8] rounded-xl text-xs font-extrabold transition cursor-pointer"
+          >
+            <FolderOpen className="w-4 h-4 text-[#2f6f44]" />
+            <span>내 자소서 ({savedCoverLetters.length})</span>
+          </button>
+          <button
+            type="button"
             onClick={saveDocuments}
             disabled={isSaving || isLoadingSavedGroup}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-white border border-[#2f6f44] text-[#2f6f44] rounded-xl text-xs font-extrabold disabled:opacity-60 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-white hover:bg-[#e3f0e5] text-[#162419] border border-[#b5d9be] rounded-xl text-xs font-extrabold transition disabled:opacity-60 cursor-pointer"
           >
-            <Save className="w-4 h-4" />
+            <Save className="w-4 h-4 text-[#2f6f44]" />
             <span>{isLoadingSavedGroup ? '불러오는 중…' : isSaving ? '저장 중…' : '저장'}</span>
           </button>
           <button
@@ -549,11 +638,6 @@ export default function CoverLetterPage() {
                   <span className="text-xs font-black text-[#162419] flex items-center gap-1.5">
                     <FileText className="w-4 h-4 text-[#2f6f44]" /> 자기소개서 제목
                   </span>
-                  <div className="flex flex-wrap gap-1.5">
-                    <button type="button" onClick={startSeparateApplication} className="inline-flex items-center gap-1 rounded-lg border border-[#b5d9be] bg-white px-2.5 py-1 text-[11px] font-extrabold text-[#2f6f44] hover:bg-[#f2f8f3]">
-                      <Plus className="h-3 w-3" /><span>다른 지원서로 저장</span>
-                    </button>
-                  </div>
                 </div>
                 <input
                   type="text"
@@ -757,6 +841,39 @@ export default function CoverLetterPage() {
         candidateName={applicantName || undefined}
         targetPosition={sharedData?.targetPosition}
       />
+
+      {isLoadOpen && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 print:hidden">
+          <div className="bg-[#fbfdfb] w-full max-w-lg rounded-3xl border border-[#d7e2d8] shadow-2xl overflow-hidden">
+            <div className="bg-[#162419] p-5 text-white flex justify-between items-center">
+              <h3 className="text-sm font-black">저장된 내 자소서 불러오기</h3>
+              <button type="button" onClick={() => setIsLoadOpen(false)} className="text-stone-400 hover:text-white cursor-pointer">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-5 max-h-96 overflow-y-auto space-y-2.5">
+              {savedCoverLetters.length === 0 ? (
+                <p className="text-center text-xs text-[#546657] py-10">저장된 자소서가 없습니다. 작성 후 [저장]을 눌러보세요.</p>
+              ) : (
+                savedCoverLetters.map((group) => (
+                  <div
+                    key={group.key}
+                    onClick={() => handleSelectCoverLetter(group)}
+                    className="p-4 bg-[#f2f6f2] hover:bg-[#e3f0e5] rounded-2xl border border-[#d7e2d8] flex justify-between items-center cursor-pointer transition"
+                  >
+                    <div>
+                      <p className="text-sm font-black text-[#162419]">{group.title || '제목 없는 자기소개서'}</p>
+                      <p className="text-xs text-[#546657] mt-0.5">
+                        {group.documents.length}개 문항{group.savedAt ? ` · ${new Date(group.savedAt).toLocaleDateString('ko-KR')}` : ''}
+                      </p>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
