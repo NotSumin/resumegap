@@ -1137,11 +1137,11 @@ export default function CoverLetterPage() {
                       onClick={() => handleSelectCoverLetter(group)}
                       className="p-4 bg-[#f2f6f2] hover:bg-[#e3f0e5] rounded-2xl border border-[#d7e2d8] flex justify-between items-center cursor-pointer transition"
                     >
-                      <div>
-                        <p className="text-sm font-black text-[#162419]">
-                          {group.title || '제목 없는 자기소개서'}
-                        </p>
-                        <p className="text-xs text-[#546657] mt-0.5">
+                      <div className="flex-1 min-w-0">
+<p className="text-sm font-black text-[#162419] truncate" title={group.title || '제목 없는 자기소개서'}>
+  {group.title || '제목 없는 자기소개서'}
+</p>
+                        <p className="text-xs text-[#546657] mt-0.5 truncate">
                           {group.documents.length}개 문항
                           {group.savedAt ? ` · ${new Date(group.savedAt).toLocaleDateString('ko-KR')}` : ''}
                         </p>

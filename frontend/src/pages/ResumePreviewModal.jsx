@@ -1,4 +1,6 @@
 import { Printer, X, Download } from 'lucide-react';
+import { useRef } from 'react';
+import { printWindowContent } from '../utils/printWindow';
 
 export default function ResumePreviewModal({
   isOpen,
@@ -14,6 +16,7 @@ export default function ResumePreviewModal({
   certificates,
   skills,
 }) {
+  const previewRef = useRef(null);
   if (!isOpen) return null;
 
   return (
@@ -36,7 +39,9 @@ export default function ResumePreviewModal({
             )}
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={() => {
+                if (previewRef.current) printWindowContent(previewRef.current.innerHTML, '이력서 인쇄')
+              }}
               className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#2f6f44] hover:bg-[#245735] text-white rounded-xl text-xs font-bold cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
@@ -56,7 +61,7 @@ export default function ResumePreviewModal({
           {filledDocBlob ? (
             <div ref={previewContainerRef} className="bg-white rounded-xl shadow-sm overflow-x-auto" />
           ) : (
-            <div className="bg-white p-8 rounded-xl border border-[#bccdc0] shadow-sm print:shadow-none print:border-none">
+            <div ref={previewRef} className="bg-white p-8 rounded-xl border border-[#bccdc0] shadow-sm print:shadow-none print:border-none">
               <div className="border-b-2 border-[#162419] pb-4 mb-6 flex justify-between items-start gap-4">
                 <div>
                   <span className="text-xs font-bold text-[#2f6f44] bg-[#e3f0e5] px-2.5 py-1 rounded">
