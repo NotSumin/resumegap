@@ -434,10 +434,18 @@ const handleRemoveCustomTemplate = useCallback(() => {
         .replace(/고등학(?!교)/g, '고등학교')
         .replace(/산업기(?!사)/g, '산업기사');
 
-    const normalizeDateStr = (str) =>
-      (str || '')
-        .replace(/(\d{2})년\s*(\d{1,2})월/g, (_, y, m) => '20' + y + '.' + m.padStart(2, '0'))
-        .replace(/(?<!\d)(\d{2})\.(\d{2})(?!\.\d)/g, (_, y, m) => (Number(y) > 30 ? '19' : '20') + y + '.' + m);
+    const normalizeDateStr = (str) => {
+      const normalizeYearMonth = (year, month) => {
+        const numericYear = Number(year);
+        const numericMonth = Number(month);
+        if (numericMonth < 1 || numericMonth > 12) return null;
+        const fullYear = year.length === 2 ? `${numericYear > 30 ? '19' : '20'}${year}` : year;
+        return `${fullYear}.${String(numericMonth).padStart(2, '0')}`;
+      };
+      return String(str || '')
+        .replace(/(?<!\d)(\d{2,4})\s*년\s*(\d{1,2})\s*월(?:\s*\d{1,2}\s*일)?/g, (match, year, month) => normalizeYearMonth(year, month) || match)
+        .replace(/(?<!\d)(\d{2,4})\s*[./-]\s*(\d{1,2})(?:\s*[./-]\s*\d{1,2})?(?!\d)/g, (match, year, month) => normalizeYearMonth(year, month) || match);
+    };
 
     setForm((prev) => {
       switch (imp.actionType) {
@@ -461,6 +469,8 @@ const handleRemoveCustomTemplate = useCallback(() => {
             ...prev,
             educations: prev.educations.map((e) => ({ ...e, period: normalizeDateStr(e.period) })),
             careers: prev.careers.map((c) => ({ ...c, period: normalizeDateStr(c.period) })),
+            activities: prev.activities.map((item) => ({ ...item, period: normalizeDateStr(item.period) })),
+            military: { ...prev.military, period: normalizeDateStr(prev.military.period) },
             certificates: prev.certificates.map((c) => ({ ...c, date: normalizeDateStr(c.date) })),
           };
         case 'reorder_education': {

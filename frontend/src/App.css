@@ -1292,6 +1292,7 @@ select:focus {
 .saved-job-card-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 11px; border-top: 1px solid #edf2ee; color: #89968e; font-size: 9px; }
 .saved-job-card-footer a { display: inline-flex; align-items: center; gap: 4px; color: #087b60; font-weight: 750; text-decoration: none; }
 .saved-job-card-footer a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.saved-job-card-links { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; }
 .resume-card .record-delete-button, .saved-job-card .record-delete-button, .analysis-card .record-delete-button { color: #dc2626; cursor: pointer; transition: color .16s ease; }
 .resume-card .record-delete-button:hover, .saved-job-card .record-delete-button:hover, .analysis-card .record-delete-button:hover { color: #991b1b; }
 .document-card > summary > .document-card-chevron { flex: 0 0 auto; margin-left: auto; color: #718178; transform: rotate(90deg); transition: transform .18s ease; }
