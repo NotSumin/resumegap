@@ -765,7 +765,6 @@ export default function CoverLetterPage() {
         isOpen={isPreviewOpen}
         onClose={() => setIsPreviewOpen(false)}
         items={items}
-        candidateName={applicantName || undefined}
         targetPosition={sharedData?.targetPosition}
       />
     </div>
