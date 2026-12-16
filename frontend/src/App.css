@@ -1684,18 +1684,26 @@ select:focus {
 .cover-letter-preview-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 12px 0 8px; padding: 10px 13px; border: 1px solid #e2ece6; border-radius: 12px; color: #426151; background: #fff; font-size: 11px; font-weight: 750; }
 .document-preview-header-actions { display: flex; align-items: center; gap: 8px; }
 .cover-letter-group-list { display: grid; gap: 14px; margin: 12px 0; }
-.cover-letter-group-card { min-width: 0; padding: 14px; border: 1px solid #e4ece7; border-radius: 14px; background: #f8faf8; }
-.cover-letter-group-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
-.cover-letter-group-heading > div { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
-.cover-letter-group-heading .eyebrow { color: #315645; font-size: 12px; font-weight: 800; overflow-wrap: anywhere; }
-.cover-letter-group-heading b { color: #718178; font-size: 10px; }
+.cover-letter-group { display: grid; gap: 10px; min-width: 0; }
+.cover-letter-group-header { display: flex; align-items: center; gap: 12px; padding: 12px 14px 12px 18px; }
+.cover-letter-group-header .document-title-line b { flex: 1 1 auto; min-width: 0; max-width: 100%; }
+.cover-letter-group-actions { display: flex; flex: 0 0 auto; flex-wrap: wrap; gap: 6px; }
+.card-expand-toggle { display: inline-grid; width: 32px; height: 32px; flex: 0 0 auto; place-items: center; padding: 0; border: 0; border-radius: 8px; color: #718178; background: transparent; cursor: pointer; transition: color .16s ease; }
+.card-expand-toggle:hover { color: #304f3f; }
+.card-expand-chevron { transform: rotate(90deg); transition: transform .18s ease; }
+.card-expand-chevron.expanded { transform: rotate(-90deg); }
+.saved-job-card-footer-right { display: inline-flex; align-items: center; gap: 10px; }
+.analysis-card-footer { display: flex; justify-content: flex-end; padding-top: 11px; border-top: 1px solid #edf2ee; }
+.cover-letter-group-header .record-delete-button, .document-summary-delete { display: inline-grid; width: 32px; height: 32px; flex: 0 0 auto; place-items: center; padding: 0; border: 0; border-radius: 8px; color: #dc2626; background: transparent; cursor: pointer; transition: color .16s ease; }
+.cover-letter-group-header .record-delete-button:hover, .document-summary-delete:hover { color: #991b1b; }
+.document-summary-delete { margin-left: 8px; vertical-align: middle; }
 .interview-page-active { padding-bottom: 0 !important; }
 .saved-job-company-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
 .saved-job-company-facts > div { min-width: 0; padding: 10px 12px; border: 1px solid #e5ede8; border-radius: 10px; background: #f8faf8; }
 .saved-job-company-facts b { display: block; margin-bottom: 4px; color: #496253; font-size: 10px; }
 .saved-job-company-facts span { display: block; color: #68796f; font-size: 10px; line-height: 1.55; overflow-wrap: anywhere; }
 @media (max-width: 700px) { .saved-job-company-facts { grid-template-columns: 1fr; } }
-@media (max-width: 600px) { .cover-letter-group-heading { align-items: flex-start; flex-direction: column; } .cover-letter-group-actions { display: flex; flex-wrap: wrap; gap: 6px; } }
+@media (max-width: 600px) { .cover-letter-group-header { align-items: flex-start; flex-direction: column; padding: 14px; } }
 @media print {
   body * { visibility: hidden !important; }
   .document-preview-body, .document-preview-body * { visibility: visible !important; }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { apiRequest, downloadResume } from './api'
+import { apiRequest } from './api'
 import Icon from './Icons.jsx'
 import { deduplicateJobs } from './utils/jobDuplicates.js'
 
@@ -10,7 +10,6 @@ const resources = [
   ['resumes', '/resumes'],
   ['jobs', '/jobs'],
   ['documents', '/documents'],
-  ['analyses', '/analyses'],
   ['interviews', '/interviews'],
   ['trash', '/trash'],
 ]
@@ -49,10 +48,16 @@ function groupCoverLettersByApplication(records) {
     id,
     documents: documents.sort((left, right) => (Date.parse(left.created_at || '') || 0) - (Date.parse(right.created_at || '') || 0)),
     savedAt: documents[0]?.created_at || documents[0]?.updated_at,
-    title: documents.find((document) => document.cover_letter_title)?.cover_letter_title
+    title: documents.find((document) => document.cover_letter_title?.trim())?.cover_letter_title?.trim()
       || documents[0]?.title?.replace(/^(?:자소서|자기소개서)[:：]\s*/, '')
       || '자기소개서',
   }))
+}
+
+function countTrashDisplayItems(items) {
+  const coverLetterItems = items.filter((item) => item.resource === 'documents' && documentKind(item.record || {}) === 'cover_letter')
+  const coverLetterGroups = groupCoverLettersByApplication(coverLetterItems.map((item) => item.record || {}))
+  return items.length - coverLetterItems.length + coverLetterGroups.length
 }
 
 function Avatar({ user, large = false }) {
@@ -78,10 +83,24 @@ function printDocumentPreview() {
   const printWindow = window.open('', '_blank', 'width=900,height=1000')
   if (!printWindow) return
   const styles = [...document.querySelectorAll('link[rel="stylesheet"], style')].map((node) => node.outerHTML).join('\n')
+  let printTriggered = false
+  const triggerPrint = () => {
+    if (printTriggered || printWindow.closed) return
+    printTriggered = true
+    printWindow.focus()
+    printWindow.print()
+    printWindow.close()
+  }
   printWindow.document.open()
-  printWindow.document.write(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>문서 인쇄</title>${styles}<style>body{margin:0;padding:18px;background:#fff}.resume-template-paper,.cover-letter-template-paper{width:auto!important;max-width:790px!important;margin:0 auto!important;box-shadow:none!important}@media print{body{padding:0}.resume-template-paper,.cover-letter-template-paper{break-inside:avoid}}</style></head><body>${paper.outerHTML}</body></html>`)
+  printWindow.document.write(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>문서 인쇄</title>${styles}<style>body{margin:0;padding:18px;background:#fff}.resume-template-paper,.cover-letter-template-paper{width:auto!important;max-width:790px!important;margin:0 auto!important;box-shadow:none!important}@page{size:A4 portrait;margin:12mm}@media print{body{padding:0}body *{visibility:visible!important}.resume-template-paper,.cover-letter-template-paper{break-inside:avoid}}</style></head><body>${paper.innerHTML}</body></html>`)
   printWindow.document.close()
-  printWindow.onload = () => { printWindow.focus(); printWindow.print(); printWindow.close() }
+  printWindow.onload = triggerPrint
+  const waitForLoad = () => {
+    if (printTriggered || printWindow.closed) return
+    if (printWindow.document.readyState === 'complete') triggerPrint()
+    else setTimeout(waitForLoad, 50)
+  }
+  waitForLoad()
 }
 
 function DocumentPreviewModal({ title, subtitle, onClose, children, variant = '', onPrint }) {
@@ -141,15 +160,14 @@ function Overview({ user, data, onNavigate }) {
     { label: '내 이력서', value: data.resumes.length, icon: 'file', tone: 'orange', to: 'resumes' },
     { label: '자소서·문서', value: coverLetterCount, icon: 'edit', tone: 'green', to: 'documents' },
     { label: '저장한 공고', value: data.jobs.length, icon: 'briefcase', tone: 'blue', to: 'jobs' },
-    { label: 'AI 코칭', value: data.analyses.length, icon: 'chart', tone: 'green', to: 'analyses' },
     { label: '면접 데이터', value: data.interviews.length, icon: 'mic', tone: 'lavender', to: 'interviews' },
-    { label: '휴지통', value: data.trash.length, icon: 'trash', tone: 'neutral', to: 'trash' },
+    { label: '휴지통', value: countTrashDisplayItems(data.trash), icon: 'trash', tone: 'neutral', to: 'trash' },
   ]
   const journey = [
     { label: '이력서 작성', detail: '이력서를 작성해 보세요', icon: 'file', to: '/resume-builder' },
     { label: '자소서 작성', detail: '자소서를 작성해 보세요', icon: 'edit', to: '/cover-letter' },
     { label: '기업 분석', detail: '기업 공고를 분석해보세요', icon: 'chart', to: '/analyze' },
-    { label: 'AI 코칭', detail: 'AI 코칭으로 내 이력서와 자소서를 보완해보세요', icon: 'edit', to: '/feedback' },
+    { label: 'AI 코칭', detail: 'AI 코칭으로 내 이력서와 자소서를 보완해보세요', icon: 'chart', to: '/feedback' },
   ]
   const materialTotal = metrics.reduce((total, item) => total + (item.value || 0), 0)
 
@@ -268,20 +286,26 @@ function CoverLetterPreview({ documents, targetRole }) {
   </article>
 }
 
-function CoverLetterGroup({ group, user, onSave, onDelete, notify, selectedIds, setSelectedIds }) {
+function CoverLetterGroup({ group, selectedIds, setSelectedIds, onDeleteMany }) {
   const [previewing, setPreviewing] = useState(false)
   const firstDocument = group.documents[0]
   const editPath = firstDocument?.cover_letter_group_id
     ? `/cover-letter?groupId=${encodeURIComponent(firstDocument.cover_letter_group_id)}`
     : `/cover-letter?documentId=${encodeURIComponent(firstDocument?.id || '')}`
-  return <article className="cover-letter-group-card">
-    <div className="cover-letter-group-heading"><div><span className="eyebrow">{group.title}</span><b>{group.documents.length}개 문항 · 저장 {dateLabel(group.savedAt)}</b></div><div className="cover-letter-group-actions"><Link className="button button-outline button-small" to={editPath}>문항 수정</Link><button className="button button-outline button-small" type="button" onClick={() => setPreviewing(true)}>미리보기 · 인쇄</button></div></div>
-    <div className="document-list">{group.documents.map((document) => <DocumentItem document={document} key={document.id} onSave={onSave} onDelete={onDelete} notify={notify} user={user} selected={selectedIds.includes(document.id)} onToggleSelect={(id, checked) => setSelectedIds((current) => checked ? [...current, id] : current.filter((item) => item !== id))} />)}</div>
-    {previewing && <DocumentPreviewModal title={group.title} subtitle={`${group.documents.length}개 문항 · 자기소개서`} onClose={() => setPreviewing(false)} onPrint={printDocumentPreview} variant="cover-letter-template-modal"><CoverLetterPreview documents={group.documents} applicantName={user?.name} targetRole={group.title} /></DocumentPreviewModal>}
-  </article>
+  const coverLetterTitle = group.documents.find((document) => document.cover_letter_title?.trim())?.cover_letter_title?.trim() || group.title
+  const groupIds = group.documents.map((document) => document.id)
+  const allSelected = groupIds.length > 0 && groupIds.every((id) => selectedIds.includes(id))
+  const toggleSelectGroup = (event) => {
+    const checked = event.target.checked
+    setSelectedIds((current) => checked ? [...new Set([...current, ...groupIds])] : current.filter((id) => !groupIds.includes(id)))
+  }
+  return <div className="cover-letter-group">
+    <div className="document-card cover-letter-group-header"><label className="resource-select document-select"><input aria-label={`${coverLetterTitle} 선택`} type="checkbox" checked={allSelected} onChange={toggleSelectGroup} /></label><span className="document-icon"><Icon name="edit" size={19} /></span><span className="document-summary"><span className="document-title-line"><b title={coverLetterTitle}>{coverLetterTitle}</b></span><small>{group.documents.length}개 문항 · 저장 {dateLabel(group.savedAt)}</small></span><div className="cover-letter-group-actions"><Link className="button button-outline button-small" to={editPath}>문항 수정</Link><button className="button button-outline button-small" type="button" onClick={() => setPreviewing(true)}>미리보기 · 인쇄</button></div><button className="record-delete-button" type="button" onClick={() => void onDeleteMany(groupIds, '문서')} aria-label="자기소개서를 휴지통으로 이동" title="휴지통으로 이동"><Icon name="trash" size={16} /></button></div>
+    {previewing && <DocumentPreviewModal title={coverLetterTitle} subtitle={`${group.documents.length}개 문항 · 자기소개서`} onClose={() => setPreviewing(false)} onPrint={printDocumentPreview} variant="cover-letter-template-modal"><CoverLetterPreview documents={group.documents} targetRole={coverLetterTitle} /></DocumentPreviewModal>}
+  </div>
 }
 
-function ResumeCard({ resume, onDownload, downloading, onDelete, selected, onToggleSelect }) {
+function ResumeCard({ resume, onDelete, selected, onToggleSelect }) {
   const [previewing, setPreviewing] = useState(false)
   const [skillsExpanded, setSkillsExpanded] = useState(false)
   const resumeTitle = resume.headline || resume.name || '제목이 등록되지 않았습니다.'
@@ -293,7 +317,7 @@ function ResumeCard({ resume, onDownload, downloading, onDelete, selected, onTog
     {resume.file_name && <p className="resume-filename">원본 파일 · {resume.file_name}</p>}
     {resume.skills?.length > 0 ? <div className="skill-chips">{(skillsExpanded ? resume.skills : resume.skills.slice(0, 5)).map((skill, index) => <span key={`${skill}-${index}`} title={String(skill)}>{skill}</span>)}{resume.skills.length > 5 && !skillsExpanded && <button className="skill-chip-toggle" type="button" aria-expanded="false" aria-label={`추가 기술 ${resume.skills.length - 5}개 보기`} title={`추가 기술 ${resume.skills.length - 5}개 보기`} onClick={() => setSkillsExpanded(true)}>+{resume.skills.length - 5}</button>}</div> : <div className="resume-no-skills">등록된 기술 정보가 없습니다.</div>}
     <button className="document-preview-button" type="button" onClick={() => setPreviewing(true)}><Icon name="file" size={16} /> 이력서 미리보기</button>
-    <div className="resume-card-footer"><span>{resume.sections?.experience?.length || 0}개 경력 · {resume.sections?.projects?.length || 0}개 프로젝트</span><div><button className="button button-outline button-small" type="button" onClick={() => setPreviewing(true)}>인쇄</button><button className="button button-outline button-small" type="button" onClick={() => onDownload(resume, 'pdf')} disabled={downloading.startsWith(resume.id)}>{downloading === `${resume.id}-pdf` ? '준비 중...' : 'PDF'}</button><button className="button button-outline button-small" type="button" onClick={() => onDownload(resume, 'docx')} disabled={downloading.startsWith(resume.id)}>{downloading === `${resume.id}-docx` ? '준비 중...' : 'Word'}</button></div></div>
+    <div className="resume-card-footer"><span>{resume.sections?.experience?.length || 0}개 경력 · {resume.sections?.projects?.length || 0}개 프로젝트</span><div><button className="button button-outline button-small" type="button" onClick={() => setPreviewing(true)}>인쇄</button></div></div>
     <Link className="resume-edit-link" to={`/resume-builder?resumeId=${encodeURIComponent(resume.id)}`}>
       저장한 이력서 이어서 수정 <Icon name="arrow" size={14} />
     </Link>
@@ -302,26 +326,14 @@ function ResumeCard({ resume, onDownload, downloading, onDelete, selected, onTog
   </>
 }
 
-function ResumesView({ resumes, error, onRetry, onSave, onDelete, onDeleteMany, onTrash, notify }) {
-  const [downloading, setDownloading] = useState('')
+function ResumesView({ resumes, error, onRetry, onSave, onDelete, onDeleteMany, onTrash }) {
   const [selectedIds, setSelectedIds] = useState([])
-  const handleDownload = async (resume, format) => {
-    setDownloading(`${resume.id}-${format}`)
-    try {
-      await downloadResume(resume.id, format)
-      notify(`${format.toUpperCase()} 파일을 다운로드했습니다.`)
-    } catch (downloadError) {
-      notify(downloadError.message, 'error')
-    } finally {
-      setDownloading('')
-    }
-  }
   return <>
-    <SectionHeading eyebrow="MY RESUMES" title="내 이력서" description="저장한 이력서를 확인하고 PDF 또는 Word로 내려받으세요." action={<div className="section-heading-actions"><Link className="button button-primary" to="/resume-builder"><Icon name="plus" size={17} /> 이력서 작성</Link><button className="button button-soft" type="button" onClick={onTrash}><Icon name="trash" size={16} /> 휴지통</button></div>} />
+    <SectionHeading eyebrow="MY RESUMES" title="내 이력서" description="저장한 이력서를 확인하고 미리보거나 인쇄하세요." action={<div className="section-heading-actions"><Link className="button button-primary" to="/resume-builder"><Icon name="plus" size={17} /> 이력서 작성</Link><button className="button button-soft" type="button" onClick={onTrash}><Icon name="trash" size={16} /> 휴지통</button></div>} />
     <div className="profile-ai-guidance"><Icon name="alert" size={16} /><p>AI가 생성한 이력서 및 자기소개서는 참고용 초안이므로, 본인의 실제 경험과 사실에 부합하는지 반드시 확인 후 수정하여 사용하시기 바랍니다.</p></div>
     <ResourceError error={error} onRetry={onRetry} />
     <BulkDeleteToolbar items={resumes} selectedIds={selectedIds} setSelectedIds={setSelectedIds} onDeleteMany={onDeleteMany} label="이력서" />
-    {resumes.length ? <div className="resume-grid">{resumes.map((resume) => <ResumeCard resume={resume} key={resume.id} onDownload={handleDownload} downloading={downloading} onDelete={onDelete} selected={selectedIds.includes(resume.id)} onToggleSelect={(id, checked) => setSelectedIds((current) => checked ? [...current, id] : current.filter((item) => item !== id))} />)}</div> : <div className="panel empty-state"><span className="empty-icon"><Icon name="file" size={23} /></span><h3>저장된 이력서가 없습니다</h3><p>이력서 작성 페이지에서 작성하고 저장하면 이곳에서 확인할 수 있습니다.</p><Link className="button button-outline button-small" to="/resume-builder">이력서 작성하기</Link></div>}
+    {resumes.length ? <div className="resume-grid">{resumes.map((resume) => <ResumeCard resume={resume} key={resume.id} onDelete={onDelete} selected={selectedIds.includes(resume.id)} onToggleSelect={(id, checked) => setSelectedIds((current) => checked ? [...current, id] : current.filter((item) => item !== id))} />)}</div> : <div className="panel empty-state"><span className="empty-icon"><Icon name="file" size={23} /></span><h3>저장된 이력서가 없습니다</h3><p>이력서 작성 페이지에서 작성하고 저장하면 이곳에서 확인할 수 있습니다.</p><Link className="button button-outline button-small" to="/resume-builder">이력서 작성하기</Link></div>}
   </>
 }
 
@@ -367,7 +379,7 @@ function DocumentItem({ document, onSave, onDelete, notify, user, selected, onTo
     : `/cover-letter?documentId=${encodeURIComponent(document.id)}`
   return <>
   <details className="document-card">
-    <summary><label className="resource-select document-select" onClick={(event) => event.stopPropagation()}><input aria-label={`${document.title} 선택`} type="checkbox" checked={selected} onChange={(event) => onToggleSelect(document.id, event.target.checked)} /></label><span className="document-icon"><Icon name="edit" size={19} /></span><span className="document-summary"><span className="document-title-line"><b>{document.title}</b><em className="document-kind-tag">{kindLabel}</em></span><small>{document.revision_reason ? `수정 메모 · ${document.revision_reason}` : '저장된 문서'}</small><small className="document-excerpt">{shortText(document.content, 150) || '저장된 내용이 없습니다.'}</small></span><span className="document-date">{dateLabel(document.updated_at)}</span><Icon className="document-card-chevron" name="chevron" size={17} /></summary>
+    <summary><label className="resource-select document-select" onClick={(event) => event.stopPropagation()}><input aria-label={`${document.title} 선택`} type="checkbox" checked={selected} onChange={(event) => onToggleSelect(document.id, event.target.checked)} /></label><span className="document-icon"><Icon name="edit" size={19} /></span><span className="document-summary"><span className="document-title-line"><b>{document.title}</b><em className="document-kind-tag">{kindLabel}</em></span><small>{document.revision_reason ? `수정 메모 · ${document.revision_reason}` : '저장된 문서'}</small><small className="document-excerpt">{shortText(document.content, 150) || '저장된 내용이 없습니다.'}</small></span><span className="document-date">{dateLabel(document.updated_at)}<button className="record-delete-button document-summary-delete" type="button" aria-label="문서를 휴지통으로 이동" title="휴지통으로 이동" onClick={(event) => { event.stopPropagation(); void onDelete(document.id, '문서') }}><Icon name="trash" size={15} /></button></span><Icon className="document-card-chevron" name="chevron" size={17} /></summary>
     <div className="document-detail">
       {editing ? <form className="document-editor" onSubmit={save}>
         <label className="field-label">수정 내용<textarea value={content} onChange={(event) => setContent(event.target.value)} maxLength={20000} rows={9} required /></label>
@@ -387,32 +399,23 @@ function DocumentItem({ document, onSave, onDelete, notify, user, selected, onTo
 }
 
 function DocumentsView({ documents, error, onRetry, onSave, onDelete, onDeleteMany, onTrash, notify, user }) {
-  const [filter, setFilter] = useState('all')
   const [selectedIds, setSelectedIds] = useState([])
   const coverLetters = documents.filter((document) => documentKind(document) === 'cover_letter')
   const coverLetterGroups = groupCoverLettersByApplication(coverLetters)
-  const filters = [{ id: 'all', label: '전체' }, { id: 'cover_letter', label: '자기소개서' }, { id: 'resume_note', label: '이력서 메모' }, { id: 'other', label: '기타 문서' }]
-  const filteredDocuments = filter === 'all' ? documents : documents.filter((document) => documentKind(document) === filter)
-  const showCoverLetterGroups = ['all', 'cover_letter'].includes(filter) && coverLetters.length > 0
-  const visibleDocumentRecords = showCoverLetterGroups
-    ? filteredDocuments.filter((document) => documentKind(document) !== 'cover_letter')
-    : filteredDocuments
-  const changeFilter = (nextFilter) => { setFilter(nextFilter); setSelectedIds([]) }
+  const showCoverLetterGroups = coverLetters.length > 0
+  const visibleDocumentRecords = documents.filter((document) => documentKind(document) !== 'cover_letter')
   return <>
     <SectionHeading eyebrow="MY DOCUMENTS" title="자소서와 문서" description="기업·지원별 자기소개서를 따로 보관하고 문항별로 확인하세요." action={<div className="section-heading-actions"><Link className="button button-primary" to="/cover-letter"><Icon name="plus" size={17} /> 자소서 작성</Link><button className="button button-soft" type="button" onClick={onTrash}><Icon name="trash" size={16} /> 휴지통</button></div>} />
     <ResourceError error={error} onRetry={onRetry} />
     <BulkDeleteToolbar items={documents} selectedIds={selectedIds} setSelectedIds={setSelectedIds} onDeleteMany={onDeleteMany} label="문서" />
-    {documents.length > 0 && <div className="document-library-bar"><div><b>내 문서 보관함</b><span>총 {documents.length}개</span></div><div className="document-filter-list" role="group" aria-label="문서 종류 필터">{filters.map((item) => <button type="button" key={item.id} className={filter === item.id ? 'active' : ''} onClick={() => changeFilter(item.id)}>{item.label}{item.id === 'all' ? ` ${documents.length}` : ` ${documents.filter((document) => documentKind(document) === item.id).length}`}</button>)}</div></div>}
-    {showCoverLetterGroups && <><div className="profile-ai-guidance" style={{ marginTop: 12 }}><Icon name="alert" size={16} /><p>기업·지원별 자기소개서는 각각 보관됩니다. 인쇄는 지원별 미리보기에서, 문항 수정은 자소서 작성 페이지에서 진행하세요.</p></div><div className="cover-letter-group-list">{coverLetterGroups.map((group) => <CoverLetterGroup key={group.id} group={group} user={user} onSave={onSave} onDelete={onDelete} notify={notify} selectedIds={selectedIds} setSelectedIds={setSelectedIds} />)}</div><Link className="button button-primary button-small" to="/cover-letter">자소서 작성 페이지 열기</Link></>}
-    {visibleDocumentRecords.length > 0 ? <div className="document-list">{visibleDocumentRecords.map((document) => <DocumentItem document={document} key={document.id} onSave={onSave} onDelete={onDelete} notify={notify} user={user} selected={selectedIds.includes(document.id)} onToggleSelect={(id, checked) => setSelectedIds((current) => checked ? [...current, id] : current.filter((item) => item !== id))} />)}</div> : documents.length === 0 ? <div className="panel empty-state"><span className="empty-icon"><Icon name="edit" size={23} /></span><h3>저장된 문서가 없습니다</h3><p>자소서 작성 페이지에서 작성하고 저장하면 이곳에서 한 번에 볼 수 있습니다.</p><Link className="button button-outline button-small" to="/cover-letter">자소서 작성하기</Link></div> : !showCoverLetterGroups && <div className="panel empty-state"><span className="empty-icon"><Icon name="edit" size={23} /></span><h3>이 종류로 저장된 문서가 없습니다</h3><p>다른 종류를 선택해 확인해 보세요.</p></div>}
+    {showCoverLetterGroups && <><div className="profile-ai-guidance" style={{ marginTop: 12 }}><Icon name="alert" size={16} /><p>기업·지원별 자기소개서는 각각 보관됩니다. 인쇄는 지원별 미리보기에서, 문항 수정은 자소서 작성 페이지에서 진행하세요.</p></div><div className="cover-letter-group-list">{coverLetterGroups.map((group) => <CoverLetterGroup key={group.id} group={group} selectedIds={selectedIds} setSelectedIds={setSelectedIds} onDeleteMany={onDeleteMany} />)}</div></>}
+    {visibleDocumentRecords.length > 0 ? <div className="document-list">{visibleDocumentRecords.map((document) => <DocumentItem document={document} key={document.id} onSave={onSave} onDelete={onDelete} notify={notify} user={user} selected={selectedIds.includes(document.id)} onToggleSelect={(id, checked) => setSelectedIds((current) => checked ? [...current, id] : current.filter((item) => item !== id))} />)}</div> : documents.length === 0 ? <div className="panel empty-state"><span className="empty-icon"><Icon name="edit" size={23} /></span><h3>저장된 문서가 없습니다</h3><p>자소서 작성 페이지에서 작성하고 저장하면 이곳에서 한 번에 볼 수 있습니다.</p><Link className="button button-outline button-small" to="/cover-letter">자소서 작성하기</Link></div> : null}
   </>
 }
 
-function SavedJobCard({ job, resumes, analyses, onAnalyze, onDelete, selected, onToggleSelect, onOpenResumes }) {
-  const [resumeId, setResumeId] = useState('')
-  const [analyzing, setAnalyzing] = useState(false)
-  const [analysisError, setAnalysisError] = useState('')
+function SavedJobCard({ job, onDelete, selected, onToggleSelect }) {
   const [expandedRequirementGroups, setExpandedRequirementGroups] = useState({})
+  const [expanded, setExpanded] = useState(false)
   const description = job.content || job.description || ''
   const companyInfo = String(job.company_info || '').trim()
   const extractCompanyFact = (pattern) => companyInfo.match(pattern)?.[0] || '확인된 정보 없음'
@@ -420,49 +423,24 @@ function SavedJobCard({ job, resumes, analyses, onAnalyze, onDelete, selected, o
   const requiredQualifications = job.required_qualifications || []
   const preferredQualifications = job.preferred_qualifications || []
   const totalRequirements = [...requiredSkills, ...requiredQualifications, ...preferredQualifications]
-  const latestForJob = analyses.find((item) => item.job_id === job.id)
-  const effectiveResumeId = resumeId || latestForJob?.resume_id || resumes[0]?.id || ''
-  const resume = resumes.find((item) => item.id === effectiveResumeId)
-  const analysis = analyses.find((item) => item.job_id === job.id && item.resume_id === effectiveResumeId)
-  const resumeSkills = resume?.skills || []
-  const certifications = resume?.sections?.certifications || []
-  const matchedRequirements = analysis?.requirement_matches?.filter((item) => item.status === 'matched' || item.status === 'partial') || []
-  const improvementRequirements = analysis?.requirement_matches?.filter((item) => item.status === 'missing' || item.status === 'review') || []
-
-  const runAnalysis = async () => {
-    if (!effectiveResumeId) { onOpenResumes(); return }
-    setAnalyzing(true)
-    setAnalysisError('')
-    try { await onAnalyze(job.id, effectiveResumeId) }
-    catch (error) { setAnalysisError(error.message || '분석 결과를 불러오지 못했습니다.') }
-    finally { setAnalyzing(false) }
-  }
 
   const requirementChips = (values, tone = '', groupId) => values.length
     ? <div className={`saved-job-chips ${tone}`}>{(expandedRequirementGroups[groupId] ? values : values.slice(0, 6)).map((value, index) => <span key={`${job.id}-${value}-${index}`} title={String(value)}>{value}</span>)}{values.length > 6 && !expandedRequirementGroups[groupId] && <button className="saved-job-chip-toggle" type="button" aria-expanded="false" aria-label={`추가 요건 ${values.length - 6}개 보기`} title={`추가 요건 ${values.length - 6}개 보기`} onClick={() => setExpandedRequirementGroups((current) => ({ ...current, [groupId]: true }))}>+{values.length - 6}</button>}</div>
     : <p className="saved-job-no-data">등록된 정보가 없습니다.</p>
 
   return <article className="saved-job-card">
-    <div className="saved-job-card-top"><label className="resource-select"><input aria-label={`${job.company} ${job.title} 선택`} type="checkbox" checked={selected} onChange={(event) => onToggleSelect(job.id, event.target.checked)} /></label><span className="saved-job-card-icon"><Icon name="briefcase" size={19} /></span><div className="saved-job-heading"><span>{job.company || '회사명 미입력'}</span><h3>{job.title || '모집 직무 미입력'}</h3></div><button className="record-delete-button" type="button" onClick={() => void onDelete(job.id, '공고')} aria-label="공고를 휴지통으로 이동" title="휴지통으로 이동"><Icon name="trash" size={16} /></button></div>
+    <div className="saved-job-card-top"><label className="resource-select"><input aria-label={`${job.company} ${job.title} 선택`} type="checkbox" checked={selected} onChange={(event) => onToggleSelect(job.id, event.target.checked)} /></label><span className="saved-job-card-icon"><Icon name="briefcase" size={19} /></span><div className="saved-job-heading"><span>{job.company || '회사명 미입력'}</span><h3>{job.title || '모집 직무 미입력'}</h3></div><button className="card-expand-toggle" type="button" aria-expanded={expanded} aria-label={`${job.company || '회사명 미입력'} ${job.title || '모집 직무 미입력'} ${expanded ? '접기' : '펼치기'}`} title={expanded ? '접기' : '펼치기'} onClick={() => setExpanded((current) => !current)}><Icon className={`card-expand-chevron${expanded ? ' expanded' : ''}`} name="chevron" size={18} /></button></div>
+    {expanded && <>
     <div className="saved-job-requirements"><h4>기업 요구 자격 · 역량 · 스킬</h4><div className="saved-job-requirement-grid"><section><b>필수 스킬</b>{requirementChips(requiredSkills, 'saved-job-chips-company', 'skills')}</section><section><b>필수 자격</b>{requirementChips(requiredQualifications, 'saved-job-chips-company', 'qualifications')}</section><section><b>우대 사항</b>{requirementChips(preferredQualifications, 'saved-job-chips-company', 'preferred')}</section></div></div>
     <p className="saved-job-description">{shortText(description, 210) || '등록된 공고 내용이 없습니다.'}</p>
     <section className="saved-job-company-facts" aria-label="기업 처우와 정보"><div><b>연봉·처우</b><span>{extractCompanyFact(/(?:연봉|급여|성과급|보상)[^\n|;]*/i)}</span></div><div><b>복지</b><span>{extractCompanyFact(/(?:복지|복리후생|지원제도)[^\n|;]*/i)}</span></div><div><b>기업 정보·평판</b><span>{companyInfo && job.company_info_status === 'verified' ? shortText(companyInfo, 120) : companyInfo ? '출처 확인이 필요한 참고 정보입니다.' : '확인된 기업 정보가 없습니다.'}</span></div></section>
     {description.length > 210 && <details className="saved-job-full-text"><summary>공고 내용 전체 보기</summary><p>{description}</p></details>}
-    {resumes.length > 0 ? <div className="saved-job-analysis-control"><label className="field-label">비교할 내 이력서<span className="saved-job-select-wrap"><select value={effectiveResumeId} onChange={(event) => setResumeId(event.target.value)}><option value="">이력서를 선택하세요</option>{resumes.map((item) => <option value={item.id} key={item.id}>{item.name}{item.headline ? ` · ${item.headline}` : ''}</option>)}</select><Icon className="saved-job-select-chevron" name="chevron" size={16} /></span></label><button className="button button-primary button-small" type="button" onClick={() => void runAnalysis()} disabled={analyzing || !effectiveResumeId}>{analyzing ? '비교 중…' : analysis ? '다시 분석' : '이력서와 분석'}</button></div> : <div className="saved-job-no-resume"><span>내 이력서가 있어야 공고 요건과 역량을 비교할 수 있습니다.</span><button type="button" onClick={onOpenResumes}>이력서 등록</button></div>}
-    {analysisError && <p className="saved-job-analysis-error" role="alert">{analysisError}</p>}
-    {resume && <section className="saved-job-analysis-panel">
-      <div className="saved-job-resume-skills"><h4>내가 가진 자격 · 스킬 <small>{resume.name}</small></h4><div className="saved-job-chips saved-job-chips-mine">{[...resumeSkills, ...certifications.map((item) => item.name).filter(Boolean)].slice(0, 8).map((value, index) => <span key={`${resume.id}-${value}-${index}`}>{value}</span>)}{!resumeSkills.length && !certifications.length && <span className="saved-job-no-data">저장 이력서에 기술·자격 정보가 없습니다.</span>}</div></div>
-      {analysis ? <div className="saved-job-result"><header><h4>강점과 보완할 점</h4><span>요건 일치 참고치 <b>{analysis.match_score}%</b></span></header>
-        <div className="saved-job-result-columns"><div><b className="saved-job-strength-title">강점</b>{analysis.matched_skills?.length || matchedRequirements.length ? <ul>{(analysis.matched_skills?.length ? analysis.matched_skills : matchedRequirements.map((item) => item.criterion)).slice(0, 5).map((item, index) => <li key={`strength-${index}-${item}`}>{item}</li>)}</ul> : <p>일치하는 근거가 확인되지 않았습니다.</p>}</div><div><b className="saved-job-gap-title">보완할 점</b>{analysis.missing_skills?.length || improvementRequirements.length ? <ul>{(analysis.missing_skills?.length ? analysis.missing_skills : improvementRequirements.map((item) => item.criterion)).slice(0, 5).map((item, index) => <li key={`gap-${index}-${item}`}>{item}</li>)}</ul> : <p>현재 등록된 필수 역량에서 큰 공백이 확인되지 않았습니다.</p>}</div></div>
-        {analysis.recommendations?.length > 0 && <p className="saved-job-recommendation">보완 제안 · {analysis.recommendations[0]}</p>}
-        {analysis.evidence?.length > 0 && <details className="saved-job-evidence"><summary>이력서에서 확인한 근거 보기</summary><ul>{analysis.evidence.slice(0, 5).map((item, index) => <li key={`${item.skill}-${index}`}><b>{item.skill}</b><span>{item.resume_evidence}</span></li>)}</ul></details>}
-      </div> : <p className="saved-job-analysis-prompt">이력서를 선택하고 분석하면 강점과 보완할 점을 여기서 확인할 수 있습니다.</p>}
-    </section>}
-    <div className="saved-job-card-footer"><span>{totalRequirements.length ? `요건 ${totalRequirements.length}개` : '요건 정보 없음'}</span>{job.source_url ? <a href={job.source_url} target="_blank" rel="noreferrer">공고 원문 보기 <Icon name="arrow" size={14} /></a> : <span>원문 URL 미등록</span>}</div>
+    </>}
+    <div className="saved-job-card-footer"><span>{totalRequirements.length ? `요건 ${totalRequirements.length}개` : '요건 정보 없음'}</span><span className="saved-job-card-footer-right">{job.source_url ? <a href={job.source_url} target="_blank" rel="noreferrer">공고 원문 보기 <Icon name="arrow" size={14} /></a> : <span>원문 URL 미등록</span>}<button className="record-delete-button" type="button" onClick={() => void onDelete(job.id, '공고')} aria-label="공고를 휴지통으로 이동" title="휴지통으로 이동"><Icon name="trash" size={16} /></button></span></div>
   </article>
 }
 
-function JobsView({ jobs, resumes, analyses, error, onRetry, onDelete, onDeleteMany, onAnalyze, onOpenResumes, onTrash }) {
+function JobsView({ jobs, error, onRetry, onDelete, onDeleteMany, onTrash }) {
   const [selectedIds, setSelectedIds] = useState([])
   const [query, setQuery] = useState('')
   const filteredJobs = jobs.filter((job) => [job.company, job.title, job.description, job.content, ...(job.required_skills || []), ...(job.required_qualifications || []), ...(job.preferred_qualifications || [])].join(' ').toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
@@ -472,41 +450,7 @@ function JobsView({ jobs, resumes, analyses, error, onRetry, onDelete, onDeleteM
     <ResourceError error={error} onRetry={onRetry} />
     {jobs.length > 0 && <div className="saved-job-library-bar"><div className="saved-job-count"><span className="saved-job-count-icon"><Icon name="briefcase" size={17} /></span><span><b>내 공고 보관함</b><small>{jobs.length}건 저장됨</small></span></div><label className="saved-job-search"><Icon name="search" size={17} /><input value={query} onChange={(event) => updateQuery(event.target.value)} placeholder="회사명, 직무, 역량 검색" aria-label="저장한 공고 검색" />{query && <button type="button" onClick={() => updateQuery('')} aria-label="검색어 지우기">×</button>}</label></div>}
     <BulkDeleteToolbar items={filteredJobs} selectedIds={selectedIds} setSelectedIds={setSelectedIds} onDeleteMany={onDeleteMany} label="공고" />
-    {jobs.length ? filteredJobs.length ? <div className="saved-job-list">{filteredJobs.map((job) => <SavedJobCard key={job.id} job={job} resumes={resumes} analyses={analyses} onAnalyze={onAnalyze} onDelete={onDelete} selected={selectedIds.includes(job.id)} onToggleSelect={(id, checked) => setSelectedIds((current) => checked ? [...current, id] : current.filter((item) => item !== id))} onOpenResumes={onOpenResumes} />)}</div> : <div className="panel empty-state"><span className="empty-icon"><Icon name="search" size={23} /></span><h3>검색 결과가 없습니다</h3><p>회사명, 직무 또는 요건을 바꿔 다시 검색해 보세요.</p><button className="button button-outline button-small" type="button" onClick={() => updateQuery('')}>검색어 지우기</button></div> : <div className="panel empty-state"><span className="empty-icon"><Icon name="briefcase" size={23} /></span><h3>저장한 공고가 없습니다</h3><p>기업 분석 페이지에서 공고를 불러와 저장하면 이곳에서 관리할 수 있습니다.</p><Link className="button button-outline button-small" to="/analyze">공고 등록하기</Link></div>}
-  </>
-}
-
-function AnalysesView({ analyses, jobs, resumes, error, onRetry, onDelete, onDeleteMany }) {
-  const [selectedIds, setSelectedIds] = useState([])
-  const statusLabels = { matched: '충족', partial: '일부 충족', missing: '미충족', review: '확인 필요' }
-  const categoryLabels = { required_skill: '필수 역량', required_qualification: '필수 요건', preferred_qualification: '우대 요건' }
-  const statusOrder = { matched: 0, partial: 1, review: 1, missing: 2 }
-  return <>
-    <SectionHeading eyebrow="MATCH HISTORY" title="분석 결과" description="공고를 등록해 이력서와 분석하고, 요건별 근거와 보완 제안을 확인하세요. 점수는 합격 가능성을 뜻하지 않습니다." action={<Link className="button button-primary" to="/analyze"><Icon name="plus" size={17} /> 공고 분석</Link>} />
-    <ResourceError error={error} onRetry={onRetry} />
-    <BulkDeleteToolbar items={analyses} selectedIds={selectedIds} setSelectedIds={setSelectedIds} onDeleteMany={onDeleteMany} label="분석 결과" />
-    {analyses.length ? <div className="analysis-list">{analyses.map((analysis) => {
-      const job = jobs.find((item) => item.id === analysis.job_id)
-      const resume = resumes.find((item) => item.id === analysis.resume_id)
-      const requirementMatches = [...(analysis.requirement_matches || [])].sort((left, right) => (statusOrder[left.status] ?? 1) - (statusOrder[right.status] ?? 1))
-      return <article className="analysis-card" key={analysis.id}>
-      <label className="resource-select"><input aria-label={`${job ? `${job.company} ${job.title}` : '이력서 분석'} 결과 선택`} type="checkbox" checked={selectedIds.includes(analysis.id)} onChange={(event) => setSelectedIds((current) => event.target.checked ? [...current, analysis.id] : current.filter((id) => id !== analysis.id))} /><span>선택</span></label>
-      <div className="analysis-score"><b>{analysis.match_score}<small>%</small></b><span>요건 일치 참고값</span><small>합격 가능성 점수가 아닙니다</small></div>
-      <div className="analysis-details"><div className="analysis-title-row"><div className="analysis-heading"><h3>{job ? `${job.company} · ${job.title}` : '이력서 분석'}</h3><span>{analysis.created_at ? dateLabel(analysis.created_at) : '저장된 결과'}</span></div><button className="record-delete-button" type="button" onClick={() => void onDelete(analysis.id, '분석 결과')} aria-label="분석 결과 삭제"><Icon name="trash" size={16} /></button></div>
-        {resume && <p className="analysis-resume-label">분석한 이력서 <b>{resume.name}</b></p>}
-        <div className="analysis-pills"><span className="pill-positive">일치 역량 <b>{analysis.matched_skills?.length || 0}</b></span><span className="pill-neutral">보완 역량 <b>{analysis.missing_skills?.length || 0}</b></span><span className="pill-warning">확인 요건 <b>{analysis.requirement_matches?.length || 0}</b></span></div>
-        <div className="analysis-insight-grid"><section className="analysis-insight analysis-insight-strength"><h4>확인된 강점</h4><p>{analysis.matched_skills?.length ? analysis.matched_skills.join(' · ') : '공고 요건과 직접 맞닿은 역량이 아직 확인되지 않았습니다.'}</p></section><section className="analysis-insight analysis-insight-gap"><h4>보완할 역량</h4><p>{analysis.missing_skills?.length ? analysis.missing_skills.join(' · ') : '분석된 기술 역량 중 보완 항목이 없습니다.'}</p></section></div>
-        {analysis.recommendations?.length > 0 && <section className="analysis-recommendations"><h4>다음 보완 제안</h4><ul className="recommendation-list">{analysis.recommendations.slice(0, 3).map((item, index) => <li key={`${index}-${item}`}>{item}</li>)}</ul></section>}
-        <div className="fit-line"><span>문화 적합 참고</span><b>{analysis.culture_fit?.status === 'assessed' ? `${analysis.culture_fit.score ?? 0}%` : analysis.culture_fit?.status === 'review' ? '확인 필요' : '정보 부족'}</b><span>지원 동기 참고</span><b>{analysis.motivation_fit?.status === 'assessed' ? `${analysis.motivation_fit.score ?? 0}%` : analysis.motivation_fit?.status === 'review' ? '확인 필요' : '정보 부족'}</b></div>
-        {requirementMatches.length > 0 && <details className="analysis-evidence">
-          <summary>조건별 판단 근거 보기</summary>
-          <div className="requirement-match-list">{requirementMatches.map((match, index) => <article className="requirement-match" key={`${index}-${match.criterion}`}>
-            <div><b>{match.criterion}</b><em className={`requirement-status status-${match.status}`}>{categoryLabels[match.category] || '요건'} · {statusLabels[match.status] || '확인 필요'}</em></div>
-            {match.evidence?.length > 0 ? <ul>{match.evidence.map((item, evidenceIndex) => <li key={`${evidenceIndex}-${item}`}>{item}</li>)}</ul> : <p>이력서에서 확인 가능한 근거가 없습니다.</p>}
-          </article>)}</div>
-        </details>}
-      </div>
-    </article>})}</div> : <div className="panel empty-state"><span className="empty-icon"><Icon name="chart" size={23} /></span><h3>저장된 분석이 없습니다</h3><p>이력서와 공고를 분석하면 결과와 제안이 여기에 저장됩니다.</p><Link className="button button-outline button-small" to="/analyze">첫 공고 분석 시작</Link></div>}
+    {jobs.length ? filteredJobs.length ? <div className="saved-job-list">{filteredJobs.map((job) => <SavedJobCard key={job.id} job={job} onDelete={onDelete} selected={selectedIds.includes(job.id)} onToggleSelect={(id, checked) => setSelectedIds((current) => checked ? [...current, id] : current.filter((item) => item !== id))} />)}</div> : <div className="panel empty-state"><span className="empty-icon"><Icon name="search" size={23} /></span><h3>검색 결과가 없습니다</h3><p>회사명, 직무 또는 요건을 바꿔 다시 검색해 보세요.</p><button className="button button-outline button-small" type="button" onClick={() => updateQuery('')}>검색어 지우기</button></div> : <div className="panel empty-state"><span className="empty-icon"><Icon name="briefcase" size={23} /></span><h3>저장한 공고가 없습니다</h3><p>기업 분석 페이지에서 공고를 불러와 저장하면 이곳에서 관리할 수 있습니다.</p><Link className="button button-outline button-small" to="/analyze">공고 등록하기</Link></div>}
   </>
 }
 
@@ -669,23 +613,63 @@ function TrashView({ items, error, onRetry, onRestore, onRestoreMany, onPermanen
     if (item.resource === 'interviews') return `${({ star: 'STAR 면접', competency: '직무 기술 면접', follow_up: '역량 갭 면접' })[record.mode] || '면접 연습'} 기록`
     return '저장 항목'
   }
+  const isCoverLetterItem = (item) => item.resource === 'documents' && documentKind(item.record || {}) === 'cover_letter'
+  const coverLetterItems = items.filter(isCoverLetterItem)
+  const coverLetterGroups = groupCoverLettersByApplication(coverLetterItems.map((item) => item.record || {}))
+  const trashItemByRecord = new Map(coverLetterItems.map((item) => [item.record || {}, item]))
+  const groupByTrashId = new Map()
+  coverLetterGroups.forEach((group) => {
+    group.documents.forEach((record) => {
+      const trashItem = trashItemByRecord.get(record)
+      if (trashItem) groupByTrashId.set(trashItem.id, group)
+    })
+  })
+  const emittedGroupIds = new Set()
+  const trashRows = []
+  items.forEach((item) => {
+    if (!isCoverLetterItem(item)) {
+      trashRows.push({ type: 'single', item, ids: [item.id] })
+      return
+    }
+    const group = groupByTrashId.get(item.id)
+    if (!group) {
+      trashRows.push({ type: 'single', item, ids: [item.id] })
+      return
+    }
+    if (emittedGroupIds.has(group.id)) return
+    emittedGroupIds.add(group.id)
+    const entries = group.documents.map((record) => trashItemByRecord.get(record)).filter(Boolean)
+    const deletedAt = entries.map((entry) => entry.deleted_at || '').sort().at(-1) || ''
+    trashRows.push({ type: 'cover-letter', group, entries, ids: entries.map((entry) => entry.id), deletedAt })
+  })
+  const selectedDisplayCount = trashRows.filter((row) => row.ids.every((id) => selectedIds.includes(id))).length
   return <>
     <SectionHeading eyebrow="RECENTLY DELETED" title="휴지통" description="여기서 복구하면 원래 목록으로 돌아가며, 영구 삭제한 자료는 되돌릴 수 없습니다." action={<button className="button button-soft" type="button" onClick={onRetry}><Icon name="refresh" size={16} /> 새로고침</button>} />
     <ResourceError error={error} onRetry={onRetry} />
-    {items.length > 0 && <div className="trash-toolbar"><label className="bulk-select-all"><input type="checkbox" checked={selectedIds.length === items.length} onChange={(event) => setSelectedIds(event.target.checked ? items.map((item) => item.id) : [])} /><span>모두 선택</span></label><span>{selectedIds.length ? `선택된 항목 ${selectedIds.length}개` : `휴지통 ${items.length}개`}</span><div className="trash-toolbar-actions"><button type="button" disabled={!selectedIds.length} onClick={() => void onRestoreMany(selectedIds).then((ok) => ok && setSelectedIds([]))}>선택 복구</button><button type="button" disabled={!selectedIds.length} onClick={() => void onPermanentlyDeleteMany(selectedIds).then((ok) => ok && setSelectedIds([]))}>선택 영구 삭제</button><button className="trash-empty-action" type="button" onClick={() => void onEmpty(items.map((item) => item.id)).then((ok) => ok && setSelectedIds([]))}>휴지통 비우기</button></div></div>}
-    {items.length ? <div className="trash-list">{items.map((item) => <article className="trash-item" key={item.id}>
-      <label className="resource-select"><input aria-label={`${describe(item)} 선택`} type="checkbox" checked={selectedIds.includes(item.id)} onChange={(event) => setSelectedIds((current) => event.target.checked ? [...current, item.id] : current.filter((id) => id !== item.id))} /></label>
-      <span className="trash-item-icon"><Icon name={item.resource === 'jobs' ? 'briefcase' : item.resource === 'interviews' ? 'mic' : item.resource === 'analyses' ? 'chart' : item.resource === 'documents' ? 'edit' : 'file'} size={18} /></span>
-      <div className="trash-item-copy"><b>{describe(item)}</b><span>{labels[item.resource] || '자료'} · 삭제일 {dateLabel(item.deleted_at)}</span></div>
-      <div className="trash-item-actions"><button type="button" onClick={() => void onRestore(item.id).then((ok) => ok && setSelectedIds((current) => current.filter((id) => id !== item.id)))}>복구</button><button type="button" onClick={() => void onPermanentlyDelete(item.id).then((ok) => ok && setSelectedIds((current) => current.filter((id) => id !== item.id)))}>영구 삭제</button></div>
-    </article>)}</div> : <div className="panel empty-state"><span className="empty-icon"><Icon name="trash" size={23} /></span><h3>휴지통이 비어 있어요</h3><p>삭제한 이력서, 공고, 문서, 분석과 면접 기록이 여기에 모입니다.</p></div>}
+    {items.length > 0 && <div className="trash-toolbar"><label className="bulk-select-all"><input type="checkbox" checked={selectedIds.length === items.length} onChange={(event) => setSelectedIds(event.target.checked ? items.map((item) => item.id) : [])} /><span>모두 선택</span></label><span>{selectedIds.length ? `선택된 항목 ${selectedDisplayCount}개` : `휴지통 ${trashRows.length}개`}</span><div className="trash-toolbar-actions"><button type="button" disabled={!selectedIds.length} onClick={() => void onRestoreMany(selectedIds).then((ok) => ok && setSelectedIds([]))}>선택 복구</button><button type="button" disabled={!selectedIds.length} onClick={() => void onPermanentlyDeleteMany(selectedIds).then((ok) => ok && setSelectedIds([]))}>선택 영구 삭제</button><button className="trash-empty-action" type="button" onClick={() => void onEmpty(items.map((item) => item.id)).then((ok) => ok && setSelectedIds([]))}>휴지통 비우기</button></div></div>}
+    {items.length ? <div className="trash-list">{trashRows.map((row) => {
+      const isGroup = row.type === 'cover-letter'
+      const title = isGroup ? row.group.title : describe(row.item)
+      const deletedAt = isGroup ? row.deletedAt : row.item.deleted_at
+      const iconName = isGroup ? 'edit' : row.item.resource === 'jobs' ? 'briefcase' : row.item.resource === 'interviews' ? 'mic' : row.item.resource === 'analyses' ? 'chart' : row.item.resource === 'documents' ? 'edit' : 'file'
+      const meta = isGroup ? `자기소개서 · ${row.entries.length}개 문항` : labels[row.item.resource] || '자료'
+      const allSelected = row.ids.length > 0 && row.ids.every((id) => selectedIds.includes(id))
+      const restoreRow = () => void (isGroup ? onRestoreMany(row.ids) : onRestore(row.item.id)).then((ok) => ok && setSelectedIds((current) => current.filter((id) => !row.ids.includes(id))))
+      const deleteRow = () => void (isGroup ? onPermanentlyDeleteMany(row.ids) : onPermanentlyDelete(row.item.id)).then((ok) => ok && setSelectedIds((current) => current.filter((id) => !row.ids.includes(id))))
+      return <article className="trash-item" key={isGroup ? row.group.id : row.item.id}>
+        <label className="resource-select"><input aria-label={`${title} 선택`} type="checkbox" checked={allSelected} onChange={(event) => setSelectedIds((current) => event.target.checked ? [...new Set([...current, ...row.ids])] : current.filter((id) => !row.ids.includes(id)))} /></label>
+        <span className="trash-item-icon"><Icon name={iconName} size={18} /></span>
+        <div className="trash-item-copy"><b>{title}</b><span>{meta} · 삭제일 {dateLabel(deletedAt)}</span></div>
+        <div className="trash-item-actions"><button type="button" onClick={restoreRow}>복구</button><button type="button" onClick={deleteRow}>영구 삭제</button></div>
+      </article>
+    })}</div> : <div className="panel empty-state"><span className="empty-icon"><Icon name="trash" size={23} /></span><h3>휴지통이 비어 있어요</h3><p>삭제한 이력서, 공고, 문서, 분석과 면접 기록이 여기에 모입니다.</p></div>}
   </>
 }
 
 const navItems = [
   ['overview', '한눈에 보기', 'grid'],
   ['resumes', '내 이력서', 'file'], ['documents', '자소서·문서', 'edit'], ['jobs', '저장한 공고', 'briefcase'],
-  ['analyses', 'AI 코칭', 'chart'], ['interviews', '면접 연습', 'mic'],
+  ['interviews', '면접 연습', 'mic'],
   ['trash', '휴지통', 'trash'],
   ['profile', '프로필 설정', 'user'],
 ]
@@ -794,11 +778,6 @@ export default function MyPage({ user, onUserUpdate, onReauth }) {
 
   const notify = (message, type = 'success') => setToast({ message, type })
   const retry = () => { void loadData() }
-  const analyzeSavedJob = async (jobId, resumeId) => {
-    await apiRequest('/analyses', { method: 'POST', body: { job_id: jobId, resume_id: resumeId } })
-    notify('공고와 이력서 분석 결과를 저장했습니다.')
-    await loadData()
-  }
   const updateDocument = async (id, payload) => {
     await apiRequest(`/documents/${encodeURIComponent(id)}`, { method: 'PATCH', body: payload })
     notify('문서를 수정하고 이력을 저장했습니다.')
@@ -863,7 +842,7 @@ export default function MyPage({ user, onUserUpdate, onReauth }) {
         <aside ref={sidebarRef} className={`mypage-sidebar${sidebarLocked ? ' is-stuck' : ''}`}>
           <div className="sidebar-profile"><Avatar user={user} large /><div><b>{user.name}</b><span>회원 계정</span></div></div>
           <div className="sidebar-label">MY WORKSPACE</div>
-          <nav className="workspace-nav" aria-label="마이페이지 메뉴">{navItems.map(([id, label, icon]) => <button className={`workspace-nav-item ${section === id ? 'selected' : ''}`} type="button" key={id} onClick={() => { setSection(id); window.scrollTo(0, 0) }} aria-current={section === id ? 'page' : undefined}><Icon name={icon} size={19} /><span>{label}</span>{id === 'trash' && data.trash.length > 0 && <small>{data.trash.length}</small>}</button>)}</nav>
+          <nav className="workspace-nav" aria-label="마이페이지 메뉴">{navItems.map(([id, label, icon]) => <button className={`workspace-nav-item ${section === id ? 'selected' : ''}`} type="button" key={id} onClick={() => { setSection(id); window.scrollTo(0, 0) }} aria-current={section === id ? 'page' : undefined}><Icon name={icon} size={19} /><span>{label}</span>{id === 'trash' && data.trash.length > 0 && <small>{countTrashDisplayItems(data.trash)}</small>}</button>)}</nav>
           <div className="sidebar-help"><span className="help-spark">✦</span><b>결과는 참고 자료예요</b><p>분석과 피드백은 준비를 돕기 위한 정보이며, 채용 결과를 단정하지 않습니다.</p></div>
         </aside>
 
@@ -872,10 +851,9 @@ export default function MyPage({ user, onUserUpdate, onReauth }) {
           {loading && <div className="loading-line"><span className="loader loader-small" /> 저장한 자료를 불러오는 중...</div>}
 
           {section === 'overview' && <Overview user={user} data={data} onNavigate={(to) => to.startsWith('/') ? navigate(to) : setSection(to)} />}
-          {section === 'resumes' && <ResumesView resumes={data.resumes} error={errors.resumes} onRetry={retry} onSave={updateResume} onDelete={(id, label) => deleteRecords('resumes', [id], label)} onDeleteMany={(ids, label) => deleteRecords('resumes', ids, label)} onTrash={() => setSection('trash')} notify={notify} />}
-          {section === 'jobs' && <JobsView jobs={data.jobs} resumes={data.resumes} analyses={data.analyses} error={errors.jobs} onRetry={retry} onAnalyze={analyzeSavedJob} onOpenResumes={() => setSection('resumes')} onDelete={(id, label) => deleteRecords('jobs', [id], label)} onDeleteMany={(ids, label) => deleteRecords('jobs', ids, label)} onTrash={() => setSection('trash')} />}
+          {section === 'resumes' && <ResumesView resumes={data.resumes} error={errors.resumes} onRetry={retry} onSave={updateResume} onDelete={(id, label) => deleteRecords('resumes', [id], label)} onDeleteMany={(ids, label) => deleteRecords('resumes', ids, label)} onTrash={() => setSection('trash')} />}
+          {section === 'jobs' && <JobsView jobs={data.jobs} error={errors.jobs} onRetry={retry} onDelete={(id, label) => deleteRecords('jobs', [id], label)} onDeleteMany={(ids, label) => deleteRecords('jobs', ids, label)} onTrash={() => setSection('trash')} />}
           {section === 'documents' && <DocumentsView documents={data.documents} error={errors.documents} onRetry={retry} onSave={updateDocument} onDelete={(id, label) => deleteRecords('documents', [id], label)} onDeleteMany={(ids, label) => deleteRecords('documents', ids, label)} onTrash={() => setSection('trash')} notify={notify} user={user} />}
-          {section === 'analyses' && <AnalysesView analyses={data.analyses} jobs={data.jobs} resumes={data.resumes} error={errors.analyses} onRetry={retry} onDelete={(id, label) => deleteRecords('analyses', [id], label)} onDeleteMany={(ids, label) => deleteRecords('analyses', ids, label)} />}
           {section === 'interviews' && <InterviewsView interviews={data.interviews} jobs={data.jobs} resumes={data.resumes} error={errors.interviews} onRetry={retry} onSave={updateInterview} onDelete={(id, label) => deleteRecords('interviews', [id], label)} onDeleteMany={(ids, label) => deleteRecords('interviews', ids, label)} notify={notify} />}
           {section === 'trash' && <TrashView items={data.trash} error={errors.trash} onRetry={retry} onRestore={(id) => trashAction([id], 'restore')} onRestoreMany={(ids) => trashAction(ids, 'restore')} onPermanentlyDelete={(id) => trashAction([id], 'delete')} onPermanentlyDeleteMany={(ids) => trashAction(ids, 'delete')} onEmpty={emptyTrash} />}
           {section === 'profile' && <ProfileView user={user} onUserUpdate={onUserUpdate} notify={notify} />}
