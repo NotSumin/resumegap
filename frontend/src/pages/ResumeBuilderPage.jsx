@@ -3,7 +3,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   FileText, Save, FolderOpen, Plus, Trash2, Printer, Sparkles,
   CheckCircle2, AlertCircle, User, GraduationCap, Briefcase, Award, X,
-  Upload, Wand2, ArrowUpRight, Camera, Shield, Laptop, Compass, RefreshCw, Loader2,
+  Upload, Wand2, ArrowUpRight, Shield, Laptop, Compass, RefreshCw, Loader2,
   ChevronDown, ChevronUp, Building2
 } from 'lucide-react';
 import { useCareer } from '../App';
@@ -29,7 +29,6 @@ const INITIAL_STATE = {
     address: '',
     targetCompany: '',
     targetRole: '',
-    photo: '',
   },
   educations: [{ school: '', major: '', period: '', status: '졸업' }],
   careers: [{ company: '', role: '', period: '', duties: '' }],
@@ -55,6 +54,10 @@ function calcKoreanAge(birthStr) {
     age -= 1;
   }
   return age > 0 && age < 100 ? '만 ' + age + '세' : '';
+}
+
+function maskResidentNumber(value = '') {
+  return String(value).replace(/(\d{6})\s*-?\s*[1-8]\d{6}\b/g, '$1-*******');
 }
 
 function calcDurationText(periodStr) {
@@ -84,7 +87,6 @@ export default function ResumeBuilderPage() {
   const { user, showToast = () => {}, setSharedData = () => {} } = useCareer() || {};
   const userId = user?.id || user?.username || user?.name || 'guest';
   const fileInputRef = useRef(null);
-  const photoInputRef = useRef(null);
   const customTemplateInputRef = useRef(null);
   const requestedResumeIdRef = useRef('');
   const [searchParams, setSearchParams] = useSearchParams();
@@ -278,7 +280,7 @@ const handleRemoveCustomTemplate = useCallback(() => {
         const formData = new FormData();
         formData.append('url', downloadUrl);
         formData.append('target_ext', editorExt);
-        formData.append('resume_data', JSON.stringify({ ...form, profile: { ...form.profile, photo: '' } }));
+        formData.append('resume_data', JSON.stringify(form));
 
         const response = await fetch('http://localhost:8000/api/resume/onlyoffice/proxy-download', {
           method: 'POST',
@@ -440,11 +442,12 @@ const handleRemoveCustomTemplate = useCallback(() => {
     setForm((prev) => {
       switch (imp.actionType) {
         case 'remove_rrn':
+        case 'mask_rrn':
           return {
             ...prev,
             profile: {
               ...prev.profile,
-              birth: prev.profile.birth.replace(/-\s*[1-4]\d{6}/g, '').trim(),
+              birth: maskResidentNumber(prev.profile.birth),
             },
           };
         case 'fix_typos':
@@ -609,7 +612,6 @@ const handleRemoveCustomTemplate = useCallback(() => {
           email: res.email || '',
           address: res.address || '',
           targetRole: res.target_role || '',
-          photo: res.photo || '',
         },
         educations: res.educations?.length ? res.educations : INITIAL_STATE.educations,
         careers: res.careers?.length ? res.careers : INITIAL_STATE.careers,
@@ -629,21 +631,6 @@ const handleRemoveCustomTemplate = useCallback(() => {
       setExtractingFileName('');
       e.target.value = '';
     }
-  };
-
-  const handlePhotoUpload = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      setForm((prev) => ({
-        ...prev,
-        profile: { ...prev.profile, photo: reader.result },
-      }));
-      showToast('증명사진이 등록되었습니다.');
-    };
-    reader.readAsDataURL(file);
-    e.target.value = '';
   };
 
   const updateArrayItem = (key, idx, field, val) => {
@@ -691,7 +678,7 @@ const handleRemoveCustomTemplate = useCallback(() => {
               <h3 className="text-base font-black text-[#162419]">이력서를 분석하고 있습니다</h3>
               <p className="text-xs text-[#546657] leading-relaxed">
                 {extractingFileName ? "'" + extractingFileName + "' 문서에서 " : '첨부된 문서에서 '}
-                인적사항·증명사진·학력·경력·자격증을 추출 중입니다.
+                인적사항·학력·경력·자격증을 추출 중입니다.
               </p>
             </div>
             <div className="w-full bg-[#e3f0e5] h-1.5 rounded-full overflow-hidden">
@@ -702,7 +689,6 @@ const handleRemoveCustomTemplate = useCallback(() => {
       )}
 
       <input ref={fileInputRef} type="file" accept=".pdf,.hwp,.hwpx,.xlsx,.xls,.docx" onChange={handleFileExtract} className="hidden" />
-      <input ref={photoInputRef} type="file" accept="image/*" onChange={handlePhotoUpload} className="hidden" />
       <input ref={customTemplateInputRef} type="file" accept="*/*" onChange={handleCustomTemplateUpload} className="hidden" />
       <div className="space-y-4 print:hidden">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -881,48 +867,14 @@ const handleRemoveCustomTemplate = useCallback(() => {
                 )}
               </div>
               <div className="flex items-center gap-2 text-[#546657]">
-                <span className="hidden sm:inline text-[11px] font-bold">3×4 증명사진 · 연락처</span>
+                <span className="hidden sm:inline text-[11px] font-bold">생년월일 · 연락처</span>
                 {openSections.profile ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
               </div>
             </button>
 
             {openSections.profile && (
-              <div className="px-6 pb-6 pt-2 border-t border-[#e3f0e5] flex flex-col sm:flex-row gap-5 items-start">
-                <div className="shrink-0 mx-auto sm:mx-0">
-                  <div
-                    onClick={() => photoInputRef.current?.click()}
-                    className="w-32 h-40 rounded-2xl border-2 border-dashed border-[#86c297] hover:border-[#2f6f44] bg-[#f2f6f2] hover:bg-[#e3f0e5] flex flex-col items-center justify-center overflow-hidden cursor-pointer relative group transition"
-                  >
-                    {form.profile.photo ? (
-                      <>
-                        <img src={form.profile.photo} alt="증명사진" className="w-full h-full object-cover object-top" />
-                        <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center text-white text-[11px] font-extrabold gap-1 transition">
-                          <Camera className="w-4 h-4" />
-                          <span>사진 변경</span>
-                        </div>
-                      </>
-                    ) : (
-                      <div className="text-center p-2 space-y-1.5">
-                        <div className="w-9 h-9 rounded-full bg-white text-[#2f6f44] flex items-center justify-center mx-auto shadow-2xs">
-                          <Camera className="w-4 h-4" />
-                        </div>
-                        <p className="text-[11px] font-black text-[#162419]">증명사진 등록</p>
-                        <p className="text-[10px] text-[#546657] leading-tight">최근 6개월 내<br />(3×4 비율)</p>
-                      </div>
-                    )}
-                  </div>
-                  {form.profile.photo && (
-                    <button
-                      type="button"
-                      onClick={() => setForm((p) => ({ ...p, profile: { ...p.profile, photo: '' } }))}
-                      className="mt-1.5 w-full text-center text-[11px] font-bold text-rose-500 hover:underline cursor-pointer"
-                    >
-                      사진 삭제
-                    </button>
-                  )}
-                </div>
-
-                <div className="flex-1 min-w-0 w-full grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="px-6 pb-6 pt-2 border-t border-[#e3f0e5]">
+                <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                   <div className="min-w-0">
                     <label className="block font-bold text-[#546657] mb-1">성명 *</label>
                     <input value={form.profile.name} onChange={(e) => setForm((p) => ({ ...p, profile: { ...p.profile, name: e.target.value } }))} placeholder="홍길동" className="w-full min-w-0 p-2.5" />
@@ -931,7 +883,7 @@ const handleRemoveCustomTemplate = useCallback(() => {
                     <label className="block font-bold text-[#546657] mb-1">
                       생년월일 {computedAge && <span className="text-[#2f6f44]">({computedAge})</span>}
                     </label>
-                    <input value={form.profile.birth} onChange={(e) => setForm((p) => ({ ...p, profile: { ...p.profile, birth: e.target.value } }))} placeholder="1997.07.14" className="w-full min-w-0 p-2.5" />
+                    <input value={form.profile.birth} onChange={(e) => setForm((p) => ({ ...p, profile: { ...p.profile, birth: maskResidentNumber(e.target.value) } }))} placeholder="1997.07.14" className="w-full min-w-0 p-2.5" />
                   </div>
                   <div className="min-w-0">
                     <label className="block font-bold text-[#546657] mb-1">지원 업체명</label>
@@ -1407,16 +1359,7 @@ const handleRemoveCustomTemplate = useCallback(() => {
                 </div>
 
                 {/* 1. 기본 인적사항 표 (입력 전에도 빈칸 틀 유지) */}
-                <div className="flex border border-stone-400 text-[11px]">
-                  <div className="w-24 h-32 border-r border-stone-400 bg-stone-50 flex items-center justify-center shrink-0 overflow-hidden">
-                    {form.profile.photo ? (
-                      <img src={form.profile.photo} alt="증명사진" className="w-full h-full object-cover object-top" />
-                    ) : (
-                      <span className="text-[10px] text-stone-400 font-bold text-center">
-                        증명사진<br />(3×4)
-                      </span>
-                    )}
-                  </div>
+                <div className="border border-stone-400 text-[11px]">
                   <table className="w-full border-collapse table-fixed">
                     <tbody>
                       <tr className="border-b border-stone-400">

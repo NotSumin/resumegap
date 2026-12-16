@@ -1,5 +1,6 @@
 from datetime import date, datetime
 from enum import Enum
+import re
 from typing import Literal
 
 from pydantic import (
@@ -36,6 +37,13 @@ class ResumeCreate(RequestModel):
         default_factory=list, max_length=50, description="보유 역량 목록"
     )
     sections: "ResumeSections" = Field(default_factory=lambda: ResumeSections())
+
+    @field_validator("summary", "content", mode="before")
+    @classmethod
+    def mask_resident_number(cls, value: object) -> object:
+        if not isinstance(value, str):
+            return value
+        return re.sub(r"(\d{6})\s*-?\s*[1-8]\d{6}\b", r"\1-*******", value)
 
     @field_validator("skills")
     @classmethod
@@ -128,6 +136,13 @@ class ResumeUpdate(RequestModel):
     content: str | None = Field(default=None, max_length=20_000)
     skills: list[str] | None = Field(default=None, max_length=50)
     sections: "ResumeSections | None" = None
+
+    @field_validator("summary", "content", mode="before")
+    @classmethod
+    def mask_resident_number(cls, value: object) -> object:
+        if not isinstance(value, str):
+            return value
+        return re.sub(r"(\d{6})\s*-?\s*[1-8]\d{6}\b", r"\1-*******", value)
 
     @model_validator(mode="after")
     def validate_changes(self) -> "ResumeUpdate":

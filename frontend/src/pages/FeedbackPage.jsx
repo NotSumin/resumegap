@@ -280,7 +280,7 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
   const [resumes, setResumes] = useState([]);
   const [resumeId, setResumeId] = useState('');
   const [coverLetters, setCoverLetters] = useState([]);
-  const [selectedCoverLetterKey, setSelectedCoverLetterKey] = useState('');
+  const [selectedCoverLetterKeys, setSelectedCoverLetterKeys] = useState([]);
   const [jobs, setJobs] = useState([]);
   const [jobId, setJobId] = useState('');
   const [jobUrl, setJobUrl] = useState('');
@@ -307,7 +307,7 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
       setResumes([]);
       setResumeId('');
       setCoverLetters([]);
-      setSelectedCoverLetterKey('');
+      setSelectedCoverLetterKeys([]);
       setJobs([]);
       setJobId('');
       setIsLoadingInputs(false);
@@ -342,7 +342,7 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
         setResumes(savedResumes);
         setResumeId('');
         setCoverLetters(savedCoverLetters);
-        setSelectedCoverLetterKey('');
+        setSelectedCoverLetterKeys([]);
         setJobs(Array.isArray(jobRecords) ? [...jobRecords].reverse() : []);
         setJobId('');
         if (failedIds.size) {
@@ -364,14 +364,13 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
   const selectedResume = resumes.find((resume) => resume.id === resumeId);
   const selectedResumeText = getResumeText(selectedResume);
   const coverLetterGroups = groupCoverLetterDocuments(coverLetters);
-  const selectedCoverLetterGroup =
-    coverLetterGroups.find((group) => group.key === selectedCoverLetterKey) || null;
-  const combinedCoverLetter = buildCombinedCoverLetter(selectedCoverLetterGroup?.documents || []);
+  const selectedCoverLetterGroups = coverLetterGroups.filter((group) => selectedCoverLetterKeys.includes(group.key));
+  const combinedCoverLetter = buildCombinedCoverLetter(selectedCoverLetterGroups.flatMap((group) => group.documents));
   const combinedCoverLetterText = combinedCoverLetter.text;
   const combinedCoverLetterAnchors = getCoverLetterAnchors(combinedCoverLetterText);
   const selectedJob = jobs.find((job) => job.id === jobId);
   const hasResume = Boolean(selectedResumeText.trim());
-  const hasCoverLetter = Boolean(selectedCoverLetterGroup && combinedCoverLetterText);
+  const hasCoverLetter = Boolean(selectedCoverLetterGroups.length && combinedCoverLetterText);
   const analysisResult = reportData?.analysis;
   const coverLetterAnalysisResult = reportData?.coverLetterAnalysis;
 
@@ -675,7 +674,7 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
         coverLetter: hasCoverLetter
           ? {
               id: 'combined-cover-letter',
-              title: selectedCoverLetterGroup?.title || '전체 자기소개서',
+              title: selectedCoverLetterGroups.map((group) => group.title).join(' · ') || '전체 자기소개서',
               content: combinedCoverLetterText,
             }
           : null,
@@ -893,9 +892,9 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
                     <PenTool className="h-4 w-4 text-[#2f6f44]" />
                     자소서 선택
                   </h2>
-                  <p className="mt-1 text-xs leading-5 text-[#718174]">제목별로 저장된 자기소개서를 선택하면 해당 자기소개서의 문항 전체를 합쳐 분석합니다.</p>
+                  <p className="mt-1 text-xs leading-5 text-[#718174]">기업명으로 저장한 자기소개서를 여러 개 선택하면 선택한 문항을 모두 합쳐 분석합니다.</p>
                 </div>
-                {selectedCoverLetterGroup && <button type="button" onClick={() => setSelectedCoverLetterKey('')} className="shrink-0 rounded-lg border border-[#d7e2d8] bg-white px-2.5 py-1.5 text-xs font-bold text-[#546657] transition hover:border-[#2f6f44] hover:text-[#2f6f44]">선택 해제</button>}
+                {selectedCoverLetterGroups.length > 0 && <button type="button" onClick={() => setSelectedCoverLetterKeys([])} className="shrink-0 rounded-lg border border-[#d7e2d8] bg-white px-2.5 py-1.5 text-xs font-bold text-[#546657] transition hover:border-[#2f6f44] hover:text-[#2f6f44]">선택 해제</button>}
               </div>
               {isLoadingInputs ? (
                 <div className="flex items-center gap-2 py-3 text-sm text-[#546657]">
@@ -908,10 +907,10 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
                     <h3 className="mb-2 flex items-center justify-between text-[11px] font-extrabold text-[#536958]"><span>저장된 자기소개서</span><span className="rounded-full bg-white px-2 py-0.5 text-[10px] text-[#718174]">{coverLetterGroups.length}개 자기소개서</span></h3>
                     <div className="space-y-2">
                       {coverLetterGroups.map((group) => {
-                        const isSelected = group.key === selectedCoverLetterKey;
+                        const isSelected = selectedCoverLetterKeys.includes(group.key);
                         const groupSections = buildCombinedCoverLetter(group.documents).sections;
                         return (
-                          <button key={group.key} type="button" aria-pressed={isSelected} onClick={() => setSelectedCoverLetterKey(isSelected ? '' : group.key)} className={`flex w-full items-start gap-2.5 rounded-xl border p-2.5 text-left transition ${isSelected ? 'border-[#2f6f44] bg-[#edf7ef] ring-1 ring-[#2f6f44]/15' : 'border-[#e5ebe5] bg-white hover:border-[#9fc4a6] hover:bg-[#f7fbf7]'}`}>
+                          <button key={group.key} type="button" aria-pressed={isSelected} onClick={() => setSelectedCoverLetterKeys((current) => isSelected ? current.filter((key) => key !== group.key) : [...current, group.key])} className={`flex w-full items-start gap-2.5 rounded-xl border p-2.5 text-left transition ${isSelected ? 'border-[#2f6f44] bg-[#edf7ef] ring-1 ring-[#2f6f44]/15' : 'border-[#e5ebe5] bg-white hover:border-[#9fc4a6] hover:bg-[#f7fbf7]'}`}>
                             <PenTool className={`mt-0.5 h-4 w-4 shrink-0 ${isSelected ? 'text-[#2f6f44]' : 'text-[#849487]'}`} />
                             <span className="min-w-0 flex-1"><b className="block break-words text-xs font-bold text-[#24372a]">{group.title}</b><small className="mt-1 block whitespace-pre-wrap break-words text-[10px] leading-4 text-[#718174]">{groupSections.map((section, index) => `${index + 1}. ${section.title} (${section.content.length}자)`).join('\n')}</small></span>
                             {isSelected && <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#2f6f44]" />}
@@ -939,7 +938,7 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
           disabled={
             isLoadingInputs ||
             (!jobId && !jobUrl.trim()) ||
-            (!resumeId && !selectedCoverLetterGroup) ||
+            (!resumeId && !selectedCoverLetterGroups.length) ||
             isSubmitting ||
             isCoverLetterReanalyzing
           }
