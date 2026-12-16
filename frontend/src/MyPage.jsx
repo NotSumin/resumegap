@@ -84,7 +84,7 @@ function printDocumentPreview() {
     printWindow.print()
   }, { once: true })
   printWindow.document.open()
-  printWindow.document.write(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>문서 인쇄</title>${styles}<style>body{margin:0;padding:18px;background:#fff}.resume-template-paper,.cover-letter-template-paper{width:auto!important;max-width:790px!important;margin:0 auto!important;box-shadow:none!important}@media print{body{padding:0}.resume-template-paper,.cover-letter-template-paper{break-inside:avoid}}</style></head><body>${paper.outerHTML}</body></html>`)
+  printWindow.document.write(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>문서 인쇄</title>${styles}<style>body{margin:0;padding:18px;background:#fff}.resume-template-paper,.cover-letter-template-paper{width:auto!important;max-width:790px!important;margin:0 auto!important;box-shadow:none!important}@media print{body{padding:0}body *{visibility:visible!important}.resume-template-paper,.cover-letter-template-paper{break-inside:avoid}}</style></head><body>${paper.outerHTML}</body></html>`)
   printWindow.document.close()
 }
 
@@ -244,7 +244,7 @@ function ResumeDetails({ resume }) {
   </article>
 }
 
-function CoverLetterPreview({ documents, applicantName, targetRole }) {
+function CoverLetterPreview({ documents, targetRole }) {
   const order = ['지원 동기', '직무 경험 및 역량', '성장과정']
   const sorted = [...documents].sort((left, right) => {
     const cleanTitle = (document) => (document.title || '').replace(/^자소서[:：]\s*/, '')
@@ -253,7 +253,7 @@ function CoverLetterPreview({ documents, applicantName, targetRole }) {
     return (leftIndex < 0 ? order.length : leftIndex) - (rightIndex < 0 ? order.length : rightIndex)
   })
   return <article className="cover-letter-template-paper" style={{ minHeight: 0, border: '1px solid #c9d9cf', borderRadius: 14, boxShadow: '0 2px 8px rgba(30, 42, 34, .06)' }}>
-    <header className="cover-letter-template-heading" style={{ alignItems: 'end', margin: '0 0 24px', paddingBottom: 13 }}><div><p style={{ display: 'inline-block', margin: '0 0 9px', padding: '5px 9px', borderRadius: 5, background: '#e6f1e8' }}>지원 기업 · 직무 : {targetRole || '미입력'}</p><h2>자 기 소 개 서</h2></div><strong>지원자 : {applicantName || '-'}</strong></header>
+    <header className="cover-letter-template-heading" style={{ alignItems: 'end', justifyContent: 'flex-start', margin: '0 0 24px', paddingBottom: 13 }}><div><p style={{ display: 'inline-block', margin: '0 0 9px', padding: '5px 9px', borderRadius: 5, background: '#e6f1e8' }}>지원 기업 · 직무 : {targetRole || '미입력'}</p><h2>자 기 소 개 서</h2></div></header>
     <div className="cover-letter-template-sections">
       {sorted.length ? sorted.map((document, index) => {
         const title = (document.title || '').replace(/^자소서[:：]\s*/, '') || '자기소개서'
@@ -275,9 +275,9 @@ function CoverLetterGroup({ group, user, onSave, onDelete, notify, selectedIds, 
     ? `/cover-letter?groupId=${encodeURIComponent(firstDocument.cover_letter_group_id)}`
     : `/cover-letter?documentId=${encodeURIComponent(firstDocument?.id || '')}`
   return <article className="cover-letter-group-card">
-    <div className="cover-letter-group-heading"><div><span className="eyebrow">{group.title}</span><b>{group.documents.length}개 문항 · 저장 {dateLabel(group.savedAt)}</b></div><div className="cover-letter-group-actions"><button className="button button-quiet button-small" type="button" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>{expanded ? '문항 접기' : `문항 ${group.documents.length}개 보기`}</button><Link className="button button-outline button-small" to={editPath}>문항 수정 페이지로 이동</Link><button className="button button-outline button-small" type="button" onClick={() => setPreviewing(true)}>미리보기 · 인쇄</button></div></div>
+    <div className="cover-letter-group-heading"><div><span className="eyebrow">{group.title}</span><b>{group.documents.length}개 문항 · 저장 {dateLabel(group.savedAt)}</b></div><div className="cover-letter-group-actions"><button className="button button-quiet button-small" type="button" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>{expanded ? '문항 접기' : `문항 ${group.documents.length}개 보기`}</button><Link className="button button-outline button-small" to={editPath}>수정 페이지로 가기</Link><button className="button button-outline button-small" type="button" onClick={() => setPreviewing(true)}>미리보기 · 인쇄</button></div></div>
     {expanded && <div className="document-list">{group.documents.map((document) => <DocumentItem document={document} key={document.id} onSave={onSave} onDelete={onDelete} notify={notify} user={user} selected={selectedIds.includes(document.id)} onToggleSelect={(id, checked) => setSelectedIds((current) => checked ? [...current, id] : current.filter((item) => item !== id))} />)}</div>}
-    {previewing && <DocumentPreviewModal title={group.title} subtitle={`${group.documents.length}개 문항 · 자기소개서`} onClose={() => setPreviewing(false)} onPrint={printDocumentPreview} variant="cover-letter-template-modal"><CoverLetterPreview documents={group.documents} applicantName={user?.name} targetRole={group.title} /></DocumentPreviewModal>}
+    {previewing && <DocumentPreviewModal title={group.title} subtitle={`${group.documents.length}개 문항 · 자기소개서`} onClose={() => setPreviewing(false)} onPrint={printDocumentPreview} variant="cover-letter-template-modal"><CoverLetterPreview documents={group.documents} targetRole={group.title} /></DocumentPreviewModal>}
   </article>
 }
 
@@ -364,7 +364,7 @@ function DocumentItem({ document, onSave, onDelete, notify, user, selected, onTo
     </div>
   </details>
   {previewing && <DocumentPreviewModal title={document.title} subtitle={kind === 'cover_letter' ? '자기소개서' : kind === 'resume_note' ? '이력서 메모' : '문서'} onClose={() => setPreviewing(false)} onPrint={kind === 'cover_letter' ? printDocumentPreview : undefined} variant={kind === 'cover_letter' ? 'cover-letter-template-modal' : ''}>
-    {kind === 'cover_letter' ? <CoverLetterPreview documents={[document]} applicantName={user?.name} /> : <>
+    {kind === 'cover_letter' ? <CoverLetterPreview documents={[document]} /> : <>
       <div className="document-reading-paper"><h3>현재 내용</h3><pre>{document.content}</pre></div>
       {document.original_content !== document.content && <div className="document-reading-paper document-reading-original"><h3>원문</h3><pre>{document.original_content}</pre></div>}
     </>}

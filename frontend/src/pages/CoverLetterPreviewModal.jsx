@@ -1,6 +1,6 @@
 import { Printer, X } from 'lucide-react';
 
-export default function CoverLetterPreviewModal({ isOpen, onClose, items, candidateName, targetPosition }) {
+export default function CoverLetterPreviewModal({ isOpen, onClose, items, targetPosition }) {
   if (!isOpen) return null;
 
   return (
@@ -29,14 +29,13 @@ export default function CoverLetterPreviewModal({ isOpen, onClose, items, candid
 
         <div className="p-6 md:p-8 overflow-y-auto print:p-0">
           <div className="bg-white p-8 md:p-10 rounded-xl border border-[#bccdc0] shadow-sm space-y-6 print:shadow-none print:border-none">
-            <div className="border-b-2 border-[#162419] pb-4 flex justify-between items-end">
+            <div className="border-b-2 border-[#162419] pb-4 flex justify-start items-end">
               <div>
                 <span className="text-xs font-bold text-[#2f6f44] bg-[#e3f0e5] px-2.5 py-1 rounded">
                   지원 직무 : {targetPosition || '미입력'}
                 </span>
                 <h2 className="text-2xl font-black tracking-widest text-[#162419] mt-2">자 기 소 개 서</h2>
               </div>
-              <span className="text-xs font-bold text-stone-600">지원자 : {candidateName || '성명 미입력'}</span>
             </div>
 
             <div className="space-y-5">
