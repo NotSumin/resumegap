@@ -78,10 +78,14 @@ function printDocumentPreview() {
   const printWindow = window.open('', '_blank', 'width=900,height=1000')
   if (!printWindow) return
   const styles = [...document.querySelectorAll('link[rel="stylesheet"], style')].map((node) => node.outerHTML).join('\n')
+  printWindow.addEventListener('load', () => {
+    printWindow.addEventListener('afterprint', () => printWindow.close(), { once: true })
+    printWindow.focus()
+    printWindow.print()
+  }, { once: true })
   printWindow.document.open()
   printWindow.document.write(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>문서 인쇄</title>${styles}<style>body{margin:0;padding:18px;background:#fff}.resume-template-paper,.cover-letter-template-paper{width:auto!important;max-width:790px!important;margin:0 auto!important;box-shadow:none!important}@media print{body{padding:0}.resume-template-paper,.cover-letter-template-paper{break-inside:avoid}}</style></head><body>${paper.outerHTML}</body></html>`)
   printWindow.document.close()
-  printWindow.onload = () => { printWindow.focus(); printWindow.print(); printWindow.close() }
 }
 
 function DocumentPreviewModal({ title, subtitle, onClose, children, variant = '', onPrint }) {
@@ -265,13 +269,14 @@ function CoverLetterPreview({ documents, applicantName, targetRole }) {
 
 function CoverLetterGroup({ group, user, onSave, onDelete, notify, selectedIds, setSelectedIds }) {
   const [previewing, setPreviewing] = useState(false)
+  const [expanded, setExpanded] = useState(false)
   const firstDocument = group.documents[0]
   const editPath = firstDocument?.cover_letter_group_id
     ? `/cover-letter?groupId=${encodeURIComponent(firstDocument.cover_letter_group_id)}`
     : `/cover-letter?documentId=${encodeURIComponent(firstDocument?.id || '')}`
   return <article className="cover-letter-group-card">
-    <div className="cover-letter-group-heading"><div><span className="eyebrow">{group.title}</span><b>{group.documents.length}개 문항 · 저장 {dateLabel(group.savedAt)}</b></div><div className="cover-letter-group-actions"><Link className="button button-outline button-small" to={editPath}>문항 수정</Link><button className="button button-outline button-small" type="button" onClick={() => setPreviewing(true)}>미리보기 · 인쇄</button></div></div>
-    <div className="document-list">{group.documents.map((document) => <DocumentItem document={document} key={document.id} onSave={onSave} onDelete={onDelete} notify={notify} user={user} selected={selectedIds.includes(document.id)} onToggleSelect={(id, checked) => setSelectedIds((current) => checked ? [...current, id] : current.filter((item) => item !== id))} />)}</div>
+    <div className="cover-letter-group-heading"><div><span className="eyebrow">{group.title}</span><b>{group.documents.length}개 문항 · 저장 {dateLabel(group.savedAt)}</b></div><div className="cover-letter-group-actions"><button className="button button-quiet button-small" type="button" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>{expanded ? '문항 접기' : `문항 ${group.documents.length}개 보기`}</button><Link className="button button-outline button-small" to={editPath}>문항 수정 페이지로 이동</Link><button className="button button-outline button-small" type="button" onClick={() => setPreviewing(true)}>미리보기 · 인쇄</button></div></div>
+    {expanded && <div className="document-list">{group.documents.map((document) => <DocumentItem document={document} key={document.id} onSave={onSave} onDelete={onDelete} notify={notify} user={user} selected={selectedIds.includes(document.id)} onToggleSelect={(id, checked) => setSelectedIds((current) => checked ? [...current, id] : current.filter((item) => item !== id))} />)}</div>}
     {previewing && <DocumentPreviewModal title={group.title} subtitle={`${group.documents.length}개 문항 · 자기소개서`} onClose={() => setPreviewing(false)} onPrint={printDocumentPreview} variant="cover-letter-template-modal"><CoverLetterPreview documents={group.documents} applicantName={user?.name} targetRole={group.title} /></DocumentPreviewModal>}
   </article>
 }
