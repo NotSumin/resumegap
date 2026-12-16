@@ -264,7 +264,7 @@ function AutoGuidePanel() {
     if (isPaused) return;
     const timer = setInterval(() => {
       setActiveIdx((prev) => (prev + 1) % GUIDE_STEPS.length);
-    }, 2000);
+    }, 3000);
     return () => clearInterval(timer);
   }, [isPaused]);
 
@@ -274,20 +274,21 @@ function AutoGuidePanel() {
     <div
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
-      className="w-full rounded-3xl border border-[#e5e7eb] bg-white px-6 py-9 md:px-12 md:py-11"
+      className="w-full rounded-3xl border border-[#e5e7eb] bg-white px-7 py-10 md:px-14 md:py-12"
     >
       <div className="text-center">
-        <p className="text-xs font-bold tracking-[0.22em] text-[#2f6f44] uppercase">
+        <p className="text-xs font-bold tracking-[0.25em] text-[#2f6f44] uppercase">
           HOW TO USE
         </p>
-        <h3 className="mt-2 text-3xl font-black tracking-[-0.03em] text-[#111111] md:text-4xl">
+        <h3 className="mt-2.5 text-3xl font-black tracking-tight text-[#111111] md:text-4xl">
           굿바이브 사용 가이드
         </h3>
-        <p className="mt-2 break-keep text-sm text-[#52525b] md:text-base">
+        <p className="mt-3 break-keep text-sm leading-relaxed text-[#52525b] md:text-base">
           이력서 작성부터 자소서, 기업 분석, AI 코칭, 면접 준비까지 순서대로 이어가 보세요.
         </p>
       </div>
-      <div className="mt-8 grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-[repeat(4,minmax(0,1fr))_auto_minmax(0,1fr)] lg:items-stretch">
+
+      <div className="mt-10 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-[repeat(4,minmax(0,1fr))_auto_minmax(0,1fr)] lg:items-stretch">
         {GUIDE_STEPS.map((step, index) => {
           const isActive = index === activeIdx;
           return (
@@ -295,13 +296,13 @@ function AutoGuidePanel() {
               {step.isFinal && (
                 <div
                   aria-hidden="true"
-                  className="hidden lg:mx-2 lg:my-2 lg:block lg:w-px lg:bg-[#cbd8cd]"
+                  className="hidden lg:mx-2.5 lg:my-2 lg:block lg:w-px lg:bg-[#cbd8cd]"
                 />
               )}
               <button
                 type="button"
                 onClick={() => setActiveIdx(index)}
-                className={`flex h-[88px] w-full flex-col items-center justify-center rounded-2xl border px-5 text-center transition-colors duration-150 cursor-pointer focus:outline-none ${
+                className={`flex h-[96px] w-full flex-col items-center justify-center rounded-2xl border px-5 py-5 text-center transition-colors duration-150 cursor-pointer focus:outline-none ${
                   step.isFinal ? 'col-span-2 sm:col-span-1 lg:col-span-1' : ''
                 } ${
                   isActive
@@ -310,13 +311,13 @@ function AutoGuidePanel() {
                 }`}
               >
                 <span
-                  className={`block font-mono text-xs font-bold tracking-wider ${
+                  className={`block font-mono text-xs font-bold tracking-[0.15em] ${
                     isActive ? 'text-white/85' : 'text-[#2f6f44]'
                   }`}
                 >
                   {step.isFinal ? step.badge : `STEP 0${step.num}`}
                 </span>
-                <span className="mt-1.5 block break-keep text-base font-black tracking-[-0.01em] md:text-lg">
+                <span className="mt-2 block break-keep text-base font-black tracking-tight md:text-lg">
                   {step.isFinal ? step.title : `${step.num}. ${step.title}`}
                 </span>
               </button>
@@ -327,21 +328,21 @@ function AutoGuidePanel() {
 
       <div
         key={current.num}
-        className="mt-6 flex min-h-[330px] items-center rounded-2xl border border-[#dce8de] bg-[#f6faf7] px-7 py-8 md:min-h-[196px] md:px-10 md:py-9"
+        className="mt-8 flex min-h-[340px] items-center rounded-2xl border border-[#dce8de] bg-[#f6faf7] px-8 py-9 md:min-h-[216px] md:px-12 md:py-11"
       >
         <div className="w-full divide-y divide-dashed divide-[#cbd8cd] md:grid md:grid-cols-3 md:divide-x md:divide-y-0 md:divide-solid md:divide-[#cbd8cd]">
           {current.details.map((item, idx) => (
             <div
               key={item.title}
-              className="py-4 first:pt-0 last:pb-0 md:px-8 md:py-0 first:md:pl-0 last:md:pr-0"
+              className="py-5 first:pt-0 last:pb-0 md:px-10 md:py-1 first:md:pl-0 last:md:pr-0"
             >
-              <span className="font-mono text-xs font-extrabold text-[#2f6f44]">
+              <span className="font-mono text-xs font-extrabold tracking-[0.12em] text-[#2f6f44]">
                 0{idx + 1}
               </span>
-              <p className="mt-2 break-keep text-lg font-black tracking-[-0.02em] text-[#111111] md:text-xl">
+              <p className="mt-2.5 break-keep text-lg font-black tracking-tight text-[#111111] md:text-xl">
                 {item.title}
               </p>
-              <p className="mt-2.5 min-h-[3.25rem] break-keep text-sm leading-relaxed text-[#52525b] md:text-[15px]">
+              <p className="mt-3 min-h-[3.5rem] break-keep text-sm leading-loose text-[#52525b] md:text-[15px]">
                 {item.desc}
               </p>
             </div>
@@ -441,13 +442,12 @@ export default function HomePage({ onOpenLogin, onLogin }) {
     >
       <HeroMotionStage />
 
-      <div
+         <div
         ref={contentRef}
-        className="w-full max-w-[1440px] mx-auto px-4 md:px-8 pt-16 md:pt-20 pb-20 space-y-32 md:space-y-36 scroll-mt-24"
+        className="w-full max-w-[1440px] mx-auto px-4 md:px-8 pt-8 md:pt-15 pb-20 space-y-32 md:space-y-36 scroll-mt-24"
       >
-
         <RevealOnScroll>
-          <section className="space-y-8">
+          <section className="space-y-16 md:space-y-15">
             <div className="text-center">
               <p className="text-xs font-bold tracking-[0.22em] text-[#2f6f44] uppercase">
                 PROVEN PERFORMANCE
@@ -461,102 +461,105 @@ export default function HomePage({ onOpenLogin, onLogin }) {
               </h2>
 
               <div className="mt-5 grid grid-cols-1 gap-6 md:grid-cols-3 md:gap-4">
-                <div className="flex items-center justify-center gap-4 px-2 py-1">
-                  <TrendingUp
-                    size={56}
-                    className="mt-6 shrink-0 text-[#2f6f44]"
-                    strokeWidth={2.4}
-                  />
-                  <div className="text-left">
-                    <p
-                      className={`text-base font-bold md:text-lg ${
-                        isDarkSection ? 'text-stone-300' : 'text-[#52525b]'
-                      }`}
-                    >
-                      오늘 접속자 수
-                    </p>
-                    <p
-                      className={`mt-1 flex items-baseline gap-1 tabular-nums ${
+                {/* 오늘 접속자 수 */}
+                <div className="flex flex-col items-center px-2 py-1">
+                  <p
+                    className={`text-base font-bold md:text-lg ${
+                      isDarkSection ? 'text-stone-300' : 'text-[#52525b]'
+                    }`}
+                  >
+                    오늘 접속자 수
+                  </p>
+                  <div className="mt-2 flex items-end gap-3.5">
+                    <TrendingUp
+                      size={72}
+                      className="shrink-0 text-[#2f6f44]"
+                      strokeWidth={2.3}
+                    />
+                    <div
+                      className={`flex items-baseline gap-1 tabular-nums ${
                         isDarkSection ? 'text-white' : 'text-[#111111]'
                       }`}
                     >
-                      <span className="text-7xl font-black leading-[0.9] tracking-[-0.05em] md:text-8xl lg:text-[116px]">
+                      <span className="text-5xl font-black leading-[0.82] tracking-[-0.04em] md:text-6xl lg:text-[82px]">
                         <RandomRollNumber target={coachingStats.todayVisitors} suffix="" isLoaded={statsLoaded} />
                       </span>
                       <span
-                        className={`text-xl font-bold md:text-2xl ${
+                        className={`text-lg font-bold md:text-xl ${
                           isDarkSection ? 'text-stone-300' : 'text-[#52525b]'
                         }`}
                       >
                         명
                       </span>
-                    </p>
+                    </div>
                   </div>
                 </div>
 
-                <div className="flex items-center justify-center gap-4 px-2 py-1">
-                  <Users
-                    size={56}
-                    className="mt-6 shrink-0 fill-[#2f6f44] text-[#2f6f44]"
-                    strokeWidth={1.8}
-                  />
-                  <div className="text-left">
-                    <p
-                      className={`text-base font-bold md:text-lg ${
-                        isDarkSection ? 'text-stone-300' : 'text-[#52525b]'
-                      }`}
-                    >
-                      총 회원수
-                    </p>
-                    <p
-                      className={`mt-1 flex items-baseline gap-1 tabular-nums ${
+                {/* 총 회원수 */}
+                <div className="flex flex-col items-center px-2 py-1">
+                  <p
+                    className={`text-base font-bold md:text-lg ${
+                      isDarkSection ? 'text-stone-300' : 'text-[#52525b]'
+                    }`}
+                  >
+                    총 회원수
+                  </p>
+                  <div className="mt-2 flex items-end gap-3.5">
+                    <Users
+                      size={72}
+                      className="shrink-0 fill-[#2f6f44] text-[#2f6f44]"
+                      strokeWidth={1.8}
+                    />
+                    <div
+                      className={`flex items-baseline gap-1 tabular-nums ${
                         isDarkSection ? 'text-white' : 'text-[#111111]'
                       }`}
                     >
-                      <span className="text-7xl font-black leading-[0.9] tracking-[-0.05em] md:text-8xl lg:text-[116px]">
+                      <span className="text-5xl font-black leading-[0.82] tracking-[-0.04em] md:text-6xl lg:text-[82px]">
                         <RandomRollNumber target={coachingStats.memberCount} suffix="" isLoaded={statsLoaded} />
                       </span>
                       <span
-                        className={`text-xl font-bold md:text-2xl ${
+                        className={`text-lg font-bold md:text-xl ${
                           isDarkSection ? 'text-stone-300' : 'text-[#52525b]'
                         }`}
                       >
                         명
                       </span>
-                    </p>
+                    </div>
                   </div>
                 </div>
 
-                <div className="flex items-center justify-center gap-4 px-2 py-1">
-                  <Award
-                    size={56}
-                    className="mt-6 shrink-0 fill-[#2f6f44] text-[#2f6f44]"
-                    strokeWidth={1.8}
-                  />
-                  <div className="text-left">
-                    <p
-                      className={`text-base font-bold md:text-lg ${
-                        isDarkSection ? 'text-stone-300' : 'text-[#52525b]'
-                      }`}
-                    >
-                      총 ai 코칭 횟수
-                    </p>
-                    <p
-                      className={`mt-1 flex items-baseline gap-1 tabular-nums ${
+                {/* 총 AI 코칭 횟수 */}
+                <div className="flex flex-col items-center px-2 py-1">
+                  <p
+                    className={`text-base font-bold md:text-lg ${
+                      isDarkSection ? 'text-stone-300' : 'text-[#52525b]'
+                    }`}
+                  >
+                    총 AI 코칭 횟수
+                  </p>
+                  <div className="mt-2 flex items-end gap-3.5">
+                    <Award
+                      size={72}
+                      className="shrink-0 fill-[#2f6f44] text-[#2f6f44]"
+                      strokeWidth={1.8}
+                    />
+                    <div
+                      className={`flex items-baseline gap-1 tabular-nums ${
                         isDarkSection ? 'text-white' : 'text-[#111111]'
                       }`}
                     >
-                      <span className="text-7xl font-black leading-[0.9] tracking-[-0.05em] md:text-8xl lg:text-[116px]">
+                      <span className="text-5xl font-black leading-[0.82] tracking-[-0.04em] md:text-6xl lg:text-[82px]">
                         <RandomRollNumber target={coachingStats.totalAiCoaching} suffix="" isLoaded={statsLoaded} />
                       </span>
                       <span
-                        className={`text-xl font-bold md:text-2xl ${
+                        className={`text-lg font-bold md:text-xl ${
                           isDarkSection ? 'text-stone-300' : 'text-[#52525b]'
                         }`}
                       >
                         회
                       </span>
-                    </p>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -566,9 +569,9 @@ export default function HomePage({ onOpenLogin, onLogin }) {
           </section>
         </RevealOnScroll>
 
-        <section ref={servicesSectionRef} className="w-full space-y-6 pt-14 md:pt-16 pb-10">
+        <section ref={servicesSectionRef} className="w-full space-y-6 pt-14 md:pt-0 pb-10">
           <RevealOnScroll>
-            <div className="text-center space-y-1.5">
+            <div className="text-center space-y-1.5 pb-5">
               <span
                 className={`text-xs font-extrabold tracking-widest uppercase transition-colors duration-700 ${
                   isDarkSection ? 'text-[#86c297]' : 'text-[#2f6f44]'
@@ -593,7 +596,7 @@ export default function HomePage({ onOpenLogin, onLogin }) {
             </div>
           </RevealOnScroll>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-3.5 gap-y-10">
             {SERVICES.map((srv, idx) => {
               const Icon = srv.icon;
               const isInterview = srv.path === '/interview';
