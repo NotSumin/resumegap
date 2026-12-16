@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Plus,
   Trash2,
@@ -10,8 +11,6 @@ import {
   Printer,
   Save,
   FileText,
-  Wand2,
-  User,
 } from 'lucide-react';
 import { useCareer } from '../CareerContext.js';
 import CoverLetterCoachSidebar from './CoverLetterCoachSidebar';
@@ -65,6 +64,9 @@ const normalizeExtraSections = (parsed) => {
 
 export default function CoverLetterPage() {
   const { sharedData, showToast } = useCareer();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedGroupId = searchParams.get('groupId') || '';
+  const requestedDocumentId = searchParams.get('documentId') || '';
   const [uploadedFile, setUploadedFile] = useState('');
   const [isParsing, setIsParsing] = useState(false);
   const [copiedId, setCopiedId] = useState(null);
@@ -75,15 +77,57 @@ export default function CoverLetterPage() {
   const [documentIds, setDocumentIds] = useState({});
   const [coverLetterTitle, setCoverLetterTitle] = useState('');
   const [coverLetterName, setCoverLetterName] = useState('');
-  const [isNameEdited, setIsNameEdited] = useState(false);
   const [coverLetterGroupId, setCoverLetterGroupId] = useState(() => createCoverLetterGroupId());
-  const [titleSuggestions, setTitleSuggestions] = useState([]);
-  const [isSuggestingTitle, setIsSuggestingTitle] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [isLoadingSavedGroup, setIsLoadingSavedGroup] = useState(false);
   const [pageError, setPageError] = useState('');
   const textAreaRefs = useRef({});
 
-  const applicantName = isNameEdited ? coverLetterName.trim() : sharedData?.candidateName || '';
+  const applicantName = coverLetterName.trim() || sharedData?.candidateName || '';
+
+  useEffect(() => {
+    if (!requestedGroupId && !requestedDocumentId) return undefined;
+    let active = true;
+    setIsLoadingSavedGroup(true);
+    apiRequest('/documents').then((records) => {
+      const selected = (Array.isArray(records) ? records : []).filter((document) => requestedGroupId
+        ? document.cover_letter_group_id === requestedGroupId
+        : document.id === requestedDocumentId);
+      if (!selected.length) throw new Error('저장된 자기소개서를 찾지 못했습니다. 마이페이지에서 다시 열어 주세요.');
+
+      const loadedItems = selected.map((document) => {
+        const question = String(document.title || '').replace(/^(?:자소서|자기소개서)[:：]\s*/, '').trim() || '자기소개서 문항';
+        return {
+          id: document.id,
+          isRequired: ['지원 동기', '직무 경험 및 역량', '성장과정'].includes(question),
+          question,
+          limit: 20_000,
+          content: document.content || '',
+        };
+      });
+      if (!active) return;
+      setItems(loadedItems);
+      setActiveId(loadedItems[0].id);
+      setDocumentIds(Object.fromEntries(selected.map((document) => [document.id, document.id])));
+      setCoverLetterGroupId(requestedGroupId || selected[0].cover_letter_group_id || createCoverLetterGroupId());
+      setCoverLetterTitle(selected[0].cover_letter_title || String(selected[0].title || '').replace(/^(?:자소서|자기소개서)[:：]\s*/, '').trim());
+      setPageError('');
+    }).catch((error) => {
+      if (active) setPageError(error.message || '저장된 자기소개서를 불러오지 못했습니다.');
+    }).finally(() => {
+      if (active) setIsLoadingSavedGroup(false);
+    });
+    return () => { active = false; };
+  }, [requestedGroupId, requestedDocumentId]);
+
+  const startSeparateApplication = () => {
+    setCoverLetterGroupId(createCoverLetterGroupId());
+    setDocumentIds({});
+    setCoverLetterTitle('');
+    setPageError('');
+    setSearchParams({}, { replace: true });
+    showToast?.('새 지원서 저장 묶음을 시작합니다. 기존에 저장한 자기소개서는 유지됩니다.');
+  };
 
   const [items, setItems] = useState([
     { id: 1, isRequired: true, question: '지원 동기', limit: 800, content: '' },
@@ -165,7 +209,6 @@ export default function CoverLetterPage() {
       const uploadedName = String(parsed.applicant_name ?? parsed.applicantName ?? '').trim();
       if (uploadedName) {
         setCoverLetterName(uploadedName.slice(0, 100));
-        setIsNameEdited(true);
       }
       let firstAddedId = null;
 
@@ -349,32 +392,7 @@ export default function CoverLetterPage() {
     }
   };
 
-  const handleSuggestCoverLetterTitle = async () => {
-    setIsSuggestingTitle(true);
-    try {
-      const res = await apiRequest('/documents/suggest-title', {
-        method: 'POST',
-        body: {
-          name: applicantName,
-          position: sharedData?.targetPosition || '',
-          headline: coverLetterTitle,
-          sections: items.map((item) => ({ title: item.question, content: item.content })),
-        },
-      });
-      setTitleSuggestions(res.suggestions || []);
-      showToast?.('자기소개서 타이틀 후보를 생성했습니다.');
-    } catch {
-      showToast?.('제목 추천 중 오류가 발생했습니다.');
-    } finally {
-      setIsSuggestingTitle(false);
-    }
-  };
-
   const saveDocuments = async () => {
-    if (!applicantName.trim()) {
-      showToast?.('성명을 먼저 입력해 주세요.');
-      return;
-    }
     setIsSaving(true);
     setPageError('');
     try {
@@ -382,8 +400,10 @@ export default function CoverLetterPage() {
       if (!filled.length) throw new Error('저장할 자소서 문항을 먼저 작성해 주세요.');
       const groupId = coverLetterGroupId || createCoverLetterGroupId();
       if (!coverLetterGroupId) setCoverLetterGroupId(groupId);
-      const trimmedCoverLetterTitle =
-        coverLetterTitle.trim() || sharedData?.targetPosition?.trim() || '표준 자기소개서';
+      const trimmedCoverLetterTitle = coverLetterTitle.trim()
+        || sharedData?.targetCompany?.trim()
+        || '';
+      if (!trimmedCoverLetterTitle) throw new Error('자기소개서 제목에 기업명을 입력해 주세요.');
       const nextIds = { ...documentIds };
       for (const item of filled) {
         const id = documentIds[item.id];
@@ -465,11 +485,11 @@ export default function CoverLetterPage() {
           <button
             type="button"
             onClick={saveDocuments}
-            disabled={isSaving}
+            disabled={isSaving || isLoadingSavedGroup}
             className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-white border border-[#2f6f44] text-[#2f6f44] rounded-xl text-xs font-extrabold disabled:opacity-60 cursor-pointer"
           >
             <Save className="w-4 h-4" />
-            <span>{isSaving ? '저장 중…' : '저장'}</span>
+            <span>{isLoadingSavedGroup ? '불러오는 중…' : isSaving ? '저장 중…' : '저장'}</span>
           </button>
           <button
             type="button"
@@ -523,72 +543,30 @@ export default function CoverLetterPage() {
           </label>
 
           <div className="bg-[#fbfdfb] rounded-2xl border border-[#d7e2d8] hover:border-[#b5d9be] transition p-5">
-            <div className="flex flex-col gap-3.5 sm:flex-row">
-              <div className="flex w-full shrink-0 flex-col gap-3.5 sm:w-56">
-                <span className="flex h-7 items-center gap-1.5 text-xs font-black text-[#162419]">
-                  <User className="w-4 h-4 text-[#2f6f44]" /> 성명 *
-                </span>
-                <input
-                  type="text"
-                  value={isNameEdited ? coverLetterName : sharedData?.candidateName || ''}
-                  onChange={(e) => {
-                    setIsNameEdited(true);
-                    setCoverLetterName(e.target.value);
-                  }}
-                  maxLength={100}
-                  placeholder="홍길동"
-                  aria-label="성명"
-                  className="mt-auto w-full p-3 text-xs font-bold leading-relaxed text-[#162419] bg-[#f2f6f2] focus:bg-white rounded-xl border border-[#d7e2d8]"
-                />
-              </div>
+            <div className="flex flex-col gap-3.5">
               <div className="flex min-w-0 flex-1 flex-col gap-3.5">
-                <div className="flex h-7 items-center justify-between">
+                <div className="flex min-h-7 flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-black text-[#162419] flex items-center gap-1.5">
                     <FileText className="w-4 h-4 text-[#2f6f44]" /> 자기소개서 제목
                   </span>
-                  <button
-                    type="button"
-                    onClick={handleSuggestCoverLetterTitle}
-                    disabled={isSuggestingTitle}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#e3f0e5] hover:bg-[#2f6f44] text-[#2f6f44] hover:text-white rounded-lg text-[11px] font-extrabold transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-                  >
-                    <Wand2 className="w-3 h-3" />
-                    <span>{isSuggestingTitle ? '추천 중…' : 'AI 타이틀 추천'}</span>
-                  </button>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button type="button" onClick={startSeparateApplication} className="inline-flex items-center gap-1 rounded-lg border border-[#b5d9be] bg-white px-2.5 py-1 text-[11px] font-extrabold text-[#2f6f44] hover:bg-[#f2f8f3]">
+                      <Plus className="h-3 w-3" /><span>다른 지원서로 저장</span>
+                    </button>
+                  </div>
                 </div>
                 <input
                   type="text"
                   value={coverLetterTitle}
                   onChange={(e) => setCoverLetterTitle(e.target.value)}
                   maxLength={200}
-                  placeholder="자기소개서 제목을 입력하세요"
+                  placeholder={sharedData?.targetCompany?.trim() || '기업명을 입력하세요'}
                   aria-label="자기소개서 제목"
                   className="mt-auto w-full p-3 text-xs font-bold leading-relaxed text-[#162419] bg-[#f2f6f2] focus:bg-white rounded-xl border border-[#d7e2d8]"
                 />
               </div>
             </div>
           </div>
-
-          {titleSuggestions.length > 0 && (
-            <div className="bg-[#fbfdfb] rounded-2xl border border-[#b5d9be] p-3.5 space-y-2 text-xs">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-extrabold text-[#2f6f44]">추천 타이틀 클릭 적용:</span>
-                {titleSuggestions.map((sug, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    onClick={() => {
-                      setCoverLetterTitle(sug);
-                      showToast?.('자기소개서 타이틀에 반영했습니다.');
-                    }}
-                    className="px-3 py-1 bg-[#e3f0e5] hover:bg-[#2f6f44] text-[#162419] hover:text-white rounded-full font-bold transition cursor-pointer"
-                  >
-                    {sug}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
 
           {items.map((item, idx) => {
             const isSelected = item.id === activeItem?.id;

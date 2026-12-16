@@ -1,4 +1,5 @@
 import re
+import unicodedata
 from collections import Counter
 from datetime import datetime, timezone
 from uuid import uuid4
@@ -120,9 +121,29 @@ def suggest_cover_letter_titles(payload: CoverLetterTitleRequest) -> CoverLetter
 def create_document(
     payload: DocumentCreate,
     request: Request,
+    response: Response,
     user: dict[str, str] | None = Depends(get_optional_user),
 ) -> DocumentResponse:
     guest_id = request.state.guest_id
+
+    def normalize(value: object) -> str:
+        return re.sub(r"\s+", " ", unicodedata.normalize("NFKC", str(value or ""))).strip().casefold()
+
+    title = normalize(re.sub(r"^(?:자소서|자기소개서)[:：]\s*", "", payload.title, flags=re.IGNORECASE))
+    content = normalize(payload.content)
+    company = normalize(payload.cover_letter_title)
+    group_id = normalize(payload.cover_letter_group_id)
+    records = database.list_documents(user["id"]) if user else guest_store.list_records("documents", guest_id)
+    for existing in records:
+        existing_title = normalize(re.sub(r"^(?:자소서|자기소개서)[:：]\s*", "", existing.get("title", ""), flags=re.IGNORECASE))
+        existing_company = normalize(existing.get("cover_letter_title"))
+        existing_group = normalize(existing.get("cover_letter_group_id"))
+        same_application = company == existing_company if company else bool(group_id and group_id == existing_group)
+        if same_application and title == existing_title and content == normalize(existing.get("content")):
+            response.status_code = status.HTTP_200_OK
+            response.headers["X-Duplicate-Entry"] = "true"
+            return DocumentResponse.model_validate(existing)
+
     now = datetime.now(timezone.utc).isoformat()
     record = {
         "id": str(uuid4()),

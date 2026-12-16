@@ -1,5 +1,6 @@
 import base64
 import io
+import json
 import re
 import zipfile
 import xml.etree.ElementTree as ET
@@ -174,7 +175,7 @@ def diagnose_resume(payload: ResumeDiagnosisRequest) -> ResumeDiagnosisResponse:
         [payload.summary, *(c.get("description") or "" for c in experience), *(p.get("description") or "" for p in projects)]
     )
     has_metrics = bool(re.search(r"\d+\s*(?:%|건|명|개|시간|일|배|원|만|억)", metric_source))
-    has_rrn = bool(re.search(r"\d{6}\s*-\s*[1-4]\d{6}", full_text))
+    has_rrn = bool(re.search(r"\d{6}\s*-?\s*[1-8]\d{6}", full_text))
     has_typo = bool(re.search(r"(?:고등학(?!교)|대학(?!교|원)|산업기(?!사))", full_text))
 
     all_dates = []
@@ -262,10 +263,10 @@ def diagnose_resume(payload: ResumeDiagnosisRequest) -> ResumeDiagnosisResponse:
     if has_rrn:
         improvements.append(
             ResumeImprovement(
-                title="[개인정보 삭제] 주민등록번호 제거",
-                desc="주민등록번호 뒷자리를 삭제하고 생년월일(YYYY.MM.DD)만 남깁니다.",
+                title="[개인정보 마스킹] 주민등록번호 뒷자리 마스킹",
+                desc="주민등록번호 뒷자리 7자리를 별표(*)로 가립니다.",
                 patchText="",
-                actionType="remove_rrn",
+                actionType="mask_rrn",
             )
         )
     if has_typo:
@@ -933,8 +934,49 @@ async def extract_resume_info(
 def create_resume(
     payload: ResumeCreate,
     request: Request,
+    response: Response,
     user: dict[str, str] | None = Depends(get_optional_user),
 ) -> ResumeResponse:
+    def normalize(value: object) -> str:
+        return re.sub(r"\s+", " ", str(value or "")).strip().casefold()
+
+    def duplicate_key(record: dict[str, object]) -> tuple[str, str] | None:
+        headline = normalize(record.get("headline"))
+        content = normalize(record.get("content"))
+        if headline and content:
+            return headline, content
+        if headline:
+            summary = normalize(record.get("summary"))
+            skills = sorted(normalize(skill) for skill in (record.get("skills") or []))
+            sections = record.get("sections") or {}
+            has_sections = any(sections.values()) if isinstance(sections, dict) else bool(sections)
+            if not summary and not skills and not has_sections:
+                return None
+            details = json.dumps(
+                {
+                    "summary": summary,
+                    "skills": skills,
+                    "sections": sections,
+                },
+                ensure_ascii=False,
+                sort_keys=True,
+            )
+            return headline, normalize(details)
+        return None
+
+    incoming_key = duplicate_key(payload.model_dump(mode="json"))
+    existing_records = (
+        database.list_resumes(user["id"])
+        if user
+        else guest_store.list_records("resumes", request.state.guest_id)
+    )
+    if incoming_key:
+        duplicate = next((record for record in existing_records if duplicate_key(record) == incoming_key), None)
+        if duplicate:
+            response.status_code = status.HTTP_200_OK
+            response.headers["X-Duplicate-Entry"] = "true"
+            return _resume_response(duplicate)
+
     resume = ResumeResponse(id=str(uuid4()), **payload.model_dump())
     if user:
         database.insert_resume(resume.model_dump(), user["id"])

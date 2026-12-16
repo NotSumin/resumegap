@@ -21,6 +21,10 @@ function splitPeriod(periodStr) {
   return { start_date: parts[0] || null, end_date: parts[1] || null };
 }
 
+function maskResidentNumber(value = '') {
+  return String(value).replace(/(\d{6})\s*-?\s*[1-8]\d{6}\b/g, '$1-*******');
+}
+
 function toBackendPayload(form) {
   const skillsArr = (form.programSkills || [])
     .filter((p) => p.name && p.name.trim())
@@ -87,7 +91,7 @@ function toBackendPayload(form) {
   const profileLines = [
     form.profile?.targetCompany ? `[지원기업] ${form.profile.targetCompany}` : '',
     form.profile?.targetRole ? `[희망직무] ${form.profile.targetRole}` : '',
-    form.profile?.birth ? `[생년월일] ${form.profile.birth}` : '',
+    form.profile?.birth ? `[생년월일] ${maskResidentNumber(form.profile.birth)}` : '',
     form.profile?.phone ? `[연락처] ${form.profile.phone}` : '',
     form.profile?.email ? `[이메일] ${form.profile.email}` : '',
     form.profile?.address ? `[주소] ${form.profile.address}` : '',
@@ -161,7 +165,7 @@ export function fromBackendRecord(rec) {
     title: rec.headline || '저장된 이력서',
     profile: {
       name: rec.name || '',
-      birth: extractTag('생년월일'),
+      birth: maskResidentNumber(extractTag('생년월일')),
       phone: extractTag('연락처'),
       email: extractTag('이메일'),
       address: extractTag('주소'),

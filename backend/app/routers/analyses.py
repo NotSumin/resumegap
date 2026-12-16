@@ -27,6 +27,15 @@ router = APIRouter(prefix="/analyses", tags=["analyses"])
 matching_service = MatchingService()
 
 
+def _matching_error_detail(exc: Exception, operation: str) -> str:
+    status_code = getattr(exc, "status_code", None)
+    if status_code == 401:
+        return "OPENAI_API_KEY 인증에 실패했습니다. backend/.env의 API 키 설정을 확인해 주세요."
+    if status_code == 429:
+        return "AI 요청 한도에 도달했습니다. 잠시 후 다시 시도해 주세요."
+    return f"{operation}에 실패했습니다. 잠시 후 다시 시도해 주세요."
+
+
 class CoverLetterAnchorInput(BaseModel):
     anchor_id: int
     text: str = Field(min_length=1, max_length=1_200)
@@ -76,7 +85,7 @@ async def analyze_matching(payload: MatchingAnalyzeRequest) -> MatchingAnalysisR
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Matching analysis failed: {exc}") from exc
+        raise HTTPException(status_code=502, detail=_matching_error_detail(exc, "맞춤 코칭 분석")) from exc
 
 
 @router.post("/cover-letter", response_model=CoverLetterAnalysisResult)
@@ -89,7 +98,7 @@ def analyze_cover_letter(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(
-            status_code=502, detail=f"Cover letter analysis failed: {exc}"
+            status_code=502, detail=_matching_error_detail(exc, "자기소개서 분석")
         ) from exc
 
 

@@ -25,8 +25,6 @@ import fitz  # PyMuPDF
 import httpx
 from openai import OpenAI
 from dotenv import load_dotenv
-import pythoncom
-import win32com.client
 from openpyxl.drawing.image import Image as XLImage
 
 
