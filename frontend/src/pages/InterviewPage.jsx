@@ -673,20 +673,6 @@ export default function InterviewPage({ user, onLogin }) {
       {notice && <div role="status" className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"><CircleHelp className="mt-0.5 h-4 w-4 shrink-0" /><span>{notice}</span><button type="button" className="ml-auto" onClick={() => setNotice('')} aria-label="안내 닫기"><X className="h-4 w-4" /></button></div>}
       {error && <div role="alert" className="flex items-start justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"><span>{error}</span><button type="button" className="shrink-0" onClick={() => setError('')} aria-label="오류 닫기"><X className="h-4 w-4" /></button></div>}
 
-      {stage === 'setup' && <section className="overflow-hidden rounded-2xl border border-emerald-100 bg-gradient-to-r from-[#f1fbf5] via-white to-[#f7f4ff] p-4 sm:p-5">
-        <div className="flex flex-wrap items-end justify-between gap-2">
-          <div><p className="text-[10px] font-extrabold tracking-[0.14em] text-emerald-700">ANSWER GUIDE</p><h2 className="mt-1 text-sm font-extrabold text-slate-900">답변이 막힐 때는 세 단계로 정리해 보세요</h2></div>
-          <p className="text-[10px] text-slate-500">실제 경험에 맞춰 편하게 답하면 됩니다.</p>
-        </div>
-        <div className="mt-3 grid gap-2 sm:grid-cols-3">
-          {[
-            ['01', '상황과 과제', '어떤 문제를 맡았고, 무엇을 해결해야 했나요?'],
-            ['02', '내가 한 행동', '직접 한 선택과 행동을 팀의 역할과 구분해요.'],
-            ['03', '결과와 근거', '수치나 확인 가능한 변화로 결과를 설명해요.'],
-          ].map(([number, title, description]) => <div key={number} className="flex items-start gap-2.5 rounded-xl border border-slate-100 bg-white/90 p-3 shadow-sm"><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-[10px] font-black text-emerald-800">{number}</span><div><h3 className="text-xs font-extrabold text-slate-800">{title}</h3><p className="mt-1 text-[10px] leading-4 text-slate-500">{description}</p></div></div>)}
-        </div>
-      </section>}
-
       {stage === 'setup' && <section className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
           <div className="mb-3 flex items-center gap-2.5"><span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700"><BriefcaseBusiness className="h-4 w-4" /></span><div><h2 className="text-sm font-extrabold text-slate-900">연습 조건 설정</h2><p className="text-[10px] text-slate-500">저장 자료를 선택하거나 공고·이력서를 바로 첨부하세요.</p></div></div>
@@ -714,7 +700,20 @@ export default function InterviewPage({ user, onLogin }) {
         <aside className="space-y-3">
           <section className="rounded-2xl border border-slate-200 bg-[#f6f8fb] p-4"><h3 className="flex items-center gap-1.5 text-xs font-extrabold text-slate-900"><Clock3 className="h-3.5 w-3.5 text-emerald-700" />진행 방식</h3><ol className="mt-2.5 space-y-2">{[['질문에 답하기', '선택한 공고와 이력서 내용을 바탕으로 답해요.'], ['꼬리 질문 받기', '답변에서 역할·판단 근거를 더 확인해요.'], ['계속 이어가기', '직접 종료할 때까지 질문과 코칭이 이어져요.']].map(([title, text], index) => <li key={title} className="flex gap-2"><span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white text-[9px] font-black text-emerald-700 shadow-sm">{index + 1}</span><div><p className="text-[10px] font-bold text-slate-800">{title}</p><p className="text-[9px] leading-3.5 text-slate-500">{text}</p></div></li>)}</ol><p className="mt-2 rounded-lg bg-white p-2 text-[9px] leading-4 text-slate-500">답변을 저장하고 본인 역할과 결과 근거를 점검합니다.</p></section>
         </aside>
-        <section className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 shadow-sm lg:col-start-2 lg:row-start-2">
+      {stage === 'setup' && <section className="overflow-hidden rounded-2xl border border-emerald-100 bg-gradient-to-r from-[#f1fbf5] via-white to-[#f7f4ff] p-3 shadow-sm lg:col-start-2 lg:row-start-2">
+        <div className="flex flex-col items-start gap-1">
+          <div><p className="text-[10px] font-extrabold tracking-[0.14em] text-emerald-700">ANSWER GUIDE</p><h2 className="mt-1 text-sm font-extrabold text-slate-900">답변이 막힐 때는 세 단계로 정리해 보세요</h2></div>
+          <p className="text-[10px] text-slate-500">실제 경험에 맞춰 편하게 답하면 됩니다.</p>
+        </div>
+        <div className="mt-3 grid gap-2">
+          {[
+            ['01', '상황과 과제', '어떤 문제를 맡았고, 무엇을 해결해야 했나요?'],
+            ['02', '내가 한 행동', '직접 한 선택과 행동을 팀의 역할과 구분해요.'],
+            ['03', '결과와 근거', '수치나 확인 가능한 변화로 결과를 설명해요.'],
+          ].map(([number, title, description]) => <div key={number} className="flex items-start gap-2.5 rounded-xl border border-slate-100 bg-white/90 p-3 shadow-sm"><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-[10px] font-black text-emerald-800">{number}</span><div><h3 className="text-xs font-extrabold text-slate-800">{title}</h3><p className="mt-1 text-[10px] leading-4 text-slate-500">{description}</p></div></div>)}
+        </div>
+      </section>}
+        <section className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 shadow-sm lg:col-start-2 lg:row-start-3">
           <button type="button" onClick={() => void startInterview()} disabled={!canStartInterview} className="inline-flex min-h-16 w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 py-4 text-lg font-extrabold text-white shadow-md shadow-emerald-900/15 transition hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-300 disabled:cursor-not-allowed disabled:opacity-50">
             {loading ? '질문 준비 중…' : '면접 시작'}<ArrowRight className="h-5 w-5" />
           </button>
