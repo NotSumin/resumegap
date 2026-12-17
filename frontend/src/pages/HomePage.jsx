@@ -692,7 +692,7 @@ export default function HomePage({ onOpenLogin, onLogin }) {
                             <h3 className="break-keep text-base font-black text-[#162419]">
                               {srv.title}
                             </h3>
-                            <p className="break-keep text-xs text-[#546657] leading-relaxed line-clamp-2">
+                            <p className="break-keep text-xs text-[#546657] leading-relaxed">
                               {srv.desc}
                             </p>
                           </div>

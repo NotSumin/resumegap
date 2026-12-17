@@ -37,7 +37,7 @@ export default function MyPage() {
               {displayName.charAt(0)}
             </div>
             <div className="min-w-0">
-              <p className="text-sm font-black text-[#162419] truncate">{displayName}</p>
+              <p className="text-sm font-black text-[#162419] whitespace-normal break-words">{displayName}</p>
               <p className="text-[11px] text-[#546657] font-bold">회원 계정</p>
             </div>
           </div>
