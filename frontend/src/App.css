@@ -1701,6 +1701,13 @@ select:focus {
 .cover-letter-group-header .record-delete-button:hover, .document-summary-delete:hover { color: #991b1b; }
 .document-summary-delete { margin-left: 8px; vertical-align: middle; }
 .interview-page-active { padding-bottom: 0 !important; }
+.interview-page .setup-reason-copy { white-space: nowrap; overflow-wrap: normal; }
+.interview-page :is(h1, h2, h3, p, dt, dd, small, button, span) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.interview-page button { white-space: normal; }
+.interview-page :is(.flex, .grid) > * { min-width: 0; }
 .saved-job-company-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
 .saved-job-company-facts > div { min-width: 0; padding: 10px 12px; border: 1px solid #e5ede8; border-radius: 10px; background: #f8faf8; }
 .saved-job-company-facts b { display: block; margin-bottom: 4px; color: #496253; font-size: 10px; }
