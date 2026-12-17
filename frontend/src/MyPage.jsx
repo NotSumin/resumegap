@@ -2,10 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { apiRequest } from './api'
 import Icon from './Icons.jsx'
-import AnalysesView from './components/mypage/AnalysesView.jsx'
-import { BulkDeleteToolbar, ResourceError, SectionHeading } from './components/mypage/shared.jsx'
 import { deduplicateJobs } from './utils/jobDuplicates.js'
-import { dateLabel } from './utils/dateLabel.js'
 
 const emptyData = { resumes: [], jobs: [], documents: [], analyses: [], interviews: [], trash: [] }
 const profilePhotoKey = (userId) => `goodvibe_profile_photo_${userId || 'account'}`
@@ -13,10 +10,16 @@ const resources = [
   ['resumes', '/resumes'],
   ['jobs', '/jobs'],
   ['documents', '/documents'],
-  ['analyses', '/analyses'],
   ['interviews', '/interviews'],
   ['trash', '/trash'],
 ]
+
+function dateLabel(value) {
+  if (!value) return '미정'
+  const date = new Date(value.length === 10 ? `${value}T00:00:00` : value)
+  if (Number.isNaN(date.getTime())) return value
+  return new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' }).format(date)
+}
 
 function shortText(value, limit = 170) {
   const text = String(value || '').trim()
@@ -63,6 +66,15 @@ function Avatar({ user, large = false }) {
   const photo = user.photo_url || cachedPhoto
   if (photo) return <img className={`avatar ${large ? 'avatar-large' : ''}`} src={photo} alt={`${user.name} 프로필`} />
   return <span className={`avatar ${large ? 'avatar-large' : ''}`} aria-hidden="true">{user.name?.slice(0, 1) || '나'}</span>
+}
+
+function SectionHeading({ eyebrow, title, description, action }) {
+  return (
+    <div className="page-section-heading">
+      <div><span className="eyebrow">{eyebrow}</span><h2>{title}</h2>{description && <p>{description}</p>}</div>
+      {action}
+    </div>
+  )
 }
 
 function printDocumentPreview() {
@@ -116,6 +128,28 @@ function DocumentPreviewModal({ title, subtitle, onClose, children, variant = ''
   </div>
 }
 
+function ResourceError({ error, onRetry }) {
+  if (!error) return null
+  return <div className="resource-error"><Icon name="alert" size={17} /><span>{error}</span>{onRetry && <button type="button" onClick={onRetry}>다시 불러오기</button>}</div>
+}
+
+function BulkDeleteToolbar({ items, selectedIds, setSelectedIds, onDeleteMany, label }) {
+  if (!items.length) return null
+  const allSelected = items.length > 0 && items.every((item) => selectedIds.includes(item.id))
+  const deleteSelected = async () => {
+    if (await onDeleteMany(selectedIds, label)) setSelectedIds([])
+  }
+  const deleteAll = async () => {
+    if (await onDeleteMany(items.map((item) => item.id), label)) setSelectedIds([])
+  }
+  return <div className="bulk-delete-toolbar">
+    <label className="bulk-select-all"><input type="checkbox" checked={allSelected} onChange={(event) => setSelectedIds(event.target.checked ? items.map((item) => item.id) : [])} /><span>모두 선택</span></label>
+    <span className="bulk-delete-count">{selectedIds.length ? `선택된 항목 ${selectedIds.length}개` : '항목을 선택해 관리하세요'}</span>
+    <div className="bulk-delete-actions"><button type="button" disabled={!selectedIds.length} onClick={() => void deleteSelected()}>선택 삭제</button>
+    <button type="button" className="bulk-delete-all" onClick={() => void deleteAll()}>전체 삭제</button></div>
+  </div>
+}
+
 function Overview({ user, data, onNavigate }) {
   const coverLetterCount = new Set(data.documents.map((document) => {
     if (document.cover_letter_group_id) return `group:${document.cover_letter_group_id}`
@@ -126,17 +160,14 @@ function Overview({ user, data, onNavigate }) {
     { label: '내 이력서', value: data.resumes.length, icon: 'file', tone: 'orange', to: 'resumes' },
     { label: '자소서·문서', value: coverLetterCount, icon: 'edit', tone: 'green', to: 'documents' },
     { label: '저장한 공고', value: data.jobs.length, icon: 'briefcase', tone: 'blue', to: 'jobs' },
-    { label: 'AI 코칭', value: null, detail: '맞춤 코칭 받기', icon: 'edit', tone: 'green', to: '/feedback' },
-    { label: '분석 결과', value: data.analyses.length, icon: 'chart', tone: 'lavender', to: 'analyses' },
     { label: '면접 데이터', value: data.interviews.length, icon: 'mic', tone: 'lavender', to: 'interviews' },
     { label: '휴지통', value: countTrashDisplayItems(data.trash), icon: 'trash', tone: 'neutral', to: 'trash' },
   ]
   const journey = [
-    { label: '이력서 작성', detail: '이력서를 작성해보세요', icon: 'file', to: '/resume-builder' },
-    { label: '자소서 작성', detail: '자소서를 작성해보세요', icon: 'edit', to: '/cover-letter' },
+    { label: '이력서 작성', detail: '이력서를 작성해 보세요', icon: 'file', to: '/resume-builder' },
+    { label: '자소서 작성', detail: '자소서를 작성해 보세요', icon: 'edit', to: '/cover-letter' },
     { label: '기업 분석', detail: '기업 공고를 분석해보세요', icon: 'chart', to: '/analyze' },
     { label: 'AI 코칭', detail: 'AI 코칭으로 내 이력서와 자소서를 보완해보세요', icon: 'chart', to: '/feedback' },
-    { label: '모의 면접', detail: '모의 면접으로 예상 질문을 준비해보세요', icon: 'mic', to: '/interview' },
   ]
   const materialTotal = metrics.reduce((total, item) => total + (item.value || 0), 0)
 
@@ -444,39 +475,16 @@ function InterviewSession({ interview, job, resume, onSave, onDelete, notify, se
     event.preventDefault()
     setSaving(true)
     try {
-      const feedbackResults = await Promise.all(interview.questions.map(async (question) => {
-        const answer = answers[question.id]?.answer?.trim() || ''
-        const followUpAnswer = answers[question.id]?.follow_up_answer?.trim() || ''
-        if (!answer && !followUpAnswer) return { question_id: question.id, feedback: null }
-        const previous = existingAnswer(question.id)
-        const changed = answer !== (previous.answer || '').trim()
-          || followUpAnswer !== (previous.follow_up_answer || '').trim()
-        if (!changed) return { question_id: question.id, feedback: previous.feedback || null }
-        try {
-          const feedback = await apiRequest(`/interviews/${encodeURIComponent(interview.id)}/feedback`, {
-            method: 'POST',
-            body: { question_id: question.id, answer, follow_up_answer: followUpAnswer },
-          })
-          return { question_id: question.id, feedback }
-        } catch {
-          return { question_id: question.id, feedback: null, failed: true }
-        }
-      }))
-      const feedbackByQuestion = new Map(feedbackResults.map((result) => [result.question_id, result]))
       await onSave(interview.id, {
         answers: interview.questions.map((question) => ({
           question_id: question.id,
           answer: answers[question.id]?.answer || '',
           follow_up_answer: answers[question.id]?.follow_up_answer || '',
           follow_up_prompt: answers[question.id]?.follow_up_prompt || null,
-          feedback: feedbackByQuestion.get(question.id)?.feedback || null,
         })),
       })
       setEditing(false)
-      const feedbackFailures = feedbackResults.filter((result) => result.failed).length
-      notify(feedbackFailures
-        ? `답변을 저장했습니다. 피드백 ${feedbackFailures}개를 불러오지 못했습니다.`
-        : '면접 답변과 새 피드백을 저장했습니다.', feedbackFailures ? 'error' : 'success')
+      notify('면접 답변과 피드백을 저장했습니다.')
     } catch (saveError) {
       notify(saveError.message, 'error')
     } finally {
@@ -662,7 +670,6 @@ function TrashView({ items, error, onRetry, onRestore, onRestoreMany, onPermanen
 const navItems = [
   ['overview', '한눈에 보기', 'grid'],
   ['resumes', '내 이력서', 'file'], ['documents', '자소서·문서', 'edit'], ['jobs', '저장한 공고', 'briefcase'],
-  ['analyses', '분석 결과', 'chart'],
   ['interviews', '면접 연습', 'mic'],
   ['trash', '휴지통', 'trash'],
   ['profile', '프로필 설정', 'user'],
@@ -848,7 +855,6 @@ export default function MyPage({ user, onUserUpdate, onReauth }) {
           {section === 'resumes' && <ResumesView resumes={data.resumes} error={errors.resumes} onRetry={retry} onSave={updateResume} onDelete={(id, label) => deleteRecords('resumes', [id], label)} onDeleteMany={(ids, label) => deleteRecords('resumes', ids, label)} onTrash={() => setSection('trash')} />}
           {section === 'jobs' && <JobsView jobs={data.jobs} error={errors.jobs} onRetry={retry} onDelete={(id, label) => deleteRecords('jobs', [id], label)} onDeleteMany={(ids, label) => deleteRecords('jobs', ids, label)} onTrash={() => setSection('trash')} />}
           {section === 'documents' && <DocumentsView documents={data.documents} error={errors.documents} onRetry={retry} onSave={updateDocument} onDelete={(id, label) => deleteRecords('documents', [id], label)} onDeleteMany={(ids, label) => deleteRecords('documents', ids, label)} onTrash={() => setSection('trash')} notify={notify} user={user} />}
-          {section === 'analyses' && <AnalysesView analyses={data.analyses} jobs={data.jobs} resumes={data.resumes} error={errors.analyses} onRetry={retry} onDelete={(id, label) => deleteRecords('analyses', [id], label)} onDeleteMany={(ids, label) => deleteRecords('analyses', ids, label)} />}
           {section === 'interviews' && <InterviewsView interviews={data.interviews} jobs={data.jobs} resumes={data.resumes} error={errors.interviews} onRetry={retry} onSave={updateInterview} onDelete={(id, label) => deleteRecords('interviews', [id], label)} onDeleteMany={(ids, label) => deleteRecords('interviews', ids, label)} notify={notify} />}
           {section === 'trash' && <TrashView items={data.trash} error={errors.trash} onRetry={retry} onRestore={(id) => trashAction([id], 'restore')} onRestoreMany={(ids) => trashAction(ids, 'restore')} onPermanentlyDelete={(id) => trashAction([id], 'delete')} onPermanentlyDeleteMany={(ids) => trashAction(ids, 'delete')} onEmpty={emptyTrash} />}
           {section === 'profile' && <ProfileView user={user} onUserUpdate={onUserUpdate} notify={notify} />}

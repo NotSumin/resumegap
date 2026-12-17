@@ -604,12 +604,6 @@ select:focus {
 .analysis-resume-label { margin: 8px 0 10px; color: #78877f; font-size: 10px; }
 .analysis-resume-label b { margin-left: 5px; color: #40564a; }
 .analysis-pills { margin: 12px 0; }
-.analysis-expanded { margin-top: 10px; border-top: 1px solid #edf2ee; }
-.analysis-expanded > summary { padding: 9px 2px 2px; color: #287352; font-size: 10px; font-weight: 750; cursor: pointer; }
-.analysis-expanded[open] > summary { padding-bottom: 2px; }
-.analysis-expanded-open, .analysis-expanded[open] .analysis-expanded-closed { display: none; }
-.analysis-expanded[open] .analysis-expanded-open { display: inline; }
-.analysis-expanded-content { display: grid; gap: 12px; padding-top: 8px; }
 .analysis-pills span { padding: 6px 9px; border-radius: 999px; font-size: 10px; }
 .analysis-pills b { margin-left: 3px; color: inherit; }
 .analysis-pills .pill-positive { border: 1px solid #a7f3d0; color: #065f46; background: #ecfdf5; }
