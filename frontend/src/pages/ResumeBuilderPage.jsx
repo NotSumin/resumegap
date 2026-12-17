@@ -171,7 +171,7 @@ export default function ResumeBuilderPage() {
       payload.append('file', file);
       payload.append('resume_data', JSON.stringify(form));
 
-      const response = await fetch('http://localhost:8000/api/resume/onlyoffice/prepare', {
+      const response = await fetch('/api/resume/onlyoffice/prepare', {
         method: 'POST',
         body: payload,
       });
@@ -287,7 +287,7 @@ export default function ResumeBuilderPage() {
         formData.append('target_ext', editorExt);
         formData.append('resume_data', JSON.stringify(form));
 
-        const response = await fetch('http://localhost:8000/api/resume/onlyoffice/proxy-download', {
+        const response = await fetch('/api/resume/onlyoffice/proxy-download', {
           method: 'POST',
           body: formData,
         });
@@ -833,9 +833,6 @@ export default function ResumeBuilderPage() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <h1 className="text-2xl font-black text-[#162419]">한글 이력서 작성</h1>
-              <span className="px-2.5 py-0.5 rounded-full bg-[#e3f0e5] text-[#2f6f44] text-[11px] font-extrabold">
-                {user ? user.name + '님 연동' : '비로그인 · 저장 회원전용'}
-              </span>
             </div>
 
             <button

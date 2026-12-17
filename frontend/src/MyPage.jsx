@@ -164,10 +164,11 @@ function Overview({ user, data, onNavigate }) {
     { label: '휴지통', value: countTrashDisplayItems(data.trash), icon: 'trash', tone: 'neutral', to: 'trash' },
   ]
   const journey = [
-    { label: '이력서 작성', detail: '이력서를 작성해 보세요', icon: 'file', to: '/resume-builder' },
-    { label: '자소서 작성', detail: '자소서를 작성해 보세요', icon: 'edit', to: '/cover-letter' },
+    { label: '이력서 작성', detail: '이력서를 작성해보세요', icon: 'file', to: '/resume-builder' },
+    { label: '자소서 작성', detail: '자소서를 작성해보세요', icon: 'edit', to: '/cover-letter' },
     { label: '기업 분석', detail: '기업 공고를 분석해보세요', icon: 'chart', to: '/analyze' },
     { label: 'AI 코칭', detail: 'AI 코칭으로 내 이력서와 자소서를 보완해보세요', icon: 'chart', to: '/feedback' },
+    { label: '모의 면접', detail: '모의 면접으로 예상 질문을 준비해보세요', icon: 'mic', to: '/interview' },
   ]
   const materialTotal = metrics.reduce((total, item) => total + (item.value || 0), 0)
 
@@ -475,16 +476,39 @@ function InterviewSession({ interview, job, resume, onSave, onDelete, notify, se
     event.preventDefault()
     setSaving(true)
     try {
+      const feedbackResults = await Promise.all(interview.questions.map(async (question) => {
+        const answer = answers[question.id]?.answer?.trim() || ''
+        const followUpAnswer = answers[question.id]?.follow_up_answer?.trim() || ''
+        if (!answer && !followUpAnswer) return { question_id: question.id, feedback: null }
+        const previous = existingAnswer(question.id)
+        const changed = answer !== (previous.answer || '').trim()
+          || followUpAnswer !== (previous.follow_up_answer || '').trim()
+        if (!changed) return { question_id: question.id, feedback: previous.feedback || null }
+        try {
+          const feedback = await apiRequest(`/interviews/${encodeURIComponent(interview.id)}/feedback`, {
+            method: 'POST',
+            body: { question_id: question.id, answer, follow_up_answer: followUpAnswer },
+          })
+          return { question_id: question.id, feedback }
+        } catch {
+          return { question_id: question.id, feedback: null, failed: true }
+        }
+      }))
+      const feedbackByQuestion = new Map(feedbackResults.map((result) => [result.question_id, result]))
       await onSave(interview.id, {
         answers: interview.questions.map((question) => ({
           question_id: question.id,
           answer: answers[question.id]?.answer || '',
           follow_up_answer: answers[question.id]?.follow_up_answer || '',
           follow_up_prompt: answers[question.id]?.follow_up_prompt || null,
+          feedback: feedbackByQuestion.get(question.id)?.feedback || null,
         })),
       })
       setEditing(false)
-      notify('면접 답변과 피드백을 저장했습니다.')
+      const feedbackFailures = feedbackResults.filter((result) => result.failed).length
+      notify(feedbackFailures
+        ? `답변을 저장했습니다. 피드백 ${feedbackFailures}개를 불러오지 못했습니다.`
+        : '면접 답변과 새 피드백을 저장했습니다.', feedbackFailures ? 'error' : 'success')
     } catch (saveError) {
       notify(saveError.message, 'error')
     } finally {

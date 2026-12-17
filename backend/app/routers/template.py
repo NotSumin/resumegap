@@ -2,6 +2,9 @@ import os
 import io
 import uuid
 import json
+import hmac
+import hashlib
+import re
 import zlib
 import time
 import base64
@@ -11,6 +14,7 @@ import zipfile
 import asyncio
 import subprocess
 from urllib.parse import quote
+from urllib.parse import urlsplit
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from fastapi import APIRouter, UploadFile, File, Form, HTTPException
@@ -613,6 +617,33 @@ async def parse_custom_template(
 ONLYOFFICE_DIR = TEMP_DIR / "onlyoffice_files"
 ONLYOFFICE_DIR.mkdir(parents=True, exist_ok=True)
 
+
+def _onlyoffice_jwt(payload: dict) -> str:
+    """Create the HS256 token expected by ONLYOFFICE Document Server."""
+    secret = os.getenv("ONLYOFFICE_JWT_SECRET", "dev-only-change-this-secret")
+    encode = lambda value: base64.urlsafe_b64encode(value).rstrip(b"=").decode("ascii")
+    header = encode(json.dumps({"typ": "JWT", "alg": "HS256"}, separators=(",", ":")).encode())
+    body = encode(json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode())
+    unsigned = f"{header}.{body}"
+    signature = encode(hmac.new(secret.encode(), unsigned.encode(), hashlib.sha256).digest())
+    return f"{unsigned}.{signature}"
+
+
+@router.get("/onlyoffice/files/{filename}")
+async def get_onlyoffice_document(filename: str):
+    """Serve a prepared document to ONLYOFFICE over the Compose network."""
+    if not re.fullmatch(r"[0-9a-f]{32}\.(docx|xlsx|xls|csv)", filename):
+        raise HTTPException(status_code=404, detail="문서를 찾을 수 없습니다.")
+    path = ONLYOFFICE_DIR / filename
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="문서를 찾을 수 없습니다.")
+    media_type = (
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        if path.suffix.lower() in {".xlsx", ".xls", ".csv"}
+        else "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    )
+    return Response(path.read_bytes(), media_type=media_type, headers={"Cache-Control": "no-store"})
+
 def _extract_hwp_para_text(payload: bytes) -> tuple[str, bytes]:
     chars = []
     prefix_ctrl = bytearray()
@@ -988,18 +1019,8 @@ async def prepare_onlyoffice_session(
     local_path = ONLYOFFICE_DIR / saved_filename
     local_path.write_bytes(filled_bytes)
 
-    await asyncio.to_thread(
-        subprocess.run,
-        [
-            "docker",
-            "cp",
-            str(local_path),
-            f"goodvibe-onlyoffice:/var/www/onlyoffice/documentserver/web-apps/apps/{saved_filename}",
-        ],
-        check=True,
-    )
-
     doc_type = "cell" if target_ext in ["xlsx", "xls", "csv"] else "word"
+    backend_url = os.getenv("ONLYOFFICE_BACKEND_URL", "http://host.docker.internal:8000").rstrip("/")
 
     config = {
         "documentType": doc_type,
@@ -1007,7 +1028,7 @@ async def prepare_onlyoffice_session(
             "fileType": target_ext,
             "key": doc_key,
             "title": target_name,
-            "url": f"http://localhost/web-apps/apps/{saved_filename}",
+            "url": f"{backend_url}/api/resume/onlyoffice/files/{saved_filename}",
         },
         "editorConfig": {
             "mode": "edit",
@@ -1019,6 +1040,7 @@ async def prepare_onlyoffice_session(
             },
         },
     }
+    config["token"] = _onlyoffice_jwt(config)
     return {"config": config, "docKey": doc_key, "fileName": target_name}
 
 @router.post("/onlyoffice/proxy-download")
@@ -1029,11 +1051,19 @@ async def proxy_download_onlyoffice(
     resume_data: str = Form(default="{}"),
 ):
     """ONLYOFFICE에서 편집 완료된 문서를 받아, 원본이 .hwp면 원본 레이아웃을 유지한 실제 .hwp로 반환합니다."""
-    file_url = url
-    if file_url.startswith("/"):
-        file_url = f"http://127.0.0.1:8080{file_url}"
+    parsed_url = urlsplit(url)
+    if url.startswith("/") and not url.startswith("//"):
+        download_path = url
+    elif parsed_url.scheme in {"http", "https"} and parsed_url.hostname in {
+        "localhost", "127.0.0.1", "onlyoffice", "goodvibe-onlyoffice"
+    }:
+        download_path = parsed_url.path
+        if parsed_url.query:
+            download_path += f"?{parsed_url.query}"
     else:
-        file_url = file_url.replace("http://localhost:8080", "http://127.0.0.1:8080").replace("http://localhost/", "http://127.0.0")
+        raise HTTPException(status_code=400, detail="ONLYOFFICE 다운로드 주소가 올바르지 않습니다.")
+    internal_url = os.getenv("ONLYOFFICE_INTERNAL_URL", "http://onlyoffice").rstrip("/")
+    file_url = f"{internal_url}{download_path}"
 
     async with httpx.AsyncClient(timeout=30.0) as client:
         resp = await client.get(file_url)

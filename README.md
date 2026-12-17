@@ -12,7 +12,7 @@ ResumeGap은 이력서와 채용 공고를 연결해 지원자가 준비할 다�
 
 Python 3.10 이상과 Node.js 22 이상이 필요합니다.
 
-1. 백엔드 의존성을 설치합니다.
+1. 백엔드 의존성을 설치하고 서버를 실행합니다.
 
    ```powershell
    cd backend
@@ -20,15 +20,16 @@ Python 3.10 이상과 Node.js 22 이상이 필요합니다.
    .\.venv\Scripts\Activate.ps1
    pip install -r requirements.txt
    Copy-Item .env.example .env
+   uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
    ```
 
-   `.env`에 사용할 OpenAI API 키를 설정합니다. 프로젝트 루트에서 `npm run dev`를 실행하면 API와 프런트엔드가 함께 시작됩니다.
+   `.env`에 사용할 OpenAI API 키를 설정합니다. 이 백엔드 명령은 `backend` 디렉터리에서 실행하고, 계속 켜 둡니다.
 
-2. 프런트엔드 의존성을 설치하고 프로젝트 루트에서 API와 프런트엔드를 시작합니다.
+2. 별도 터미널에서 프런트엔드를 시작합니다.
 
    ```powershell
    npm --prefix frontend ci
-   npm run dev
+   npm --prefix frontend run dev
    ```
 
 3. `http://localhost:5173`에서 앱을 사용하고, `http://localhost:8000/docs`에서 API 문서를 확인합니다.
@@ -43,7 +44,19 @@ Vite는 `/api` 요청을 `http://localhost:8000`으로 프록시합니다. 개�
 docker compose up --build
 ```
 
-웹 앱은 `http://localhost`에서, FastAPI 문서는 `http://localhost:8000/docs`에서 확인할 수 있습니다. SQLite 데이터베이스는 Compose 볼륨에 보존됩니다.
+웹 앱은 `http://localhost`에서, FastAPI 문서는 `http://localhost:8000/docs`에서 확인할 수 있습니다. 데이터베이스와 ONLYOFFICE 파일은 Compose 볼륨에 보존됩니다.
+
+### ONLYOFFICE 문서 서버
+
+기업 양식의 원본 서식을 유지해 편집·변환할 때 ONLYOFFICE Document Server를 사용합니다. 처음 실행하면 `onlyoffice/documentserver` 이미지를 내려받고 초기화합니다. 앱은 `http://localhost`에서, ONLYOFFICE API 스크립트는 `http://localhost:8080`에서 제공됩니다.
+
+로컬에서 앞의 `uvicorn` 명령으로 백엔드를 직접 실행하는 경우에는 별도 터미널에서 문서 서버만 시작합니다.
+
+```powershell
+docker compose up -d onlyoffice
+```
+
+백엔드가 만든 임시 문서는 Compose 내부 네트워크 또는 `host.docker.internal`을 통해 Document Server에 전달됩니다. 문서 편집 설정은 JWT로 서명하며 두 컨테이너가 같은 `ONLYOFFICE_JWT_SECRET` 값을 사용합니다. 다른 컴퓨터에서 접근하도록 배포할 때는 루트 `.env`에 무작위 비밀 키를 설정하고 `frontend/index.html`의 ONLYOFFICE API 주소를 공개 주소로 바꾸세요. 기본 포트 바인딩은 로컬 개발용입니다.
 
 ## GitHub에서 받아 팀원이 실행하는 방법
 
