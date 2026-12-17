@@ -658,7 +658,7 @@ export default function InterviewPage({ user, onLogin }) {
 
       {stage === 'setup' && <section className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-          <div className="mb-3 flex items-center gap-2.5"><span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700"><BriefcaseBusiness className="h-4 w-4" /></span><div><h2 className="text-sm font-extrabold text-slate-900">연습 조건 설정</h2><p className="text-[10px] text-slate-500">저장 자료를 선택하거나 공고·이력서를 바로 첨부하세요.</p></div></div>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3"><span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700"><BriefcaseBusiness className="h-4 w-4" /></span><div><h2 className="text-sm font-extrabold text-slate-900">연습 조건 설정</h2><p className="text-[10px] text-slate-500">저장 자료를 선택하거나 공고·이력서를 바로 첨부하세요.</p></div><div className="min-w-0 flex-1"><p className="mb-1 text-[10px] font-bold text-slate-600">면접 유형 선택</p><div role="group" aria-label="Interview type" className="grid grid-cols-3 gap-1.5">{MODES.map((item) => { const Icon = item.icon; const active = mode === item.id; return <button key={item.id} type="button" disabled={loading} aria-pressed={active} onClick={() => selectInterviewMode(item.id)} className={`flex min-w-0 items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-center text-[11px] font-bold leading-4 transition ${active ? 'border-emerald-500 bg-emerald-50 text-emerald-900 ring-1 ring-emerald-200' : 'border-slate-200 bg-white text-slate-600 hover:border-emerald-300'} disabled:cursor-not-allowed disabled:opacity-50`}><Icon className="h-3.5 w-3.5 shrink-0" /><span>{item.label}</span></button>; })}</div></div></div>
           <div className="mb-3 grid gap-2 sm:grid-cols-2" role="group" aria-label="회원 유형">
             {isMember ? <div aria-current="true" className="rounded-xl border-2 border-emerald-500 bg-emerald-50 p-3 text-left shadow-sm"><p className="text-sm font-extrabold text-emerald-900">회원</p><p className="mt-1 text-xs text-emerald-800">로그인한 회원으로 이용 중</p></div> : <button type="button" disabled className="rounded-xl border border-slate-200 bg-slate-100 p-3 text-left text-slate-400 disabled:cursor-not-allowed"><p className="text-sm font-extrabold">회원</p><p className="mt-1 text-xs">로그인 후 이용할 수 있어요</p></button>}
             {!isMember ? <div aria-current="true" className="rounded-xl border-2 border-emerald-500 bg-emerald-50 p-3 text-left shadow-sm"><p className="text-sm font-extrabold text-emerald-900">비회원</p><p className="mt-1 text-xs text-emerald-800">현재 비회원으로 이용 중</p></div> : <button type="button" disabled className="rounded-xl border border-slate-200 bg-slate-100 p-3 text-left text-slate-400 disabled:cursor-not-allowed"><p className="text-sm font-extrabold">비회원</p><p className="mt-1 text-xs">로그아웃 후 이용할 수 있어요</p></button>}
@@ -688,26 +688,7 @@ export default function InterviewPage({ user, onLogin }) {
           <div className="mt-3 border-t border-slate-100 pt-3"><QuestionListChatbot expanded={questionPreviewOpen} onToggle={() => setQuestionPreviewOpen((value) => !value)} mode={mode} job={job} resume={resume} questions={selectedPreviewQuestions} personalized={Boolean(selectedPreviewQuestions?.length)} loading={questionPreviewLoading} notice={questionPreview?.key === questionPreviewKey ? questionPreview.notice : ''} /></div>
         </div>
         <aside className="space-y-3">
-          <section className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm">
-            <div className="relative">
-          {stage === 'setup' && <div className="mb-2">
-            <h2 className="text-xs font-extrabold text-slate-800">면접 유형 선택</h2>
-            <p className="mt-0.5 text-[10px] text-slate-500">원하는 유형을 고르세요. 진행 중 바꾸면 같은 자료로 새 연습을 시작합니다.</p>
-          </div>}
-          <div className="grid grid-cols-1 gap-2">
-          {MODES.map((item, index) => {
-            const Icon = item.icon;
-            const active = mode === item.id;
-            return <button key={item.id} type="button" disabled={loading} onClick={() => selectInterviewMode(item.id)} aria-pressed={active} className={`rounded-xl border p-2.5 text-left transition ${active ? 'border-emerald-500 bg-white shadow-md shadow-emerald-900/5 ring-2 ring-emerald-100' : 'border-white/80 bg-white/65 hover:border-emerald-200 hover:bg-white'} disabled:cursor-default disabled:opacity-60`}>
-              <div className="flex items-center justify-between"><span className={`flex h-7 w-7 items-center justify-center rounded-lg ${active ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600'}`}><Icon className="h-3.5 w-3.5" /></span>{active && <Check className="h-3.5 w-3.5 text-emerald-700" />}</div>
-              <p className="mt-1.5 text-xs font-extrabold text-slate-900">{index + 1}. {item.label}</p>
-              <p className="mt-0.5 text-[10px] text-slate-600">{item.subtitle}</p>
-              <p className="mt-1 text-[9px] font-medium text-slate-400">{item.detail}</p>
-            </button>;
-          })}
-          </div>
-        </div>
-          </section>
+
           <section className="rounded-2xl border border-slate-200 bg-[#f6f8fb] p-4"><h3 className="flex items-center gap-1.5 text-xs font-extrabold text-slate-900"><Clock3 className="h-3.5 w-3.5 text-emerald-700" />진행 방식</h3><ol className="mt-2.5 space-y-2">{[['질문에 답하기', '선택한 공고와 이력서 내용을 바탕으로 답해요.'], ['꼬리 질문 받기', '답변에서 역할·판단 근거를 더 확인해요.'], ['계속 이어가기', '직접 종료할 때까지 질문과 코칭이 이어져요.']].map(([title, text], index) => <li key={title} className="flex gap-2"><span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white text-[9px] font-black text-emerald-700 shadow-sm">{index + 1}</span><div><p className="text-[10px] font-bold text-slate-800">{title}</p><p className="text-[9px] leading-3.5 text-slate-500">{text}</p></div></li>)}</ol><p className="mt-2 rounded-lg bg-white p-2 text-[9px] leading-4 text-slate-500">답변을 저장하고 본인 역할과 결과 근거를 점검합니다.</p></section>
         </aside>
         <section className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 shadow-sm lg:col-span-2">
