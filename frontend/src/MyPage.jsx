@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { apiRequest } from './api'
 import Icon from './Icons.jsx'
+import AnalysesView from './components/mypage/AnalysesView.jsx'
+import { BulkDeleteToolbar, dateLabel, ResourceError, SectionHeading } from './components/mypage/shared.jsx'
 import { deduplicateJobs } from './utils/jobDuplicates.js'
 
 const emptyData = { resumes: [], jobs: [], documents: [], analyses: [], interviews: [], trash: [] }
@@ -10,6 +12,7 @@ const resources = [
   ['resumes', '/resumes'],
   ['jobs', '/jobs'],
   ['documents', '/documents'],
+  ['analyses', '/analyses'],
   ['interviews', '/interviews'],
   ['trash', '/trash'],
 ]
@@ -160,6 +163,8 @@ function Overview({ user, data, onNavigate }) {
     { label: '내 이력서', value: data.resumes.length, icon: 'file', tone: 'orange', to: 'resumes' },
     { label: '자소서·문서', value: coverLetterCount, icon: 'edit', tone: 'green', to: 'documents' },
     { label: '저장한 공고', value: data.jobs.length, icon: 'briefcase', tone: 'blue', to: 'jobs' },
+    { label: 'AI 코칭', value: null, detail: '맞춤 코칭 받기', icon: 'edit', tone: 'green', to: '/feedback' },
+    { label: '분석 결과', value: data.analyses.length, icon: 'chart', tone: 'lavender', to: 'analyses' },
     { label: '면접 데이터', value: data.interviews.length, icon: 'mic', tone: 'lavender', to: 'interviews' },
     { label: '휴지통', value: countTrashDisplayItems(data.trash), icon: 'trash', tone: 'neutral', to: 'trash' },
   ]
@@ -694,6 +699,7 @@ function TrashView({ items, error, onRetry, onRestore, onRestoreMany, onPermanen
 const navItems = [
   ['overview', '한눈에 보기', 'grid'],
   ['resumes', '내 이력서', 'file'], ['documents', '자소서·문서', 'edit'], ['jobs', '저장한 공고', 'briefcase'],
+  ['analyses', '분석 결과', 'chart'],
   ['interviews', '면접 연습', 'mic'],
   ['trash', '휴지통', 'trash'],
   ['profile', '프로필 설정', 'user'],
@@ -879,6 +885,7 @@ export default function MyPage({ user, onUserUpdate, onReauth }) {
           {section === 'resumes' && <ResumesView resumes={data.resumes} error={errors.resumes} onRetry={retry} onSave={updateResume} onDelete={(id, label) => deleteRecords('resumes', [id], label)} onDeleteMany={(ids, label) => deleteRecords('resumes', ids, label)} onTrash={() => setSection('trash')} />}
           {section === 'jobs' && <JobsView jobs={data.jobs} error={errors.jobs} onRetry={retry} onDelete={(id, label) => deleteRecords('jobs', [id], label)} onDeleteMany={(ids, label) => deleteRecords('jobs', ids, label)} onTrash={() => setSection('trash')} />}
           {section === 'documents' && <DocumentsView documents={data.documents} error={errors.documents} onRetry={retry} onSave={updateDocument} onDelete={(id, label) => deleteRecords('documents', [id], label)} onDeleteMany={(ids, label) => deleteRecords('documents', ids, label)} onTrash={() => setSection('trash')} notify={notify} user={user} />}
+          {section === 'analyses' && <AnalysesView analyses={data.analyses} jobs={data.jobs} resumes={data.resumes} error={errors.analyses} onRetry={retry} onDelete={(id, label) => deleteRecords('analyses', [id], label)} onDeleteMany={(ids, label) => deleteRecords('analyses', ids, label)} />}
           {section === 'interviews' && <InterviewsView interviews={data.interviews} jobs={data.jobs} resumes={data.resumes} error={errors.interviews} onRetry={retry} onSave={updateInterview} onDelete={(id, label) => deleteRecords('interviews', [id], label)} onDeleteMany={(ids, label) => deleteRecords('interviews', ids, label)} notify={notify} />}
           {section === 'trash' && <TrashView items={data.trash} error={errors.trash} onRetry={retry} onRestore={(id) => trashAction([id], 'restore')} onRestoreMany={(ids) => trashAction(ids, 'restore')} onPermanentlyDelete={(id) => trashAction([id], 'delete')} onPermanentlyDeleteMany={(ids) => trashAction(ids, 'delete')} onEmpty={emptyTrash} />}
           {section === 'profile' && <ProfileView user={user} onUserUpdate={onUserUpdate} notify={notify} />}

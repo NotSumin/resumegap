@@ -36,24 +36,6 @@ Python 3.10 이상과 Node.js 22 이상이 필요합니다.
 
 Vite는 `/api` 요청을 `http://localhost:8000`으로 프록시합니다. 개발 중에는 브라우저에 별도 API 주소를 넣지 않아도 됩니다.
 
-## Docker 문서 서버(ONLYOFFICE)
-
-기업 양식의 원본 서식을 유지해 편집·변환할 때 ONLYOFFICE Document Server를 사용합니다. 로컬 Docker Compose에는 백엔드, 프런트엔드와 문서 서버가 함께 포함되어 있습니다.
-
-```powershell
-docker compose up --build
-```
-
-로컬에서 위에 안내된 `uvicorn` 명령으로 백엔드를 직접 실행하는 경우에는 다른 터미널에서 문서 서버만 시작합니다.
-
-```powershell
-docker compose up -d onlyoffice
-```
-
-첫 실행에는 `onlyoffice/documentserver` 이미지를 내려받고 초기화하므로 시간이 걸릴 수 있습니다. 앱은 `http://localhost`에서, ONLYOFFICE API 스크립트는 `http://localhost:8080`에서 제공됩니다. 백엔드가 만든 임시 문서는 Document Server가 Compose 내부 네트워크 또는 `host.docker.internal`을 통해 백엔드 파일 엔드포인트에서 읽습니다. 문서 편집 설정은 JWT로 서명하며 두 컨테이너가 같은 `ONLYOFFICE_JWT_SECRET` 값을 사용합니다.
-
-배포나 다른 컴퓨터에서 접근하도록 구성할 때는 루트 `.env`에 무작위 `ONLYOFFICE_JWT_SECRET`을 설정하고, `frontend/index.html`의 ONLYOFFICE API 스크립트 주소를 해당 환경의 공개 주소로 맞추세요. 기본 포트 바인딩은 개발용으로 로컬 컴퓨터에만 노출됩니다.
-
 ## Docker Compose
 
 `backend/.env.example`을 `backend/.env`로 복사하고 OpenAI API 키를 설정한 다음 프로젝트 루트에서 실행합니다.
@@ -62,7 +44,19 @@ docker compose up -d onlyoffice
 docker compose up --build
 ```
 
-웹 앱은 `http://localhost`에서, FastAPI 문서는 `http://localhost:8000/docs`에서 확인할 수 있습니다. SQLite 데이터베이스와 ONLYOFFICE 데이터는 Compose 볼륨에 보존됩니다.
+웹 앱은 `http://localhost`에서, FastAPI 문서는 `http://localhost:8000/docs`에서 확인할 수 있습니다. 데이터베이스와 ONLYOFFICE 파일은 Compose 볼륨에 보존됩니다.
+
+### ONLYOFFICE 문서 서버
+
+기업 양식의 원본 서식을 유지해 편집·변환할 때 ONLYOFFICE Document Server를 사용합니다. 처음 실행하면 `onlyoffice/documentserver` 이미지를 내려받고 초기화합니다. 앱은 `http://localhost`에서, ONLYOFFICE API 스크립트는 `http://localhost:8080`에서 제공됩니다.
+
+로컬에서 앞의 `uvicorn` 명령으로 백엔드를 직접 실행하는 경우에는 별도 터미널에서 문서 서버만 시작합니다.
+
+```powershell
+docker compose up -d onlyoffice
+```
+
+백엔드가 만든 임시 문서는 Compose 내부 네트워크 또는 `host.docker.internal`을 통해 Document Server에 전달됩니다. 문서 편집 설정은 JWT로 서명하며 두 컨테이너가 같은 `ONLYOFFICE_JWT_SECRET` 값을 사용합니다. 다른 컴퓨터에서 접근하도록 배포할 때는 루트 `.env`에 무작위 비밀 키를 설정하고 `frontend/index.html`의 ONLYOFFICE API 주소를 공개 주소로 바꾸세요. 기본 포트 바인딩은 로컬 개발용입니다.
 
 ## GitHub에서 받아 팀원이 실행하는 방법
 
