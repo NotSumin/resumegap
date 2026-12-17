@@ -7,6 +7,9 @@ services:
     environment:
       RESUMEGAP_DB_PATH: /data/resumegap.sqlite3
       APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost}
+      ONLYOFFICE_INTERNAL_URL: http://onlyoffice
+      ONLYOFFICE_BACKEND_URL: http://backend:8000
+      ONLYOFFICE_JWT_SECRET: ${ONLYOFFICE_JWT_SECRET:-dev-only-change-this-secret}
     volumes:
       - resumegap_data:/data
     ports:
@@ -22,5 +25,24 @@ services:
     ports:
       - "80:80"
 
+  onlyoffice:
+    image: onlyoffice/documentserver:latest
+    container_name: goodvibe-onlyoffice
+    environment:
+      JWT_ENABLED: "true"
+      JWT_SECRET: ${ONLYOFFICE_JWT_SECRET:-dev-only-change-this-secret}
+    ports:
+      - "127.0.0.1:8080:80"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - onlyoffice_data:/var/www/onlyoffice/Data
+      - onlyoffice_logs:/var/log/onlyoffice
+      - onlyoffice_cache:/var/lib/onlyoffice/documentserver/App_Data/cache/files
+    restart: unless-stopped
+
 volumes:
   resumegap_data:
+  onlyoffice_data:
+  onlyoffice_logs:
+  onlyoffice_cache:
