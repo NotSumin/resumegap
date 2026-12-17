@@ -860,9 +860,7 @@ export default function ResumeBuilderPage() {
                     <User className="w-3.5 h-3.5 text-[#2f6f44] shrink-0" />
                     <span className="whitespace-normal break-words">{user ? `${user.name}님` : '회원 전용'}</span>
                   </span>
-                  <span className="text-[11px] font-bold text-[#2f6f44] shrink-0">
-                    {user ? '연동' : '비로그인'}
-                  </span>
+                  {!user && <span className="text-[11px] font-bold text-[#2f6f44] shrink-0">비로그인</span>}
                 </div>
 
                 <button
