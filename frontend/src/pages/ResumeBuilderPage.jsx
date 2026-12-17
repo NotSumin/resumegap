@@ -31,6 +31,7 @@ const INITIAL_STATE = {
     address: '',
     targetCompany: '',
     targetRole: '',
+    photo: '',
   },
   educations: [{ school: '', major: '', period: '', status: '졸업' }],
   careers: [{ company: '', role: '', period: '', duties: '' }],
@@ -92,6 +93,7 @@ export default function ResumeBuilderPage() {
   const userId = user?.id || user?.username || user?.name || 'guest';
   const fileInputRef = useRef(null);
   const customTemplateInputRef = useRef(null);
+  const photoInputRef = useRef(null);
   const requestedResumeIdRef = useRef('');
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -100,6 +102,48 @@ export default function ResumeBuilderPage() {
   const [isLoadOpen, setIsLoadOpen] = useState(false);
   const [dialog, setDialog] = useState(null);
   const openAlert = (message) => setDialog({ message });
+
+  const handlePhotoUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      showToast('이미지 파일(JPG, PNG 등)만 업로드할 수 있습니다.');
+      e.target.value = '';
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        const maxW = 300;
+        const scale = Math.min(1, maxW / img.width);
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+
+        setForm((prev) => ({
+          ...prev,
+          profile: { ...prev.profile, photo: dataUrl },
+        }));
+        showToast('증명사진이 등록되었습니다.');
+      };
+      img.src = String(event.target?.result || '');
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const handleRemovePhoto = () => {
+    setForm((prev) => ({
+      ...prev,
+      profile: { ...prev.profile, photo: '' },
+    }));
+    showToast('증명사진이 삭제되었습니다.');
+  };
 
   const loadSavedList = useCallback(async () => {
     if (!user) {
@@ -141,7 +185,6 @@ export default function ResumeBuilderPage() {
       [key]: !prev[key],
     }));
   };
-
   const [customTemplateFile, setCustomTemplateFile] = useState(null);
   const [customSchema, setCustomSchema] = useState(null);
   const [onlyofficeSession, setOnlyofficeSession] = useState(null);
@@ -316,10 +359,10 @@ export default function ResumeBuilderPage() {
         console.error(err);
         showToast(err instanceof Error ? err.message : '기업 양식 파일 저장 중 오류가 발생했습니다.');
       }
-      } else {
-        const previewEl = document.getElementById('resume-a4-sheet')
-        if (previewEl) printWindowContent(previewEl.innerHTML, '이력서 인쇄')
-      }
+    } else {
+      const previewEl = document.getElementById('resume-a4-sheet');
+      if (previewEl) printWindowContent(previewEl.innerHTML, '이력서 인쇄');
+    }
   };
 
   const handleDownloadLocal = async () => {
@@ -350,7 +393,7 @@ export default function ResumeBuilderPage() {
           @page { size: A4 portrait; margin: 12mm; }
           body { font-family: 'Malgun Gothic', '맑은 고딕', sans-serif; color: #162419; }
           table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
-          th, td { border: 1px solid #d7e2d8; padding: 5px 8px; font-size: 11px; }
+          th, td { border: 1px solid #44403c; padding: 5px 8px; font-size: 11px; }
         </style>
       </head>
       <body>
@@ -737,7 +780,7 @@ export default function ResumeBuilderPage() {
         ? res.skills.map((s) => ({ name: s, level: '중' }))
         : INITIAL_STATE.programSkills;
 
-      setForm({
+      setForm((prev) => ({
         ...INITIAL_STATE,
         id: null,
         title: file.name.replace(/\.(pdf|hwp|hwpx|xlsx|xls|docx)$/i, '') || INITIAL_STATE.title,
@@ -749,6 +792,7 @@ export default function ResumeBuilderPage() {
           email: res.email || '',
           address: res.address || '',
           targetRole: res.target_role || '',
+          photo: res.photo || prev.profile?.photo || '',
         },
         educations: res.educations?.length ? res.educations : INITIAL_STATE.educations,
         careers: res.careers?.length ? res.careers : INITIAL_STATE.careers,
@@ -759,7 +803,7 @@ export default function ResumeBuilderPage() {
         military: INITIAL_STATE.military,
         programSkills: extractedPrograms,
         summary: res.summary || '',
-      });
+      }));
       showToast('이력서 분석이 완료되어 내용이 반영되었습니다!');
     } catch (error) {
       showToast(error instanceof Error ? error.message : '이력서 추출에 실패했습니다.');
@@ -800,7 +844,7 @@ export default function ResumeBuilderPage() {
         '  header, nav, footer { display: none !important; }' +
         '  #resume-a4-sheet { width: 100% !important; max-width: 100% !important; padding: 0 !important; margin: 0 !important; border: none !important; box-shadow: none !important; font-size: 10.5px !important; line-height: 1.3 !important; }' +
         '  #resume-a4-sheet h1 { font-size: 18px !important; margin-bottom: 2px !important; }' +
-        '  #resume-a4-sheet h3 { font-size: 11px !important; margin-bottom: 2px !important; }' +
+        '  #resume-a4-sheet h2 { font-size: 11px !important; margin-bottom: 2px !important; }' +
         '  #resume-a4-sheet table th, #resume-a4-sheet table td { padding: 3px 5px !important; font-size: 10px !important; }' +
         '}'
       }</style>
@@ -975,26 +1019,26 @@ export default function ResumeBuilderPage() {
             </div>
 
             <div className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] px-6 py-4 flex flex-col justify-between gap-2.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-black text-[#162419] flex items-center gap-1.5">
-                <FileText className="w-4 h-4 text-[#2f6f44]" /> 이력서 제목
-              </span>
-              <button
-                type="button"
-                onClick={handleSuggestTitle}
-                className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#e3f0e5] hover:bg-[#2f6f44] text-[#2f6f44] hover:text-white rounded-lg text-[11px] font-extrabold transition cursor-pointer"
-              >
-                <Wand2 className="w-3 h-3" />
-                <span>AI 타이틀 추천</span>
-              </button>
-            </div>
-            <input
-              type="text"
-              value={form.title}
-              onChange={(e) => setForm((prev) => ({ ...prev, title: e.target.value }))}
-              placeholder="직무 기술 2개 + 정량적 성과가 담긴 이력서 타이틀"
-              className="w-full px-3 py-2 text-xs font-bold text-[#162419] bg-[#f2f6f2] rounded-xl"
-            />
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-black text-[#162419] flex items-center gap-1.5">
+                  <FileText className="w-4 h-4 text-[#2f6f44]" /> 이력서 제목
+                </span>
+                <button
+                  type="button"
+                  onClick={handleSuggestTitle}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#e3f0e5] hover:bg-[#2f6f44] text-[#2f6f44] hover:text-white rounded-lg text-[11px] font-extrabold transition cursor-pointer"
+                >
+                  <Wand2 className="w-3 h-3" />
+                  <span>AI 타이틀 추천</span>
+                </button>
+              </div>
+              <input
+                type="text"
+                value={form.title}
+                onChange={(e) => setForm((prev) => ({ ...prev, title: e.target.value }))}
+                placeholder="직무 기술 2개 + 정량적 성과가 담긴 이력서 타이틀"
+                className="w-full px-3 py-2 text-xs font-bold text-[#162419] bg-[#f2f6f2] rounded-xl"
+              />
             </div>
           </div>
 
@@ -1027,6 +1071,7 @@ export default function ResumeBuilderPage() {
             </div>
           )}
 
+          {/* 1. 기본 인적사항 (증명사진 업로드 포함) */}
           <section className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] overflow-hidden">
             <button
               type="button"
@@ -1043,49 +1088,130 @@ export default function ResumeBuilderPage() {
                 )}
               </div>
               <div className="flex items-center gap-2 text-[#546657]">
-                <span className="hidden sm:inline text-[11px] font-bold">생년월일 · 연락처</span>
+                <span className="hidden sm:inline text-[11px] font-bold">사진 · 생년월일 · 연락처</span>
                 {openSections.profile ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
               </div>
             </button>
 
             {openSections.profile && (
-              <div className="px-6 pb-6 pt-2 border-t border-[#e3f0e5]">
-                <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                  <div className="min-w-0">
-                    <label className="block font-bold text-[#546657] mb-1">성명 *</label>
-                    <input value={form.profile.name} onChange={(e) => setForm((p) => ({ ...p, profile: { ...p.profile, name: e.target.value } }))} placeholder="홍길동" className="w-full min-w-0 p-2.5" />
+              <div className="px-6 pb-6 pt-3 border-t border-[#e3f0e5] space-y-3 text-xs">
+                <input
+                  ref={photoInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handlePhotoUpload}
+                  className="hidden"
+                />
+
+                {/* 상단: 증명사진 네모 박스 + 우측 2x2 그리드(성명·생년월일 / 연락처·이메일) */}
+                <div className="flex items-stretch gap-3.5">
+                  <div className="relative w-24 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => photoInputRef.current?.click()}
+                      className="w-full h-full min-h-[124px] rounded-xl bg-[#f2f6f2] hover:bg-[#e3f0e5] border border-dashed border-[#b5d9be] overflow-hidden flex items-center justify-center transition cursor-pointer"
+                    >
+                      {form.profile.photo ? (
+                        <img
+                          src={form.profile.photo}
+                          alt="증명사진"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <span className="text-xs font-extrabold text-[#2f6f44]">사진 첨부</span>
+                      )}
+                    </button>
+
+                    {form.profile.photo && (
+                      <button
+                        type="button"
+                        onClick={handleRemovePhoto}
+                        title="사진 삭제"
+                        className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-500 hover:bg-rose-600 text-white flex items-center justify-center shadow-xs transition cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
                   </div>
-                  <div className="min-w-0">
-                    <label className="block font-bold text-[#546657] mb-1">
-                      생년월일 {computedAge && <span className="text-[#2f6f44]">({computedAge})</span>}
-                    </label>
-                    <input value={form.profile.birth} onChange={(e) => setForm((p) => ({ ...p, profile: { ...p.profile, birth: maskResidentNumber(e.target.value) } }))} placeholder="1997.07.14" className="w-full min-w-0 p-2.5" />
+
+                  <div className="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div className="min-w-0">
+                      <label className="block font-bold text-[#546657] mb-1">성명 *</label>
+                      <input
+                        value={form.profile.name}
+                        onChange={(e) => setForm((p) => ({ ...p, profile: { ...p.profile, name: e.target.value } }))}
+                        placeholder="홍길동"
+                        className="w-full min-w-0 p-2.5"
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <label className="block font-bold text-[#546657] mb-1">
+                        생년월일 {computedAge && <span className="text-[#2f6f44]">({computedAge})</span>}
+                      </label>
+                      <input
+                        value={form.profile.birth}
+                        onChange={(e) => setForm((p) => ({ ...p, profile: { ...p.profile, birth: maskResidentNumber(e.target.value) } }))}
+                        placeholder="1997.07.14"
+                        className="w-full min-w-0 p-2.5"
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <label className="block font-bold text-[#546657] mb-1">연락처</label>
+                      <input
+                        value={form.profile.phone}
+                        onChange={(e) => setForm((p) => ({ ...p, profile: { ...p.profile, phone: e.target.value } }))}
+                        placeholder="010-1234-5678"
+                        className="w-full min-w-0 p-2.5"
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <label className="block font-bold text-[#546657] mb-1">이메일</label>
+                      <input
+                        value={form.profile.email}
+                        onChange={(e) => setForm((p) => ({ ...p, profile: { ...p.profile, email: e.target.value } }))}
+                        placeholder="example@email.com"
+                        className="w-full min-w-0 p-2.5"
+                      />
+                    </div>
                   </div>
+                </div>
+
+                {/* 하단: 지원 업체명 · 지원 직무 / 거주지 주소 */}
+                <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="min-w-0">
                     <label className="block font-bold text-[#546657] mb-1">지원 업체명</label>
-                    <input value={form.profile.targetCompany || ''} onChange={(e) => setForm((p) => ({ ...p, profile: { ...p.profile, targetCompany: e.target.value } }))} placeholder="예: 삼성전자 / (주)굿바이브" className="w-full min-w-0 p-2.5" />
+                    <input
+                      value={form.profile.targetCompany || ''}
+                      onChange={(e) => setForm((p) => ({ ...p, profile: { ...p.profile, targetCompany: e.target.value } }))}
+                      placeholder="예: 삼성전자 / (주)굿바이브"
+                      className="w-full min-w-0 p-2.5"
+                    />
                   </div>
                   <div className="min-w-0">
                     <label className="block font-bold text-[#546657] mb-1">지원 직무 / 분야</label>
-                    <input value={form.profile.targetRole} onChange={(e) => setForm((p) => ({ ...p, profile: { ...p.profile, targetRole: e.target.value } }))} placeholder="예: 서비스 기획 / 기구설계" className="w-full min-w-0 p-2.5" />
-                  </div>
-                  <div className="min-w-0">
-                    <label className="block font-bold text-[#546657] mb-1">연락처</label>
-                    <input value={form.profile.phone} onChange={(e) => setForm((p) => ({ ...p, profile: { ...p.profile, phone: e.target.value } }))} placeholder="010-1234-5678" className="w-full min-w-0 p-2.5" />
-                  </div>
-                  <div className="min-w-0">
-                    <label className="block font-bold text-[#546657] mb-1">이메일</label>
-                    <input value={form.profile.email} onChange={(e) => setForm((p) => ({ ...p, profile: { ...p.profile, email: e.target.value } }))} placeholder="example@email.com" className="w-full min-w-0 p-2.5" />
+                    <input
+                      value={form.profile.targetRole}
+                      onChange={(e) => setForm((p) => ({ ...p, profile: { ...p.profile, targetRole: e.target.value } }))}
+                      placeholder="예: 서비스 기획 / 기구설계"
+                      className="w-full min-w-0 p-2.5"
+                    />
                   </div>
                   <div className="sm:col-span-2 min-w-0">
                     <label className="block font-bold text-[#546657] mb-1">거주지 주소</label>
-                    <input value={form.profile.address} onChange={(e) => setForm((p) => ({ ...p, profile: { ...p.profile, address: e.target.value } }))} placeholder="경기도 수원시 팔달구" className="w-full min-w-0 p-2.5" />
+                    <input
+                      value={form.profile.address}
+                      onChange={(e) => setForm((p) => ({ ...p, profile: { ...p.profile, address: e.target.value } }))}
+                      placeholder="경기도 수원시 팔달구"
+                      className="w-full min-w-0 p-2.5"
+                    />
                   </div>
                 </div>
               </div>
             )}
+
           </section>
 
+          {/* 2. 학력사항 */}
           <section className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] overflow-hidden">
             <div
               onClick={() => toggleSection('educations')}
@@ -1147,6 +1273,7 @@ export default function ResumeBuilderPage() {
             )}
           </section>
 
+          {/* 3. 경력사항 */}
           <section className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] overflow-hidden">
             <div
               onClick={() => toggleSection('careers')}
@@ -1206,6 +1333,7 @@ export default function ResumeBuilderPage() {
             )}
           </section>
 
+          {/* 4. 대외 활동 및 교육사항 */}
           <section className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] overflow-hidden">
             <div
               onClick={() => toggleSection('activities')}
@@ -1255,6 +1383,7 @@ export default function ResumeBuilderPage() {
             )}
           </section>
 
+          {/* 5. 자격증 및 수상경력 */}
           <section className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] overflow-hidden">
             <div
               onClick={() => toggleSection('certificates')}
@@ -1316,6 +1445,7 @@ export default function ResumeBuilderPage() {
             )}
           </section>
 
+          {/* 6. 병역사항 */}
           <section className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] overflow-hidden text-xs">
             <button
               type="button"
@@ -1356,6 +1486,7 @@ export default function ResumeBuilderPage() {
             )}
           </section>
 
+          {/* 7. 프로그램 활용 능력 & 핵심요약 */}
           <section className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] overflow-hidden text-xs">
             <div
               onClick={() => toggleSection('programSkills')}
@@ -1423,7 +1554,6 @@ export default function ResumeBuilderPage() {
             )}
           </section>
         </div>
-
         <div className="xl:col-span-6 space-y-5 print:w-full print:space-y-0">
           {diagnosis && (
             <div className="bg-[#162419] text-white rounded-3xl p-6 space-y-4 shadow-md print:hidden">
@@ -1528,55 +1658,94 @@ export default function ResumeBuilderPage() {
 
               <div
                 id="resume-a4-sheet"
-                className="bg-white rounded-2xl border border-[#d7e2d8] p-6 sm:p-8 shadow-sm text-[#141517] space-y-5 print:border-0 print:shadow-none print:p-0"
+                className="bg-white rounded-2xl border border-[#d7e2d8] p-6 sm:p-8 shadow-sm text-[#111827] space-y-4 print:border-0 print:shadow-none print:p-0"
               >
-                <div className="text-center border-b-2 border-[#141517] pb-2.5">
-                  <h1 className="text-2xl font-black tracking-[0.35em]">이 력 서</h1>
-                  <p className="text-xs font-bold text-[#2f6f44] mt-1">
-                    지원 업체 및 분야 : {[form.profile.targetCompany, form.profile.targetRole].filter(Boolean).join(' / ') || ' '}
-                  </p>
+                {/* 문서 상단 타이틀 및 지원분야 */}
+                <div className="border-b-2 border-stone-800 pb-2.5 flex flex-col items-center">
+                  <h1 className="text-2xl font-black tracking-[0.45em] text-stone-900 pl-[0.45em]">이 력 서</h1>
+                  <div className="w-full flex justify-between items-center text-[11px] mt-2 px-1 text-stone-700">
+                    <span>
+                      <strong className="text-stone-900">지원업체 :</strong> {form.profile.targetCompany || '_________________'}
+                    </span>
+                    <span>
+                      <strong className="text-stone-900">지원직무 :</strong> {form.profile.targetRole || '_________________'}
+                    </span>
+                  </div>
                 </div>
 
-                <div className="border border-stone-400 text-[11px]">
-                  <table className="w-full border-collapse table-fixed">
-                    <tbody>
-                      <tr className="border-b border-stone-400">
-                        <th className="w-20 bg-stone-100 font-bold py-1.5 px-2 border-r border-stone-400 text-center">성 명</th>
-                        <td className="py-1.5 px-2.5 border-r border-stone-400 font-semibold">{form.profile.name || ''}</td>
-                        <th className="w-20 bg-stone-100 font-bold py-1.5 px-2 border-r border-stone-400 text-center">생년월일</th>
-                        <td className="py-1.5 px-2.5">{form.profile.birth || ''}</td>
-                      </tr>
-                      <tr className="border-b border-stone-400">
-                        <th className="bg-stone-100 font-bold py-1.5 px-2 border-r border-stone-400 text-center">연락처</th>
-                        <td className="py-1.5 px-2.5 border-r border-stone-400">{form.profile.phone || ''}</td>
-                        <th className="bg-stone-100 font-bold py-1.5 px-2 border-r border-stone-400 text-center">이메일</th>
-                        <td className="py-1.5 px-2.5 break-all">{form.profile.email || ''}</td>
-                      </tr>
-                      <tr>
-                        <th className="bg-stone-100 font-bold py-1.5 px-2 border-r border-stone-400 text-center">주 소</th>
-                        <td colSpan={3} className="py-1.5 px-2.5">{form.profile.address || ''}</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
+                {/* 1. 기본 인적사항 (좌측 3x4cm 증명사진 칸 포함) */}
+                <table className="w-full border-collapse border border-stone-700 text-[11px] table-fixed">
+                  <tbody>
+                    <tr className="border-b border-stone-500">
+                      <td
+                        rowSpan={4}
+                        className="w-[104px] border-r border-stone-700 bg-stone-50 text-center align-middle p-1.5"
+                      >
+                        {form.profile.photo ? (
+                          <img
+                            src={form.profile.photo}
+                            alt="증명사진"
+                            className="w-[88px] h-[116px] object-cover mx-auto block border border-stone-300"
+                          />
+                        ) : (
+                          <div className="w-[88px] h-[116px] mx-auto border border-dashed border-stone-300 flex items-center justify-center text-[10px] text-stone-400 leading-tight">
+                            사 진<br />(3×4cm)
+                          </div>
+                        )}
+                      </td>
+                      <th className="w-20 bg-stone-100 font-bold py-1.5 px-2 border-r border-stone-500 text-center">성 명</th>
+                      <td className="py-1.5 px-2.5 border-r border-stone-500 font-bold text-stone-900">
+                        {form.profile.name || ''}
+                      </td>
+                      <th className="w-20 bg-stone-100 font-bold py-1.5 px-2 border-r border-stone-500 text-center">생년월일</th>
+                      <td className="py-1.5 px-2.5">
+                        {form.profile.birth || ''} {computedAge && <span className="text-stone-500">({computedAge})</span>}
+                      </td>
+                    </tr>
+                    <tr className="border-b border-stone-500">
+                      <th className="bg-stone-100 font-bold py-1.5 px-2 border-r border-stone-500 text-center">연 락 처</th>
+                      <td className="py-1.5 px-2.5 border-r border-stone-500">{form.profile.phone || ''}</td>
+                      <th className="bg-stone-100 font-bold py-1.5 px-2 border-r border-stone-500 text-center">이 메 일</th>
+                      <td className="py-1.5 px-2.5 break-all">{form.profile.email || ''}</td>
+                    </tr>
+                    <tr className="border-b border-stone-500">
+                      <th className="bg-stone-100 font-bold py-1.5 px-2 border-r border-stone-500 text-center">병역사항</th>
+                      <td colSpan={3} className="py-1.5 px-2.5">
+                        {[
+                          form.military?.status,
+                          form.military?.branch,
+                          form.military?.rank,
+                          form.military?.period && `(${form.military.period})`,
+                        ]
+                          .filter(Boolean)
+                          .join(' / ')}
+                      </td>
+                    </tr>
+                    <tr>
+                      <th className="bg-stone-100 font-bold py-1.5 px-2 border-r border-stone-500 text-center">현 주 소</th>
+                      <td colSpan={3} className="py-1.5 px-2.5">{form.profile.address || ''}</td>
+                    </tr>
+                  </tbody>
+                </table>
 
+                {/* 2. 학력사항 */}
                 <div className="space-y-1">
-                  <h2 className="text-xs font-black text-[#141517]">■ 학력사항</h2>
-                  <table className="w-full border-collapse border border-stone-400 text-[11px] table-fixed">
+                  <h2 className="text-[11px] font-black text-stone-900 tracking-tight">■ 학력사항</h2>
+                  <table className="w-full border-collapse border border-stone-700 text-[11px] table-fixed">
                     <thead>
-                      <tr className="bg-stone-100 border-b border-stone-400">
-                        <th className="w-28 py-1.5 px-2 border-r border-stone-400 text-center font-bold">재학기간</th>
-                        <th className="py-1.5 px-2 border-r border-stone-400 text-center font-bold">학교명</th>
-                        <th className="py-1.5 px-2 border-r border-stone-400 text-center font-bold">전공 / 계열</th>
+                      <tr className="bg-stone-100 border-b border-stone-600">
+                        <th className="w-32 py-1.5 px-2 border-r border-stone-500 text-center font-bold">재학기간</th>
+                        <th className="py-1.5 px-2 border-r border-stone-500 text-center font-bold">학교명</th>
+                        <th className="py-1.5 px-2 border-r border-stone-500 text-center font-bold">전공 / 계열</th>
                         <th className="w-20 py-1.5 px-2 text-center font-bold">졸업구분</th>
                       </tr>
                     </thead>
                     <tbody>
                       {(form.educations?.length > 0 ? form.educations : [{}, {}]).map((edu, idx) => (
-                        <tr key={idx} className="border-b border-stone-300 h-7">
-                          <td className="py-1 px-2 border-r border-stone-400 text-center">{edu.period || ''}</td>
-                          <td className="py-1 px-2 border-r border-stone-400">{edu.school || ''}</td>
-                          <td className="py-1 px-2 border-r border-stone-400">{edu.major || ''}</td>
+                        <tr key={idx} className="border-b border-stone-400 h-7">
+                          <td className="py-1 px-2 border-r border-stone-500 text-center">{edu.period || ''}</td>
+                          <td className="py-1 px-2 border-r border-stone-500 font-medium">{edu.school || ''}</td>
+                          <td className="py-1 px-2 border-r border-stone-500">{edu.major || ''}</td>
                           <td className="py-1 px-2 text-center">{edu.status || ''}</td>
                         </tr>
                       ))}
@@ -1584,45 +1753,79 @@ export default function ResumeBuilderPage() {
                   </table>
                 </div>
 
+                {/* 3. 경력사항 */}
                 <div className="space-y-1">
-                  <h2 className="text-xs font-black text-[#141517]">■ 경력사항</h2>
-                  <table className="w-full border-collapse border border-stone-400 text-[11px] table-fixed">
+                  <h2 className="text-[11px] font-black text-stone-900 tracking-tight">■ 경력사항</h2>
+                  <table className="w-full border-collapse border border-stone-700 text-[11px] table-fixed">
                     <thead>
-                      <tr className="bg-stone-100 border-b border-stone-400">
-                        <th className="w-28 py-1.5 px-2 border-r border-stone-400 text-center font-bold">근무기간</th>
-                        <th className="w-32 py-1.5 px-2 border-r border-stone-400 text-center font-bold">회사명</th>
-                        <th className="w-24 py-1.5 px-2 border-r border-stone-400 text-center font-bold">직급 / 직무</th>
-                        <th className="py-1.5 px-2 text-center font-bold">담당업무</th>
+                      <tr className="bg-stone-100 border-b border-stone-600">
+                        <th className="w-32 py-1.5 px-2 border-r border-stone-500 text-center font-bold">근무기간</th>
+                        <th className="w-32 py-1.5 px-2 border-r border-stone-500 text-center font-bold">회사명</th>
+                        <th className="w-24 py-1.5 px-2 border-r border-stone-500 text-center font-bold">직위 / 직무</th>
+                        <th className="py-1.5 px-2 text-center font-bold">담당업무 및 성과</th>
                       </tr>
                     </thead>
                     <tbody>
                       {(form.careers?.length > 0 ? form.careers : [{}, {}]).map((car, idx) => (
-                        <tr key={idx} className="border-b border-stone-300 h-7">
-                          <td className="py-1 px-2 border-r border-stone-400 text-center">{car.period || ''}</td>
-                          <td className="py-1 px-2 border-r border-stone-400">{car.company || ''}</td>
-                          <td className="py-1 px-2 border-r border-stone-400 text-center">{car.role || ''}</td>
-                          <td className="py-1 px-2">{car.duties || ''}</td>
+                        <tr key={idx} className="border-b border-stone-400 h-7">
+                          <td className="py-1 px-2 border-r border-stone-500 text-center">
+                            {car.period || ''}
+                            {car.period && calcDurationText(car.period) && (
+                              <span className="block text-[10px] text-stone-500">{calcDurationText(car.period)}</span>
+                            )}
+                          </td>
+                          <td className="py-1 px-2 border-r border-stone-500 font-medium">{car.company || ''}</td>
+                          <td className="py-1 px-2 border-r border-stone-500 text-center">{car.role || ''}</td>
+                          <td className="py-1 px-2 leading-snug">{car.duties || ''}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
 
+                {/* 4. 대외 활동 및 교육사항 */}
                 <div className="space-y-1">
-                  <h2 className="text-xs font-black text-[#141517]">■ 자격증 및 어학</h2>
-                  <table className="w-full border-collapse border border-stone-400 text-[11px] table-fixed">
+                  <h2 className="text-[11px] font-black text-stone-900 tracking-tight">■ 대외활동 및 교육이수</h2>
+                  <table className="w-full border-collapse border border-stone-700 text-[11px] table-fixed">
                     <thead>
-                      <tr className="bg-stone-100 border-b border-stone-400">
-                        <th className="w-28 py-1.5 px-2 border-r border-stone-400 text-center font-bold">취득일</th>
-                        <th className="py-1.5 px-2 border-r border-stone-400 text-center font-bold">자격증 / 어학명</th>
-                        <th className="w-36 py-1.5 px-2 text-center font-bold">발급기관</th>
+                      <tr className="bg-stone-100 border-b border-stone-600">
+                        <th className="w-32 py-1.5 px-2 border-r border-stone-500 text-center font-bold">기간</th>
+                        <th className="w-36 py-1.5 px-2 border-r border-stone-500 text-center font-bold">활동 / 교육명</th>
+                        <th className="w-28 py-1.5 px-2 border-r border-stone-500 text-center font-bold">기관명</th>
+                        <th className="py-1.5 px-2 text-center font-bold">주요내용</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {(form.certificates?.length > 0 ? form.certificates : [{}, {}]).map((cert, idx) => (
-                        <tr key={idx} className="border-b border-stone-300 h-7">
-                          <td className="py-1 px-2 border-r border-stone-400 text-center">{cert.date || ''}</td>
-                          <td className="py-1 px-2 border-r border-stone-400">{cert.name || ''}</td>
+                      {(form.activities?.length > 0 ? form.activities : [{}]).map((act, idx) => (
+                        <tr key={idx} className="border-b border-stone-400 h-7">
+                          <td className="py-1 px-2 border-r border-stone-500 text-center">{act.period || ''}</td>
+                          <td className="py-1 px-2 border-r border-stone-500 font-medium">{act.title || ''}</td>
+                          <td className="py-1 px-2 border-r border-stone-500 text-center">{act.org || ''}</td>
+                          <td className="py-1 px-2">{act.content || ''}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* 5. 자격증 및 어학 */}
+                <div className="space-y-1">
+                  <h2 className="text-[11px] font-black text-stone-900 tracking-tight">■ 자격증 및 어학</h2>
+                  <table className="w-full border-collapse border border-stone-700 text-[11px] table-fixed">
+                    <thead>
+                      <tr className="bg-stone-100 border-b border-stone-600">
+                        <th className="w-28 py-1.5 px-2 border-r border-stone-500 text-center font-bold">취득일</th>
+                        <th className="py-1.5 px-2 border-r border-stone-500 text-center font-bold">자격증 / 어학명</th>
+                        <th className="w-32 py-1.5 px-2 border-r border-stone-500 text-center font-bold">자격번호</th>
+                        <th className="w-32 py-1.5 px-2 text-center font-bold">발행기관</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(form.certificates?.length > 0 ? form.certificates : [{}]).map((cert, idx) => (
+                        <tr key={idx} className="border-b border-stone-400 h-7">
+                          <td className="py-1 px-2 border-r border-stone-500 text-center">{cert.date || ''}</td>
+                          <td className="py-1 px-2 border-r border-stone-500 font-medium">{cert.name || ''}</td>
+                          <td className="py-1 px-2 border-r border-stone-500 text-center">{cert.number || ''}</td>
                           <td className="py-1 px-2 text-center">{cert.issuer || ''}</td>
                         </tr>
                       ))}
@@ -1630,16 +1833,43 @@ export default function ResumeBuilderPage() {
                   </table>
                 </div>
 
+                {/* 6. 프로그램 활용 능력 */}
                 <div className="space-y-1">
-                  <h2 className="text-xs font-black text-[#141517]">■ 핵심 역량 요약</h2>
-                  <div className="border border-stone-400 p-2.5 min-h-[56px] text-[11px] whitespace-pre-wrap leading-relaxed">
+                  <h2 className="text-[11px] font-black text-stone-900 tracking-tight">■ 프로그램 활용 능력</h2>
+                  <table className="w-full border-collapse border border-stone-700 text-[11px]">
+                    <tbody>
+                      <tr>
+                        <th className="w-28 bg-stone-100 py-1.5 px-2 border-r border-stone-500 text-center font-bold">보유 툴 / 수준</th>
+                        <td className="py-1.5 px-2.5">
+                          {form.programSkills?.some((p) => p.name?.trim())
+                            ? form.programSkills
+                                .filter((p) => p.name?.trim())
+                                .map((p) => `${p.name.trim()} (${p.level})`)
+                                .join('   |   ')
+                            : ''}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* 7. 핵심 역량 요약 */}
+                <div className="space-y-1">
+                  <h2 className="text-[11px] font-black text-stone-900 tracking-tight">■ 핵심 역량 요약</h2>
+                  <div className="border border-stone-700 p-2.5 min-h-[60px] text-[11px] leading-relaxed whitespace-pre-wrap bg-stone-50/40">
                     {form.summary || ''}
                   </div>
                 </div>
 
-                <div className="pt-2 text-center text-xs space-y-1">
-                  <p className="font-bold">위의 기재사항은 사실과 다름이 없음을 확인합니다.</p>
-                  <p className="font-black">작성자 : {form.profile.name || '        '} (인)</p>
+                {/* 하단 서약 및 서명란 */}
+                <div className="pt-3 text-center space-y-2 text-[11px] text-stone-800">
+                  <p className="font-semibold">위의 기재사항은 사실과 다름이 없음을 확인합니다.</p>
+                  <p className="text-stone-600">
+                    {new Date().getFullYear()}년 {String(new Date().getMonth() + 1).padStart(2, '0')}월 {String(new Date().getDate()).padStart(2, '0')}일
+                  </p>
+                  <p className="text-right pr-4 font-bold">
+                    지원자 : <span className="inline-block min-w-[70px] text-center border-b border-stone-700">{form.profile.name || ''}</span> (인)
+                  </p>
                 </div>
               </div>
             </div>
@@ -1647,64 +1877,78 @@ export default function ResumeBuilderPage() {
         </div>
       </div>
 
+      {/* 내 이력서 보관함 모달 */}
       {isLoadOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 print:hidden">
-          <div className="bg-[#fbfdfb] w-full max-w-lg rounded-3xl border border-[#d7e2d8] shadow-2xl overflow-hidden">
-            <div className="bg-[#162419] p-5 text-white flex justify-between items-center">
-              <h3 className="text-sm font-black flex items-center gap-2">
-                <FolderOpen className="w-4 h-4 text-[#8fd19e]" />
-                <span>이력서 보관함 (회원전용)</span>
-              </h3>
-              <button type="button" onClick={() => setIsLoadOpen(false)} className="text-stone-400 hover:text-white cursor-pointer">
-                <X className="w-5 h-5" />
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 print:hidden"
+          onClick={() => setIsLoadOpen(false)}
+        >
+          <div
+            className="bg-[#fbfdfb] w-full max-w-lg rounded-3xl border border-[#d7e2d8] p-6 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[#e3f0e5] pb-3">
+              <div className="flex items-center gap-2">
+                <FolderOpen className="w-5 h-5 text-[#2f6f44]" />
+                <h3 className="text-base font-black text-[#162419]">
+                  내 이력서 보관함 ({savedList.length}건)
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsLoadOpen(false)}
+                className="p-1.5 rounded-xl hover:bg-[#e3f0e5] text-[#546657] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-5 space-y-2.5">
-              <p className="text-xs font-black text-[#162419]">
-                저장된 내 이력서 ({savedList.length})
-              </p>
-              <div className="max-h-72 overflow-y-auto space-y-2.5 pr-1">
-                {savedList.length === 0 ? (
-                  <p className="text-center text-xs text-[#546657] py-10">
-                    저장된 이력서가 없습니다. '현재 이력서 보관하기' 버튼으로 이력서를 저장해 보세요.
-                  </p>
-                ) : (
-                  savedList.map((item) => (
-                    <div
-                      key={item.id}
-                      onClick={() => handleSelectSaved(item)}
-                      className="p-4 bg-[#f2f6f2] hover:bg-[#e3f0e5] rounded-2xl border border-[#d7e2d8] flex justify-between items-center cursor-pointer transition"
-                    >
-                      <div className="flex-1 min-w-0">
-                    <p className="text-sm font-black text-[#162419] truncate" title={item.title}>{item.title}</p>
-                    <p className="text-xs text-[#546657] mt-0.5 truncate">
-                      {item.profile?.name || '이름 미입력'} · {item.profile?.targetRole || '직무 미지정'}
-                    </p>
-                  </div>
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[11px] font-extrabold text-[#2f6f44] bg-white px-2.5 py-1 rounded-lg border border-[#b5d9be]">
-                          불러오기
-                        </span>
-                        <button
-                          type="button"
-                          onClick={(e) => handleDeleteSaved(e, item.id)}
-                          className="p-2 text-rose-500 hover:bg-rose-100 rounded-xl cursor-pointer"
-                          title="삭제"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-                  ))
-                )}
+            {savedList.length === 0 ? (
+              <div className="py-10 text-center text-xs text-[#546657] space-y-1">
+                <p className="font-bold">저장된 이력서가 없습니다.</p>
+                <p>이력서를 작성한 뒤 [현재 이력서 보관하기] 버튼을 눌러 저장해 보세요.</p>
               </div>
-            </div>
+            ) : (
+              <div className="max-h-80 overflow-y-auto space-y-2 pr-1">
+                {savedList.map((item) => (
+                  <div
+                    key={item.id}
+                    onClick={() => handleSelectSaved(item)}
+                    className="p-3.5 rounded-2xl bg-white hover:bg-[#f2f8f3] border border-[#d7e2d8] hover:border-[#2f6f44] flex items-center justify-between gap-3 transition cursor-pointer"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-extrabold text-[#162419] truncate">
+                        {item.title || '제목 없는 이력서'}
+                      </p>
+                      <p className="text-[11px] text-[#546657] mt-0.5 truncate">
+                        {[item.profile?.name, item.profile?.targetCompany, item.profile?.targetRole]
+                          .filter(Boolean)
+                          .join(' · ') || '기본 정보 미입력'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => handleDeleteSaved(e, item.id)}
+                      className="p-2 text-rose-500 hover:bg-rose-50 rounded-xl shrink-0 cursor-pointer"
+                      title="삭제"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}
 
-      <NoticeDialog dialog={dialog} onClose={() => setDialog(null)} />
+      {dialog && (
+        <NoticeDialog
+          message={dialog.message}
+          onClose={() => setDialog(null)}
+          onConfirm={dialog.onConfirm}
+        />
+      )}
     </div>
   );
 }
