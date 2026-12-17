@@ -1,4 +1,5 @@
 import CustomTemplateSheet from '../components/CustomTemplateSheet';
+import NoticeDialog from '../components/NoticeDialog';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   FileText, Save, FolderOpen, Plus, Trash2, Printer, Sparkles,
@@ -97,6 +98,8 @@ export default function ResumeBuilderPage() {
   const [form, setForm] = useState(INITIAL_STATE);
   const [savedList, setSavedList] = useState([]);
   const [isLoadOpen, setIsLoadOpen] = useState(false);
+  const [dialog, setDialog] = useState(null);
+  const openAlert = (message) => setDialog({ message });
 
   const loadSavedList = useCallback(async () => {
     if (!user) {
@@ -327,7 +330,7 @@ export default function ResumeBuilderPage() {
 
     const previewEl = document.getElementById('resume-a4-sheet');
     if (!previewEl) {
-      alert('저장할 이력서 미리보기 내용을 찾을 수 없습니다.');
+      openAlert('저장할 이력서 미리보기 내용을 찾을 수 없습니다.');
       return;
     }
 
@@ -399,13 +402,13 @@ export default function ResumeBuilderPage() {
 
   const handleSave = async () => {
     if (!user) {
-      alert('회원 전용 기능입니다. 로그인 후 이용해 주세요.');
+      openAlert('회원 전용 기능입니다. 로그인 후 이용해 주세요.');
       showToast('로그인 후 이력서를 저장할 수 있습니다.');
       return;
     }
     if (!form.profile.name.trim()) {
-      alert('성명을 먼저 입력해 주세요.');
-      showToast('성명을 먼저 입력해 주세요.');
+      openAlert('이력서에 성명을 입력해 주세요.');
+      showToast('이력서에 성명을 입력해 주세요.');
       return;
     }
 
@@ -421,7 +424,7 @@ export default function ResumeBuilderPage() {
     });
 
     if (isDuplicate) {
-      alert('이미 동일한 내용의 이력서가 저장되어 있습니다. 제목이나 내용을 수정한 후 저장해 주세요.');
+      openAlert('이미 동일한 내용의 이력서가 저장되어 있습니다. 제목이나 내용을 수정한 후 저장해 주세요.');
       return;
     }
 
@@ -436,9 +439,9 @@ export default function ResumeBuilderPage() {
         projectDesc: form.careers.map((c) => c.company + ' (' + c.role + '): ' + c.duties).join('\n'),
       }));
       await loadSavedList();
-      alert('저장되었습니다.');
+      openAlert('저장되었습니다.');
     } catch (error) {
-      alert(error?.message || '이력서 저장 중 오류가 발생했습니다.');
+      openAlert(error?.message || '이력서 저장 중 오류가 발생했습니다.');
     } finally {
       setIsSaving(false);
     }
@@ -446,7 +449,7 @@ export default function ResumeBuilderPage() {
 
   const handleOpenSavedModal = async () => {
     if (!user) {
-      alert('회원 전용 기능입니다. 로그인 후 이용해 주세요.');
+      openAlert('회원 전용 기능입니다. 로그인 후 이용해 주세요.');
       showToast('로그인 후 내 이력서를 불러올 수 있습니다.');
       return;
     }
@@ -496,17 +499,21 @@ export default function ResumeBuilderPage() {
     })();
   }, [handleSelectSaved, searchParams, setSearchParams, showToast, user, userId]);
 
-  const handleDeleteSaved = async (e, id) => {
+  const handleDeleteSaved = (e, id) => {
     e.stopPropagation();
-    if (!window.confirm('저장된 이력서를 삭제하시겠습니까?')) return;
-    try {
-      await deleteResumeApi(userId, id);
-      if (form.id === id) setForm((prev) => ({ ...prev, id: null }));
-      await loadSavedList();
-      alert('삭제되었습니다.');
-    } catch (error) {
-      alert(error?.message || '이력서 삭제 중 오류가 발생했습니다.');
-    }
+    setDialog({
+      message: '저장된 이력서를 삭제하시겠습니까?',
+      onConfirm: async () => {
+        try {
+          await deleteResumeApi(userId, id);
+          if (form.id === id) setForm((prev) => ({ ...prev, id: null }));
+          await loadSavedList();
+          openAlert('삭제되었습니다.');
+        } catch (error) {
+          openAlert(error?.message || '이력서 삭제 중 오류가 발생했습니다.');
+        }
+      },
+    });
   };
 
   const handleSuggestTitle = async () => {
@@ -520,7 +527,20 @@ export default function ResumeBuilderPage() {
     }
   };
 
+  const hasText = (values) => values.some((v) => String(v || '').trim());
+  const hasResumeContent = Boolean(
+    hasText(Object.values(form.profile || {})) ||
+    (form.educations || []).some((e) => hasText([e.school, e.major, e.period])) ||
+    (form.careers || []).some((c) => hasText([c.company, c.role, c.period, c.duties])) ||
+    (form.activities || []).some((a) => hasText([a.period, a.title, a.content, a.org])) ||
+    (form.certificates || []).some((c) => hasText([c.name, c.date, c.number, c.issuer])) ||
+    hasText([form.military?.period, form.military?.branch, form.military?.specialty, form.military?.rank]) ||
+    (form.programSkills || []).some((p) => hasText([p.name])) ||
+    String(form.summary || '').trim(),
+  );
+
   const handleDiagnose = async () => {
+    if (!hasResumeContent || isDiagnosing) return;
     setIsDiagnosing(true);
     setAppliedPatches({});
     try {
@@ -809,87 +829,91 @@ export default function ResumeBuilderPage() {
       <input ref={customTemplateInputRef} type="file" accept="*/*" onChange={handleCustomTemplateUpload} className="hidden" />
 
       <div className="space-y-4 print:hidden">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div>
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <h1 className="text-2xl font-black text-[#162419]">한글 이력서 작성</h1>
               <span className="px-2.5 py-0.5 rounded-full bg-[#e3f0e5] text-[#2f6f44] text-[11px] font-extrabold">
                 {user ? user.name + '님 연동' : '비로그인 · 저장 회원전용'}
               </span>
             </div>
-            <p className="text-xs text-[#546657] mt-1">
-              기존 이력서를 첨부하거나 항목을 입력하고, AI 교정 진단 및 A4 1페이지 출력을 진행하세요.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={handleOpenSavedModal}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-white hover:bg-[#e3f0e5] text-[#162419] border border-[#b5d9be] rounded-xl text-xs font-extrabold transition cursor-pointer"
-            >
-              <FolderOpen className="w-4 h-4 text-[#2f6f44]" />
-              <span>내 이력서 보관함 {user ? `(${savedList.length})` : ''}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleDownloadLocal}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-white hover:bg-[#e3f0e5] text-[#162419] border border-[#b5d9be] rounded-xl text-xs font-extrabold transition cursor-pointer"
-            >
-              <Download className="w-4 h-4 text-[#2f6f44]" />
-              <span>내 컴퓨터에 저장</span>
-            </button>
 
             <button
               type="button"
               onClick={() => {
-                const previewEl = document.getElementById('resume-a4-sheet')
-                if (previewEl) printWindowContent(previewEl.innerHTML, '이력서 인쇄')
+                const previewEl = document.getElementById('resume-a4-sheet');
+                if (previewEl) printWindowContent(previewEl.innerHTML, '이력서 인쇄');
               }}
-              className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-[#2f6f44] hover:bg-[#245735] text-white rounded-xl text-xs font-extrabold shadow-xs transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-[#2f6f44] hover:bg-[#245735] text-white rounded-xl text-xs font-extrabold shadow-xs transition cursor-pointer shrink-0"
             >
               <Printer className="w-4 h-4" />
               <span>인쇄하기</span>
             </button>
           </div>
+
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <p className="text-xs text-[#546657]">
+              기존 이력서를 첨부하거나 항목을 입력하고, AI 교정 진단 및 A4 1페이지 출력을 진행하세요.
+            </p>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div className="inline-flex items-center bg-white border border-[#b5d9be] rounded-xl p-1 2xl:fixed 2xl:top-40 2xl:right-2 min-[1650px]:right-auto min-[1650px]:left-[calc(50%+39.5rem)] 2xl:z-30 2xl:w-48 2xl:flex-col 2xl:items-stretch 2xl:gap-1.5 2xl:bg-[#fbfdfb] 2xl:border-[#d7e2d8] 2xl:p-2.5 2xl:rounded-2xl 2xl:shadow-xs">
+                <div className="hidden 2xl:flex items-center justify-between gap-2 px-1.5 py-1 text-xs">
+                  <span className="inline-flex items-center gap-1.5 min-w-0 font-extrabold text-[#162419]">
+                    <User className="w-3.5 h-3.5 text-[#2f6f44] shrink-0" />
+                    <span className="truncate">{user ? `${user.name}님` : '회원 전용'}</span>
+                  </span>
+                  <span className="text-[11px] font-bold text-[#2f6f44] shrink-0">
+                    {user ? '연동' : '비로그인'}
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleOpenSavedModal}
+                  className="inline-flex items-center justify-start gap-2 px-3 py-1.5 2xl:py-2.5 bg-transparent 2xl:bg-white hover:bg-[#e3f0e5] text-[#162419] 2xl:border 2xl:border-[#d7e2d8] rounded-lg 2xl:rounded-xl text-xs font-extrabold transition cursor-pointer"
+                >
+                  <FolderOpen className="w-4 h-4 text-[#2f6f44] shrink-0" />
+                  <span>내 이력서 보관함 {user ? `(${savedList.length})` : ''}</span>
+                </button>
+
+                <span className="w-px h-4 bg-[#d7e2d8] mx-0.5 2xl:hidden" aria-hidden="true" />
+
+                <button
+                  type="button"
+                  onClick={handleSave}
+                  disabled={isSaving}
+                  className="inline-flex items-center justify-start gap-2 px-3 py-1.5 2xl:py-2.5 bg-[#f2f8f3] hover:bg-[#e3f0e5] text-[#2f6f44] 2xl:border 2xl:border-[#b5d9be] rounded-lg 2xl:rounded-xl text-xs font-extrabold transition disabled:opacity-60 cursor-pointer"
+                >
+                  <Save className="w-4 h-4 shrink-0" />
+                  <span>{isSaving ? '저장 중…' : '현재 이력서 보관하기'}</span>
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleDownloadLocal}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-white hover:bg-[#e3f0e5] text-[#162419] border border-[#b5d9be] rounded-xl text-xs font-extrabold transition cursor-pointer"
+              >
+                <Download className="w-4 h-4 text-[#2f6f44]" />
+                <span>내 컴퓨터에 저장</span>
+              </button>
+            </div>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
-          <div className="lg:col-span-5 bg-[#fbfdfb] rounded-2xl border border-[#d7e2d8] p-4 flex flex-col justify-between gap-2.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-black text-[#162419] flex items-center gap-1.5">
-                <FileText className="w-4 h-4 text-[#2f6f44]" /> 이력서 제목
-              </span>
-              <button
-                type="button"
-                onClick={handleSuggestTitle}
-                className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#e3f0e5] hover:bg-[#2f6f44] text-[#2f6f44] hover:text-white rounded-lg text-[11px] font-extrabold transition cursor-pointer"
-              >
-                <Wand2 className="w-3 h-3" />
-                <span>AI 타이틀 추천</span>
-              </button>
-            </div>
-            <input
-              type="text"
-              value={form.title}
-              onChange={(e) => setForm((prev) => ({ ...prev, title: e.target.value }))}
-              placeholder="직무 기술 2개 + 정량적 성과가 담긴 이력서 타이틀"
-              className="w-full px-3 py-2 text-xs font-bold text-[#162419] bg-[#f2f6f2] rounded-xl"
-            />
-          </div>
-
-          <div className="lg:col-span-4 bg-[#f2f8f3] rounded-2xl border border-dashed border-[#86c297] p-4 flex flex-col justify-between gap-2.5">
+          <div className="lg:col-span-6 bg-[#e3f0e5] rounded-2xl border-2 border-dashed border-[#2f6f44] p-4 flex flex-col justify-between gap-2.5">
             <div>
               <p className="text-xs font-black text-[#162419]">이력서 및 기업 양식 첨부</p>
-              <p className="text-[11px] text-[#546657] mt-0.5">내 이력서 자동 추출(지원 확장자: .xlsx, .docx, 미지원: .hwp)</p>
+              <p className="text-[11px] text-[#2f6f44] mt-0.5">내 이력서 자동 추출(지원 확장자: .xlsx, .docx, 미지원: .hwp)</p>
             </div>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={isExtracting}
-                className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-white hover:bg-[#e3f0e5] text-[#162419] border border-[#b5d9be] rounded-xl text-xs font-extrabold transition cursor-pointer"
+                className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-white hover:bg-[#f2f8f3] text-[#2f6f44] border border-[#b5d9be] rounded-xl text-xs font-extrabold transition cursor-pointer"
               >
                 <Upload className="w-3.5 h-3.5 text-[#2f6f44]" />
                 <span>{isExtracting ? '분석 중...' : '이력서 첨부'}</span>
@@ -920,53 +944,92 @@ export default function ResumeBuilderPage() {
             )}
           </div>
 
-          <div className="lg:col-span-3 bg-[#fbfdfb] rounded-2xl border border-[#d7e2d8] p-4 flex flex-col justify-between gap-2.5">
+          <div className="lg:col-span-6 bg-[#162419] text-white rounded-2xl border border-[#2f6f44] ring-2 ring-[#2f6f44]/20 shadow-md p-4 flex flex-col justify-between gap-2.5">
             <div>
-              <p className="text-xs font-black text-[#162419]">AI 문장 · 표기 교정</p>
-              <p className="text-[11px] text-[#546657] mt-0.5">오탈자 · 날짜 통일 · 누락 점검</p>
+              <p className="text-xs font-black text-white flex items-center gap-1.5">
+                <Sparkles className="w-4 h-4 text-[#f7d21e]" />
+                <span>AI 문장 · 표기 교정</span>
+              </p>
+              <p className="text-[11px] text-stone-300 mt-0.5">오탈자 · 날짜 통일 · 누락 점검</p>
             </div>
             <button
               type="button"
               onClick={handleDiagnose}
-              disabled={isDiagnosing}
-              className="w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-[#162419] hover:bg-[#2f6f44] text-white rounded-xl text-xs font-extrabold transition cursor-pointer"
+              disabled={isDiagnosing || !hasResumeContent}
+              className="w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-[#2f6f44] hover:bg-[#3a8553] disabled:opacity-50 text-white rounded-xl text-xs font-extrabold shadow-xs transition cursor-pointer disabled:cursor-not-allowed"
             >
               <Sparkles className="w-3.5 h-3.5 text-[#f7d21e]" />
-              <span>{isDiagnosing ? '진단 중...' : 'AI 교정 진단 실행'}</span>
+              <span>{isDiagnosing ? '진단 중...' : '이력서 작성 후 AI 교정 진단 실행'}</span>
             </button>
           </div>
         </div>
-
-        {titleSuggestions.length > 0 && (
-          <div className="bg-[#fbfdfb] rounded-2xl border border-[#b5d9be] p-3.5 space-y-2 text-xs">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-extrabold text-[#2f6f44]">추천 타이틀 클릭 적용:</span>
-              {titleSuggestions.map((sug, i) => (
-                <button
-                  key={i}
-                  type="button"
-                  onClick={() => {
-                    setForm((p) => ({ ...p, title: sug }));
-                    showToast('이력서 타이틀에 반영했습니다.');
-                  }}
-                  className="px-3 py-1 bg-[#e3f0e5] hover:bg-[#2f6f44] text-[#162419] hover:text-white rounded-full font-bold transition cursor-pointer"
-                >
-                  {sug}
-                </button>
-              ))}
-            </div>
-            {recommendedFilename && (
-              <p className="text-[11px] text-[#546657]">
-                <strong className="text-[#2f6f44]">권장 PDF 제출 파일명:</strong>{' '}
-                <code className="bg-[#f2f6f2] px-2 py-0.5 rounded font-bold text-[#162419]">{recommendedFilename}</code>
-              </p>
-            )}
-          </div>
-        )}
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start print:block">
         <div className="xl:col-span-6 space-y-3.5 print:hidden">
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between px-1">
+              <span className="text-xs font-extrabold text-[#162419] flex items-center gap-1.5">
+                ✏️ 이력서 작성하기
+              </span>
+              <span className="text-[11px] text-[#546657]">
+                이력서 제목과 세부 항목을 입력하세요
+              </span>
+            </div>
+
+            <div className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] px-6 py-4 flex flex-col justify-between gap-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-black text-[#162419] flex items-center gap-1.5">
+                <FileText className="w-4 h-4 text-[#2f6f44]" /> 이력서 제목
+              </span>
+              <button
+                type="button"
+                onClick={handleSuggestTitle}
+                className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#e3f0e5] hover:bg-[#2f6f44] text-[#2f6f44] hover:text-white rounded-lg text-[11px] font-extrabold transition cursor-pointer"
+              >
+                <Wand2 className="w-3 h-3" />
+                <span>AI 타이틀 추천</span>
+              </button>
+            </div>
+            <input
+              type="text"
+              value={form.title}
+              onChange={(e) => setForm((prev) => ({ ...prev, title: e.target.value }))}
+              placeholder="직무 기술 2개 + 정량적 성과가 담긴 이력서 타이틀"
+              className="w-full px-3 py-2 text-xs font-bold text-[#162419] bg-[#f2f6f2] rounded-xl"
+            />
+            </div>
+          </div>
+
+          {titleSuggestions.length > 0 && (
+            <div className="bg-[#fbfdfb] rounded-3xl border border-[#b5d9be] px-6 py-4 space-y-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-extrabold text-[#2f6f44]">추천 타이틀 클릭 적용:</span>
+                {titleSuggestions.map((sug, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => {
+                      setForm((p) => ({ ...p, title: sug }));
+                      setTitleSuggestions([]);
+                      setRecommendedFilename('');
+                      showToast('이력서 타이틀에 반영했습니다.');
+                    }}
+                    className="px-3 py-1 bg-[#e3f0e5] hover:bg-[#2f6f44] text-[#162419] hover:text-white rounded-full font-bold transition cursor-pointer"
+                  >
+                    {sug}
+                  </button>
+                ))}
+              </div>
+              {recommendedFilename && (
+                <p className="text-[11px] text-[#546657]">
+                  <strong className="text-[#2f6f44]">권장 PDF 제출 파일명:</strong>{' '}
+                  <code className="bg-[#f2f6f2] px-2 py-0.5 rounded font-bold text-[#162419]">{recommendedFilename}</code>
+                </p>
+              )}
+            </div>
+          )}
+
           <section className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] overflow-hidden">
             <button
               type="button"
@@ -1593,35 +1656,11 @@ export default function ResumeBuilderPage() {
             <div className="bg-[#162419] p-5 text-white flex justify-between items-center">
               <h3 className="text-sm font-black flex items-center gap-2">
                 <FolderOpen className="w-4 h-4 text-[#8fd19e]" />
-                <span>내 이력서 보관함 (회원전용)</span>
+                <span>이력서 보관함 (회원전용)</span>
               </h3>
               <button type="button" onClick={() => setIsLoadOpen(false)} className="text-stone-400 hover:text-white cursor-pointer">
                 <X className="w-5 h-5" />
               </button>
-            </div>
-
-            <div className="p-5 bg-[#e3f0e5]/60 border-b border-[#d7e2d8] space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-black text-[#162419]">현재 작성 중인 이력서 저장</span>
-              </div>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={form.title}
-                  onChange={(e) => setForm((prev) => ({ ...prev, title: e.target.value }))}
-                  placeholder="저장할 이력서 제목 입력"
-                  className="flex-1 px-3 py-2 text-xs bg-white rounded-xl border border-[#b5d9be] focus:outline-none focus:border-[#2f6f44]"
-                />
-                <button
-                  type="button"
-                  onClick={handleSave}
-                  disabled={isSaving}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#2f6f44] hover:bg-[#245735] text-white rounded-xl text-xs font-extrabold transition disabled:opacity-60 cursor-pointer shrink-0"
-                >
-                  <Save className="w-3.5 h-3.5" />
-                  <span>{isSaving ? '저장 중…' : '현재 이력서 저장'}</span>
-                </button>
-              </div>
             </div>
 
             <div className="p-5 space-y-2.5">
@@ -1631,7 +1670,7 @@ export default function ResumeBuilderPage() {
               <div className="max-h-72 overflow-y-auto space-y-2.5 pr-1">
                 {savedList.length === 0 ? (
                   <p className="text-center text-xs text-[#546657] py-10">
-                    저장된 이력서가 없습니다. 위 입력란에 제목을 확인하고 저장해 보세요.
+                    저장된 이력서가 없습니다. '현재 이력서 보관하기' 버튼으로 이력서를 저장해 보세요.
                   </p>
                 ) : (
                   savedList.map((item) => (
@@ -1667,6 +1706,8 @@ export default function ResumeBuilderPage() {
           </div>
         </div>
       )}
+
+      <NoticeDialog dialog={dialog} onClose={() => setDialog(null)} />
     </div>
   );
 }
