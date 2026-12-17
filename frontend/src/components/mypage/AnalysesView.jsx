@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import Icon from '../../Icons.jsx'
-import { BulkDeleteToolbar, dateLabel, ResourceError, SectionHeading } from './shared.jsx'
+import { dateLabel } from '../../utils/dateLabel.js'
+import { BulkDeleteToolbar, ResourceError, SectionHeading } from './shared.jsx'
 
 const statusLabels = {
   matched: '충족',

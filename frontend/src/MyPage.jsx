@@ -3,8 +3,9 @@ import { Link, useNavigate } from 'react-router-dom'
 import { apiRequest } from './api'
 import Icon from './Icons.jsx'
 import AnalysesView from './components/mypage/AnalysesView.jsx'
-import { BulkDeleteToolbar, dateLabel, ResourceError, SectionHeading } from './components/mypage/shared.jsx'
+import { BulkDeleteToolbar, ResourceError, SectionHeading } from './components/mypage/shared.jsx'
 import { deduplicateJobs } from './utils/jobDuplicates.js'
+import { dateLabel } from './utils/dateLabel.js'
 
 const emptyData = { resumes: [], jobs: [], documents: [], analyses: [], interviews: [], trash: [] }
 const profilePhotoKey = (userId) => `goodvibe_profile_photo_${userId || 'account'}`
@@ -16,13 +17,6 @@ const resources = [
   ['interviews', '/interviews'],
   ['trash', '/trash'],
 ]
-
-function dateLabel(value) {
-  if (!value) return '미정'
-  const date = new Date(value.length === 10 ? `${value}T00:00:00` : value)
-  if (Number.isNaN(date.getTime())) return value
-  return new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' }).format(date)
-}
 
 function shortText(value, limit = 170) {
   const text = String(value || '').trim()
@@ -69,15 +63,6 @@ function Avatar({ user, large = false }) {
   const photo = user.photo_url || cachedPhoto
   if (photo) return <img className={`avatar ${large ? 'avatar-large' : ''}`} src={photo} alt={`${user.name} 프로필`} />
   return <span className={`avatar ${large ? 'avatar-large' : ''}`} aria-hidden="true">{user.name?.slice(0, 1) || '나'}</span>
-}
-
-function SectionHeading({ eyebrow, title, description, action }) {
-  return (
-    <div className="page-section-heading">
-      <div><span className="eyebrow">{eyebrow}</span><h2>{title}</h2>{description && <p>{description}</p>}</div>
-      {action}
-    </div>
-  )
 }
 
 function printDocumentPreview() {
@@ -128,28 +113,6 @@ function DocumentPreviewModal({ title, subtitle, onClose, children, variant = ''
       </header>
       <div className="document-preview-body">{children}</div>
     </section>
-  </div>
-}
-
-function ResourceError({ error, onRetry }) {
-  if (!error) return null
-  return <div className="resource-error"><Icon name="alert" size={17} /><span>{error}</span>{onRetry && <button type="button" onClick={onRetry}>다시 불러오기</button>}</div>
-}
-
-function BulkDeleteToolbar({ items, selectedIds, setSelectedIds, onDeleteMany, label }) {
-  if (!items.length) return null
-  const allSelected = items.length > 0 && items.every((item) => selectedIds.includes(item.id))
-  const deleteSelected = async () => {
-    if (await onDeleteMany(selectedIds, label)) setSelectedIds([])
-  }
-  const deleteAll = async () => {
-    if (await onDeleteMany(items.map((item) => item.id), label)) setSelectedIds([])
-  }
-  return <div className="bulk-delete-toolbar">
-    <label className="bulk-select-all"><input type="checkbox" checked={allSelected} onChange={(event) => setSelectedIds(event.target.checked ? items.map((item) => item.id) : [])} /><span>모두 선택</span></label>
-    <span className="bulk-delete-count">{selectedIds.length ? `선택된 항목 ${selectedIds.length}개` : '항목을 선택해 관리하세요'}</span>
-    <div className="bulk-delete-actions"><button type="button" disabled={!selectedIds.length} onClick={() => void deleteSelected()}>선택 삭제</button>
-    <button type="button" className="bulk-delete-all" onClick={() => void deleteAll()}>전체 삭제</button></div>
   </div>
 }
 

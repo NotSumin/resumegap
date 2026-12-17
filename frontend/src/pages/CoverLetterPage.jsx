@@ -5,7 +5,9 @@ import {
   Trash2,
   Copy,
   Check,
+  Upload,
   UploadCloud,
+  Sparkles,
   Star,
   Lightbulb,
   Printer,
@@ -15,10 +17,12 @@ import {
   X,
   Loader2,
   Download,
+  User,
 } from 'lucide-react';
 import { useCareer } from '../App';
 import CoverLetterCoachSidebar from './CoverLetterCoachSidebar';
 import CoverLetterPreviewModal from './CoverLetterPreviewModal';
+import NoticeDialog from '../components/NoticeDialog';
 import { OPTIONAL_PRESETS, WRITING_HINTS } from './coverLetterHints';
 import { apiRequest, apiUpload } from '../api.js';
 
@@ -114,6 +118,8 @@ export default function CoverLetterPage() {
   const [pageError, setPageError] = useState('');
   const [savedCoverLetters, setSavedCoverLetters] = useState([]);
   const [isLoadOpen, setIsLoadOpen] = useState(false);
+  const [dialog, setDialog] = useState(null);
+  const openAlert = (message) => setDialog({ message });
   const textAreaRefs = useRef({});
 
   const loadSavedCoverLetters = useCallback(async () => {
@@ -190,7 +196,7 @@ export default function CoverLetterPage() {
 
   const handleOpenSavedModal = async () => {
     if (!user) {
-      alert('회원 전용 기능입니다. 로그인 후 이용해 주세요.');
+      openAlert('회원 전용 기능입니다. 로그인 후 이용해 주세요.');
       return;
     }
     await loadSavedCoverLetters();
@@ -222,30 +228,31 @@ export default function CoverLetterPage() {
     setIsLoadOpen(false);
     showToast?.(`'${group.title || '자기소개서'}' 자소서를 불러왔습니다. 저장하면 덮어씁니다.`);
   };
-  const handleDeleteCoverLetterGroup = async (e, group) => {
+  const handleDeleteCoverLetterGroup = (e, group) => {
     e.stopPropagation();
-    if (!window.confirm(`'${group.title || '제목 없는 자기소개서'}' 자소서를 삭제하시겠습니까?`)) {
-      return;
-    }
+    setDialog({
+      message: `'${group.title || '제목 없는 자기소개서'}' 자소서를 삭제하시겠습니까?`,
+      onConfirm: async () => {
+        try {
+          for (const doc of group.documents) {
+            await apiRequest(`/documents/${encodeURIComponent(doc.id)}`, {
+              method: 'DELETE',
+            });
+          }
 
-    try {
-      for (const doc of group.documents) {
-        await apiRequest(`/documents/${encodeURIComponent(doc.id)}`, {
-          method: 'DELETE',
-        });
-      }
+          const deletedIds = new Set(group.documents.map((doc) => doc.id));
+          if (Object.values(documentIds).some((id) => deletedIds.has(id))) {
+            setDocumentIds({});
+            setCoverLetterGroupId(createCoverLetterGroupId());
+          }
 
-      const deletedIds = new Set(group.documents.map((doc) => doc.id));
-      if (Object.values(documentIds).some((id) => deletedIds.has(id))) {
-        setDocumentIds({});
-        setCoverLetterGroupId(createCoverLetterGroupId());
-      }
-
-      await loadSavedCoverLetters();
-      alert('삭제되었습니다.');
-    } catch (error) {
-      alert(error?.message || '자소서 삭제 중 오류가 발생했습니다.');
-    }
+          await loadSavedCoverLetters();
+          openAlert('삭제되었습니다.');
+        } catch (error) {
+          openAlert(error?.message || '자소서 삭제 중 오류가 발생했습니다.');
+        }
+      },
+    });
   };
 
   const handleUpdateContent = (id, newText) => {
@@ -425,7 +432,7 @@ export default function CoverLetterPage() {
   const handleDownloadLocal = async () => {
     const filled = items.filter((item) => item.question.trim() || item.content.trim());
     if (!filled.length || filled.every((item) => !item.content.trim())) {
-      alert('저장할 자소서 내용을 먼저 작성해 주세요.');
+      openAlert('저장할 자소서 내용을 먼저 작성해 주세요.');
       return;
     }
 
@@ -638,20 +645,20 @@ export default function CoverLetterPage() {
 
   const saveDocuments = async () => {
     if (!user) {
-      alert('회원 전용 기능입니다. 로그인 후 이용해 주세요.');
+      openAlert('회원 전용 기능입니다. 로그인 후 이용해 주세요.');
       return;
     }
 
     const filled = items.filter((item) => item.question.trim() && item.content.trim());
     if (!filled.length) {
-      alert('저장할 자소서 문항을 먼저 작성해 주세요.');
+      openAlert('저장할 자소서 문항을 먼저 작성해 주세요.');
       return;
     }
 
     const trimmedCoverLetterTitle =
       coverLetterTitle.trim() || sharedData?.targetCompany?.trim() || '';
     if (!trimmedCoverLetterTitle) {
-      alert('자기소개서 제목에 기업명을 입력해 주세요.');
+      openAlert('자기소개서 제목에 기업명을 입력해 주세요.');
       return;
     }
 
@@ -681,7 +688,7 @@ export default function CoverLetterPage() {
     });
 
     if (isDuplicate) {
-      alert('이미 동일한 내용의 자기소개서가 저장되어 있습니다. 제목이나 내용을 수정한 후 저장해 주세요.');
+      openAlert('이미 동일한 내용의 자기소개서가 저장되어 있습니다. 제목이나 내용을 수정한 후 저장해 주세요.');
       return;
     }
 
@@ -710,9 +717,9 @@ export default function CoverLetterPage() {
       setCoverLetterGroupId(newGroupId);
       setDocumentIds(nextIds);
       await loadSavedCoverLetters();
-      alert('저장되었습니다.');
+      openAlert('저장되었습니다.');
     } catch (error) {
-      alert(error.message || '자소서를 저장하지 못했습니다.');
+      openAlert(error.message || '자소서를 저장하지 못했습니다.');
     } finally {
       setIsSaving(false);
     }
@@ -764,44 +771,73 @@ export default function CoverLetterPage() {
           </div>
         </div>
       )}
-      <div className="flex flex-wrap justify-between items-center gap-4 print:hidden">
-        <div>
+      <div className="space-y-2.5 print:hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-extrabold text-[#162419]">자소서 · 맞춤법 코칭</h1>
-          <p className="text-xs text-[#546657] mt-1">
-            자소서 파일을 첨부하거나 작성 힌트를 활용해 필수 항목을 완성하고, 우측에서 일반 맞춤법·문장 교정 및 출력을 진행하세요.
-          </p>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={handleOpenSavedModal}
-            disabled={isLoadingSavedGroup}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-white hover:bg-[#e3f0e5] text-[#162419] border border-[#b5d9be] rounded-xl text-xs font-extrabold transition disabled:opacity-60 cursor-pointer"
-          >
-            <FolderOpen className="w-4 h-4 text-[#2f6f44]" />
-            <span>
-              {isLoadingSavedGroup
-                ? '불러오는 중…'
-                : `내 자소서 보관함 (${savedCoverLetters.length})`}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={handleDownloadLocal}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-white hover:bg-[#e3f0e5] text-[#162419] border border-[#b5d9be] rounded-xl text-xs font-extrabold transition cursor-pointer"
-          >
-            <Download className="w-4 h-4 text-[#2f6f44]" />
-            <span>내 컴퓨터에 저장</span>
-          </button>
           <button
             type="button"
             onClick={() => setIsPreviewOpen(true)}
-            className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-[#2f6f44] hover:bg-[#245735] text-white rounded-xl text-xs font-extrabold shadow-sm transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-[#2f6f44] hover:bg-[#245735] text-white rounded-xl text-xs font-extrabold shadow-sm transition cursor-pointer shrink-0"
           >
             <Printer className="w-4 h-4" />
             <span>인쇄하기</span>
           </button>
+        </div>
+
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <p className="text-xs text-[#546657]">
+            자소서 파일을 첨부하거나 작성 힌트를 활용해 필수 항목을 완성하고, 우측에서 일반 맞춤법·문장 교정 및 출력을 진행하세요.
+          </p>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="inline-flex items-center bg-white border border-[#b5d9be] rounded-xl p-1 2xl:fixed 2xl:top-40 2xl:right-2 min-[1650px]:right-auto min-[1650px]:left-[calc(50%+39.5rem)] 2xl:z-30 2xl:w-48 2xl:flex-col 2xl:items-stretch 2xl:gap-1.5 2xl:bg-[#fbfdfb] 2xl:border-[#d7e2d8] 2xl:p-2.5 2xl:rounded-2xl 2xl:shadow-xs">
+              <div className="hidden 2xl:flex items-center justify-between gap-2 px-1.5 py-1 text-xs">
+                <span className="inline-flex items-center gap-1.5 min-w-0 font-extrabold text-[#162419]">
+                  <User className="w-3.5 h-3.5 text-[#2f6f44] shrink-0" />
+                  <span className="truncate">{user ? `${user.name}님` : '회원 전용'}</span>
+                </span>
+                <span className="text-[11px] font-bold text-[#2f6f44] shrink-0">
+                  {user ? '연동' : '비로그인'}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleOpenSavedModal}
+                disabled={isLoadingSavedGroup}
+                className="inline-flex items-center justify-start gap-2 px-3 py-1.5 2xl:py-2.5 bg-transparent 2xl:bg-white hover:bg-[#e3f0e5] text-[#162419] 2xl:border 2xl:border-[#d7e2d8] rounded-lg 2xl:rounded-xl text-xs font-extrabold transition disabled:opacity-60 cursor-pointer"
+              >
+                <FolderOpen className="w-4 h-4 text-[#2f6f44] shrink-0" />
+                <span>
+                  {isLoadingSavedGroup
+                    ? '불러오는 중…'
+                    : `내 자소서 보관함 (${savedCoverLetters.length})`}
+                </span>
+              </button>
+
+              <span className="w-px h-4 bg-[#d7e2d8] mx-0.5 2xl:hidden" aria-hidden="true" />
+
+              <button
+                type="button"
+                onClick={saveDocuments}
+                disabled={isSaving}
+                className="inline-flex items-center justify-start gap-2 px-3 py-1.5 2xl:py-2.5 bg-[#f2f8f3] hover:bg-[#e3f0e5] text-[#2f6f44] 2xl:border 2xl:border-[#b5d9be] rounded-lg 2xl:rounded-xl text-xs font-extrabold transition disabled:opacity-60 cursor-pointer"
+              >
+                <Save className="w-4 h-4 shrink-0" />
+                <span>{isSaving ? '저장 중…' : '현재 자소서 보관하기'}</span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleDownloadLocal}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-white hover:bg-[#e3f0e5] text-[#162419] border border-[#b5d9be] rounded-xl text-xs font-extrabold transition cursor-pointer"
+            >
+              <Download className="w-4 h-4 text-[#2f6f44]" />
+              <span>내 컴퓨터에 저장</span>
+            </button>
+          </div>
         </div>
       </div>
       {!user?.id && <p className="-mt-4 rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-xs leading-5 text-emerald-900">비회원 자소서는 이 브라우저의 임시 보관함에 저장됩니다. 24시간 이상 이용하지 않거나 백엔드 서버가 재시작되면 사라질 수 있으니, 계속 보관하려면 로그인해 주세요.</p>}
@@ -811,40 +847,63 @@ export default function CoverLetterPage() {
           {pageError}
         </p>
       )}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start print:hidden">
-        <div className="lg:col-span-8 space-y-5">
-          <label className="block border-2 border-dashed border-[#2f6f44] bg-[#e3f0e5] hover:bg-[#d5e8d8] rounded-2xl p-4 cursor-pointer transition">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 bg-[#2f6f44] text-white rounded-xl shrink-0">
-                  <UploadCloud className="w-5 h-5" />
-                </div>
-                <div>
-                  <p className="text-xs font-extrabold text-[#162419]">
-                    {isParsing
-                      ? `⏳ 파일 분석 중: ${uploadedFile}`
-                      : uploadedFile
-                        ? `✅ 첨부된 파일: ${uploadedFile}`
-                        : '기존 자기소개서 파일 첨부하기 (.xlsx, .docx, .txt)'}
-                  </p>
-                  <p className="text-[11px] text-[#2f6f44] mt-0.5">
-                    파일을 읽어 문항 제목이 확인되면 지원 동기·직무 경험·성장과정으로 바로 분류합니다
-                  </p>
-                </div>
-              </div>
-              <span className="px-3.5 py-2 bg-white text-[#2f6f44] font-extrabold text-xs rounded-xl border border-[#b5d9be] shrink-0">
-                {isParsing ? '파일 읽는 중...' : '파일 첨부'}
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 print:hidden">
+        <label className="lg:col-span-6 bg-[#e3f0e5] hover:bg-[#d5e8d8] rounded-2xl border-2 border-dashed border-[#2f6f44] p-4 flex flex-col justify-between gap-2.5 cursor-pointer transition">
+          <div>
+            <p className="text-xs font-black text-[#162419]">
+              {isParsing
+                ? `⏳ 파일 분석 중: ${uploadedFile}`
+                : uploadedFile
+                  ? `✅ 첨부된 파일: ${uploadedFile}`
+                  : '기존 자기소개서 파일 첨부하기 (.xlsx, .docx, .txt)'}
+            </p>
+            <p className="text-[11px] text-[#2f6f44] mt-0.5">
+              파일을 읽어 문항 제목이 확인되면 지원 동기·직무 경험·성장과정으로 바로 분류합니다
+            </p>
+          </div>
+          <span className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-white hover:bg-[#f2f8f3] text-[#2f6f44] border border-[#b5d9be] rounded-xl text-xs font-extrabold transition">
+            <Upload className="w-3.5 h-3.5 text-[#2f6f44]" />
+            <span>{isParsing ? '파일 읽는 중...' : '파일 첨부'}</span>
+          </span>
+          <input
+            type="file"
+            accept=".xlsx,.docx,.txt"
+            disabled={isParsing}
+            onChange={handleFileUpload}
+            className="hidden"
+          />
+        </label>
+
+        <div className="lg:col-span-6 bg-[#162419] text-white rounded-2xl border border-[#2f6f44] ring-2 ring-[#2f6f44]/20 shadow-md p-4 flex flex-col justify-between gap-2.5">
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-black text-white flex items-center gap-1.5">
+                <Sparkles className="w-4 h-4 text-[#f7d21e]" />
+                <span>AI 맞춤법 · 문장 코치</span>
+              </p>
+              <span className="text-[11px] font-bold text-[#9be0b0] truncate max-w-[50%]">
+                대상: {activeItem?.question}
               </span>
             </div>
-            <input
-              type="file"
-              accept=".xlsx,.docx,.txt"
-              disabled={isParsing}
-              onChange={handleFileUpload}
-              className="hidden"
-            />
-          </label>
+            <p className="text-[11px] text-stone-300 mt-0.5">
+              선택한 문항의 맞춤법·띄어쓰기·문장 표현을 점검하고 원하는 부분만 골라 반영하세요
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleRunCoaching}
+            disabled={isCoaching || !activeItem?.content.trim()}
+            className="w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-[#2f6f44] hover:bg-[#3a8553] disabled:opacity-50 text-white rounded-xl text-xs font-extrabold shadow-xs transition cursor-pointer disabled:cursor-not-allowed"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-[#f7d21e]" />
+            <span>{isCoaching ? '맞춤법 및 문장 분석 중...' : '선택 문항 맞춤법 · 문장 다듬기 실행'}</span>
+          </button>
+        </div>
+      </div>
 
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start print:hidden">
+        <div className="lg:col-span-8 space-y-5">
           <div className="bg-[#fbfdfb] rounded-2xl border border-[#d7e2d8] hover:border-[#b5d9be] transition p-5">
             <div className="flex flex-col gap-3.5">
               <div className="flex min-w-0 flex-1 flex-col gap-3.5">
@@ -1035,9 +1094,7 @@ export default function CoverLetterPage() {
 
         <CoverLetterCoachSidebar
           activeItem={activeItem}
-          isCoaching={isCoaching}
           coachResult={coachResult}
-          onRunCoaching={handleRunCoaching}
           onLocateEdit={handleLocateEdit}
           onApplySingleEdit={handleApplySingleEdit}
           onApplyAllEdits={handleApplyAllEdits}
@@ -1095,32 +1152,6 @@ export default function CoverLetterPage() {
               </button>
             </div>
 
-            {/* 1. 현재 작성 중인 자소서 저장 영역 */}
-            <div className="p-5 bg-[#e3f0e5]/60 border-b border-[#d7e2d8] space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-black text-[#162419]">현재 작성 중인 자소서 저장</span>
-              </div>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={coverLetterTitle}
-                  onChange={(e) => setCoverLetterTitle(e.target.value)}
-                  placeholder="저장할 자소서 제목(기업명) 입력"
-                  className="flex-1 px-3 py-2 text-xs bg-white rounded-xl border border-[#b5d9be] focus:outline-none focus:border-[#2f6f44]"
-                />
-                <button
-                  type="button"
-                  onClick={saveDocuments}
-                  disabled={isSaving}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#2f6f44] hover:bg-[#245735] text-white rounded-xl text-xs font-extrabold transition disabled:opacity-60 cursor-pointer shrink-0"
-                >
-                  <Save className="w-3.5 h-3.5" />
-                  <span>{isSaving ? '저장 중…' : '현재 자소서 저장'}</span>
-                </button>
-              </div>
-            </div>
-
-            {/* 2. 저장된 내 자소서 목록 영역 */}
             <div className="p-5 space-y-2.5">
               <p className="text-xs font-black text-[#162419]">
                 저장된 내 자소서 ({savedCoverLetters.length})
@@ -1128,7 +1159,7 @@ export default function CoverLetterPage() {
               <div className="max-h-72 overflow-y-auto space-y-2.5 pr-1">
                 {savedCoverLetters.length === 0 ? (
                   <p className="text-center text-xs text-[#546657] py-10">
-                    저장된 자소서가 없습니다. 위 입력란에 제목을 적고 저장해 보세요.
+                    저장된 자소서가 없습니다. &apos;현재 자소서 보관하기&apos; 버튼으로 자소서를 저장해 보세요.
                   </p>
                 ) : (
                   savedCoverLetters.map((group) => (
@@ -1167,6 +1198,8 @@ export default function CoverLetterPage() {
           </div>
         </div>
       )}
+
+      <NoticeDialog dialog={dialog} onClose={() => setDialog(null)} />
     </div>
   );
 }
