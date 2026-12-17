@@ -640,6 +640,7 @@ export default function InterviewPage({ user, onLogin }) {
   return (
     <main className={`interview-page mx-auto max-w-7xl space-y-3 ${stage === 'setup' ? 'pb-3' : 'interview-page-active pb-0'}`}>
       <header className="mb-4">
+        {stage === 'setup' && <>
         <div className="relative flex flex-wrap items-center justify-between gap-3">
           <div className="max-w-2xl">
             <div className="mb-1.5 inline-flex items-center gap-2 rounded-full bg-white/90 px-2.5 py-1 text-[10px] font-bold text-emerald-800 shadow-sm"><Mic2 className="h-3.5 w-3.5" /> GOODVIBE · 면접 연습실</div>
@@ -649,7 +650,8 @@ export default function InterviewPage({ user, onLogin }) {
           </div>
         </div>
 
-      </header>
+        </>}
+            </header>
       {stage === 'setup' && <section className="rounded-2xl border border-slate-200 bg-[#f6f8fb] p-4"><h3 className="flex items-center gap-1.5 text-xs font-extrabold text-slate-900"><Clock3 className="h-3.5 w-3.5 text-emerald-700" />진행 방식</h3><ol className="mt-2.5 grid grid-cols-3 gap-2">{[['질문에 답하기', '선택한 공고와 이력서 내용을 바탕으로 답해요.'], ['꼬리 질문 받기', '답변에서 역할·판단 근거를 더 확인해요.'], ['계속 이어가기', '직접 종료할 때까지 질문과 코칭이 이어져요.']].map(([title, text], index) => <li key={title} className="min-w-0 rounded-xl border border-slate-200/80 bg-white/80 p-2.5"><div className="flex items-center gap-1.5"><span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-[9px] font-black text-emerald-700">{index + 1}</span><p className="min-w-0 text-[10px] font-bold text-slate-800">{title}</p></div><p className="mt-1.5 text-[9px] leading-4 text-slate-500">{text}</p></li>)}</ol><p className="mt-2 rounded-lg bg-white p-2 text-[9px] leading-4 text-slate-500">답변을 저장하고 본인 역할과 결과 근거를 점검합니다.</p></section>}
 
       {notice && <div role="status" className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"><CircleHelp className="mt-0.5 h-4 w-4 shrink-0" /><span>{notice}</span><button type="button" className="ml-auto" onClick={() => setNotice('')} aria-label="안내 닫기"><X className="h-4 w-4" /></button></div>}
@@ -721,7 +723,7 @@ export default function InterviewPage({ user, onLogin }) {
         </div>
 
         <aside className="space-y-4">
-          <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="flex items-center gap-2 text-sm font-extrabold text-slate-900"><BriefcaseBusiness className="h-4 w-4 text-emerald-700" />이번 연습</h2><dl className="mt-4 space-y-3 text-xs"><div><dt className="text-slate-400">면접 유형</dt><dd className="mt-1 font-bold text-slate-800">{selectedMode.label}</dd></div><div><dt className="text-slate-400">채용 공고</dt><dd className="mt-1 font-bold text-slate-800">{job ? `${job.company} · ${job.title}` : '선택 안 함'}</dd></div><div><dt className="text-slate-400">이력서</dt><dd className="mt-1 font-bold text-slate-800">{resume?.headline || resume?.name || '선택 안 함'}</dd></div>{interview?.created_at && <div><dt className="text-slate-400">시작 시간</dt><dd className="mt-1 font-bold text-slate-800">{formatDate(interview.created_at)}</dd></div>}</dl></section>
+          <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="flex items-center gap-2 text-sm font-extrabold text-slate-900"><BriefcaseBusiness className="h-4 w-4 text-emerald-700" />이번 연습</h2><dl className="mt-4 space-y-3 text-xs"><div><dt className="text-slate-400">면접 유형</dt><dd className="mt-1 font-bold text-slate-800">{selectedMode.label}</dd></div><div><dt className="text-slate-400">이력서</dt><dd className="mt-1 font-bold text-slate-800">{resume?.headline || resume?.name || '선택 안 함'}</dd></div>{interview?.created_at && <div><dt className="text-slate-400">시작 시간</dt><dd className="mt-1 font-bold text-slate-800">{formatDate(interview.created_at)}</dd></div>}</dl></section>
       {stage !== 'setup' && <section className="rounded-3xl border border-emerald-100 bg-gradient-to-r from-[#f1fbf5] via-white to-[#f7f4ff] p-4 sm:p-5">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div><p className="text-[10px] font-extrabold tracking-[0.14em] text-emerald-700">ANSWER GUIDE</p><h2 className="mt-1 text-sm font-extrabold text-slate-900">답변이 막힐 때는 세 단계로 정리해 보세요</h2></div>
