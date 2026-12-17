@@ -858,7 +858,7 @@ export default function ResumeBuilderPage() {
                 <div className="hidden 2xl:flex items-center justify-between gap-2 px-1.5 py-1 text-xs">
                   <span className="inline-flex items-center gap-1.5 min-w-0 font-extrabold text-[#162419]">
                     <User className="w-3.5 h-3.5 text-[#2f6f44] shrink-0" />
-                    <span className="truncate">{user ? `${user.name}님` : '회원 전용'}</span>
+                    <span className="whitespace-normal break-words">{user ? `${user.name}님` : '회원 전용'}</span>
                   </span>
                   <span className="text-[11px] font-bold text-[#2f6f44] shrink-0">
                     {user ? '연동' : '비로그인'}
@@ -927,7 +927,7 @@ export default function ResumeBuilderPage() {
 
             {customTemplateFile && (
               <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 bg-white rounded-lg border border-[#b5d9be] text-[11px]">
-                <span className="font-bold text-[#2f6f44] truncate">
+                <span className="font-bold text-[#2f6f44] whitespace-normal break-words">
                   적용 양식: {customTemplateFile.name}
                 </span>
                 <button
@@ -1677,8 +1677,8 @@ export default function ResumeBuilderPage() {
                       className="p-4 bg-[#f2f6f2] hover:bg-[#e3f0e5] rounded-2xl border border-[#d7e2d8] flex justify-between items-center cursor-pointer transition"
                     >
                       <div className="flex-1 min-w-0">
-                    <p className="text-sm font-black text-[#162419] truncate" title={item.title}>{item.title}</p>
-                    <p className="text-xs text-[#546657] mt-0.5 truncate">
+                    <p className="text-sm font-black text-[#162419] whitespace-normal break-words" title={item.title}>{item.title}</p>
+                    <p className="text-xs text-[#546657] mt-0.5 whitespace-normal break-words">
                       {item.profile?.name || '이름 미입력'} · {item.profile?.targetRole || '직무 미지정'}
                     </p>
                   </div>

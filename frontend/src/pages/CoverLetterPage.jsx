@@ -795,7 +795,7 @@ export default function CoverLetterPage() {
               <div className="hidden 2xl:flex items-center justify-between gap-2 px-1.5 py-1 text-xs">
                 <span className="inline-flex items-center gap-1.5 min-w-0 font-extrabold text-[#162419]">
                   <User className="w-3.5 h-3.5 text-[#2f6f44] shrink-0" />
-                  <span className="truncate">{user ? `${user.name}님` : '회원 전용'}</span>
+                  <span className="whitespace-normal break-words">{user ? `${user.name}님` : '회원 전용'}</span>
                 </span>
                 <span className="text-[11px] font-bold text-[#2f6f44] shrink-0">
                   {user ? '연동' : '비로그인'}
@@ -882,7 +882,7 @@ export default function CoverLetterPage() {
                 <Sparkles className="w-4 h-4 text-[#f7d21e]" />
                 <span>AI 맞춤법 · 문장 코치</span>
               </p>
-              <span className="text-[11px] font-bold text-[#9be0b0] truncate max-w-[50%]">
+              <span className="text-[11px] font-bold text-[#9be0b0] whitespace-normal break-words max-w-[50%]">
                 대상: {activeItem?.question}
               </span>
             </div>
@@ -1126,7 +1126,7 @@ export default function CoverLetterPage() {
                 첨부한 문서를 읽고 지원 동기·직무 경험·성장과정 항목으로 자동 분류하고 있습니다.
               </p>
               {uploadedFile && (
-                <p className="text-[11px] font-bold text-[#2f6f44] bg-[#e3f0e5] px-3 py-1.5 rounded-xl truncate">
+                <p className="text-[11px] font-bold text-[#2f6f44] bg-[#e3f0e5] px-3 py-1.5 rounded-xl whitespace-normal break-words">
                   {uploadedFile}
                 </p>
               )}
@@ -1169,10 +1169,10 @@ export default function CoverLetterPage() {
                       className="p-4 bg-[#f2f6f2] hover:bg-[#e3f0e5] rounded-2xl border border-[#d7e2d8] flex justify-between items-center cursor-pointer transition"
                     >
                       <div className="flex-1 min-w-0">
-<p className="text-sm font-black text-[#162419] truncate" title={group.title || '제목 없는 자기소개서'}>
+<p className="text-sm font-black text-[#162419] whitespace-normal break-words" title={group.title || '제목 없는 자기소개서'}>
   {group.title || '제목 없는 자기소개서'}
 </p>
-                        <p className="text-xs text-[#546657] mt-0.5 truncate">
+                        <p className="text-xs text-[#546657] mt-0.5 whitespace-normal break-words">
                           {group.documents.length}개 문항
                           {group.savedAt ? ` · ${new Date(group.savedAt).toLocaleDateString('ko-KR')}` : ''}
                         </p>
