@@ -1,7 +1,8 @@
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    PATH="/root/.cargo/bin:${PATH}"
 
 WORKDIR /app
 
@@ -10,7 +11,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       libreoffice-calc \
       fonts-nanum \
       fontconfig \
-    && rm -rf /var/lib/apt/lists/*
+      build-essential \
+      curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
 
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
