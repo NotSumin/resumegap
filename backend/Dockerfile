@@ -12,6 +12,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       fonts-nanum \
       fontconfig \
       build-essential \
+      cmake \
       curl \
     && rm -rf /var/lib/apt/lists/* \
     && curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
