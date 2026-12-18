@@ -1,5 +1,6 @@
 from datetime import date, datetime, timezone
 from pathlib import Path
+import sqlite3
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Request
