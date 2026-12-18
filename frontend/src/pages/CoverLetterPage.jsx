@@ -158,7 +158,7 @@ export default function CoverLetterPage() {
         return;
       }
       const header = document.querySelector('.main-navigation-header');
-      const topOffset = (header ? header.getBoundingClientRect().bottom : 76) + 16;
+      const topOffset = (header ? header.getBoundingClientRect().bottom : 76) + 12;
       const rect = col.getBoundingClientRect();
 
       if (rect.top < topOffset) {
@@ -167,10 +167,13 @@ export default function CoverLetterPage() {
           top: `${topOffset}px`,
           left: `${rect.left}px`,
           width: `${rect.width}px`,
+          height: `calc(100vh - ${topOffset + 16}px)`,
           zIndex: 20,
         });
       } else {
-        setCoachFixedStyle(null);
+        setCoachFixedStyle({
+          height: `calc(100vh - ${Math.max(rect.top, topOffset) + 16}px)`,
+        });
       }
     };
 
@@ -181,7 +184,7 @@ export default function CoverLetterPage() {
       window.removeEventListener('scroll', updatePosition);
       window.removeEventListener('resize', updatePosition);
     };
-  }, []);
+  }, [coachResult]);
 
   const loadSavedCoverLetters = useCallback(async () => {
     try {
@@ -862,7 +865,6 @@ export default function CoverLetterPage() {
       setIsSaving(false);
     }
   };
-
   return (
     <div className="space-y-6 pb-16 print:pb-0 print:space-y-0">
       {/* 자소서 파일 분석 중 팝업창 */}
@@ -891,9 +893,9 @@ export default function CoverLetterPage() {
         </div>
       )}
 
-      {/* 상단 제목 및 버튼 영역 (ResumeBuilderPage와 동일한 구조) */}
+      {/* 상단 제목 및 버튼 영역 (내 컴퓨터에 저장 아래 가로 구분선 적용) */}
       <div className="space-y-4 print:hidden">
-        <div className="space-y-2.5">
+        <div className="space-y-2.5 border-b border-[#d7e2d8] pb-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <h1 className="text-2xl font-black text-[#162419]">자기소개서 작성</h1>
@@ -905,7 +907,7 @@ export default function CoverLetterPage() {
               className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-[#2f6f44] hover:bg-[#245735] text-white rounded-xl text-xs font-extrabold shadow-xs transition cursor-pointer shrink-0 whitespace-nowrap"
             >
               <Printer className="w-4 h-4" />
-              <span>미리보기 /인쇄</span>
+              <span>미리보기</span>
             </button>
           </div>
 
@@ -966,84 +968,21 @@ export default function CoverLetterPage() {
             {pageError}
           </p>
         )}
-
-        {/* 상단 2단 액션 박스 (ResumeBuilderPage와 동일한 높이·패딩·테두리) */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
-          <label className="lg:col-span-6 bg-[#e3f0e5] hover:bg-[#d5e8d8] rounded-2xl border-2 border-dashed border-[#2f6f44] p-4 flex flex-col justify-between gap-2.5 cursor-pointer transition">
-            <div>
-              <p className="text-xs font-black text-[#162419]">
-                {isParsing
-                  ? `⏳ 파일 분석 중: ${uploadedFile}`
-                  : uploadedFile
-                    ? `✅ 첨부된 파일: ${uploadedFile}`
-                    : '기존 자기소개서 파일 첨부하기 (.xlsx, .docx, .txt)'}
-              </p>
-              <p className="text-[11px] text-[#2f6f44] mt-0.5">
-                파일을 읽어 문항 제목이 확인되면 지원 동기·직무 경험·성장과정으로 바로 분류합니다
-              </p>
-            </div>
-            <span className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-white hover:bg-[#f2f8f3] text-[#2f6f44] border border-[#b5d9be] rounded-xl text-xs font-extrabold transition">
-              <Upload className="w-3.5 h-3.5 text-[#2f6f44]" />
-              <span>{isParsing ? '파일 읽는 중...' : '파일 첨부'}</span>
-            </span>
-            <input
-              type="file"
-              accept=".xlsx,.docx,.txt"
-              disabled={isParsing}
-              onChange={handleFileUpload}
-              className="hidden"
-            />
-          </label>
-
-          <div className="lg:col-span-6 bg-[#162419] text-white rounded-2xl border border-[#2f6f44] ring-2 ring-[#2f6f44]/20 shadow-md p-4 flex flex-col justify-between gap-2.5">
-            <div>
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-black text-white flex items-center gap-1.5">
-                  <Sparkles className="w-4 h-4 text-[#f7d21e]" />
-                  <span>AI 맞춤법 · 역량 · 문항 코치</span>
-                </p>
-                <span className="text-[11px] font-bold text-[#9be0b0] truncate max-w-[50%]">
-                  대상: {activeItem?.question}
-                </span>
-              </div>
-              <p className="text-[11px] text-stone-300 mt-0.5">
-                선택한 문항의 맞춤법·표현 교정과 3대 역량(태도·간접·직접)·평가 기준 충족 여부를 진단합니다
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={handleRunCoaching}
-              disabled={isCoaching || !activeItem?.content.trim()}
-              className="w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-[#2f6f44] hover:bg-[#3a8553] disabled:opacity-50 text-white rounded-xl text-xs font-extrabold shadow-xs transition cursor-pointer disabled:cursor-not-allowed"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-[#f7d21e]" />
-              <span>{isCoaching ? '역량 및 문장 분석 중...' : '선택 문항 AI 코칭 실행'}</span>
-            </button>
-          </div>
-        </div>
       </div>
 
-      {/* 본문 2단 영역: 자소서 작성하기(2/3 = lg:col-span-8) : AI 코칭 및 역량 진단(1/3 = lg:col-span-4, 틀고정) */}
+      {/* 본문 2단 영역: 좌측 2/3(lg:col-span-8) : 우측 1/3(lg:col-span-4) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start print:block">
         <div className="lg:col-span-8 space-y-3.5 print:hidden">
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between px-1">
-              <span className="text-xs font-extrabold text-[#162419] flex items-center gap-1.5">
-                ✏️ 자기소개서 작성하기
-              </span>
-              <span className="text-[11px] text-[#546657]">
-                기업명과 문항별 내용을 입력하세요
-              </span>
-            </div>
-
-            <div className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] px-6 py-4 flex flex-col justify-between gap-2.5">
+          {/* 자기소개서 제목(2/3 = md:col-span-8) + 파일 첨부(1/3 = md:col-span-4) 나란히 배치 */}
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-stretch">
+            <div className="md:col-span-8 bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] px-6 py-4 flex flex-col justify-between gap-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-black text-[#162419] flex items-center gap-1.5">
                   <FileText className="w-4 h-4 text-[#2f6f44]" /> 자기소개서 제목
                 </span>
               </div>
-              <p className="text-[10px] leading-4 text-[#718174]">
-                현재 작성 중인 문항은 유지되고, 이전에 저장한 지원서도 그대로 남습니다. 기업명을 바꾸고 저장하면 별도 지원서로 보관됩니다.
+              <p className="text-[10px] leading-4 text-[#718174] break-keep">
+                <span className="block">현재 작성 중인 자소서를 기업명으로 저장하면 찾기 쉽습니다.</span>
               </p>
               <input
                 type="text"
@@ -1053,6 +992,32 @@ export default function CoverLetterPage() {
                 className="w-full px-3 py-2 text-xs font-bold text-[#162419] bg-[#f2f6f2] rounded-xl"
               />
             </div>
+
+            <label className="md:col-span-4 bg-[#e3f0e5] hover:bg-[#d5e8d8] rounded-3xl border-2 border-dashed border-[#2f6f44] p-4 flex flex-col justify-between gap-2.5 cursor-pointer transition">
+              <div>
+                <p className="text-xs font-black text-[#162419] break-keep">
+                  {isParsing
+                    ? `⏳ 파일 분석 중: ${uploadedFile}`
+                    : uploadedFile
+                      ? `✅ ${uploadedFile}`
+                      : '기존 자기소개서 파일 첨부'}
+                </p>
+                <p className="text-[10px] leading-4 text-[#2f6f44] mt-1 break-keep">
+                  <span className="block">.xlsx, .docx, .txt 파일을 지원합니다.</span>
+                </p>
+              </div>
+              <span className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-white hover:bg-[#f2f8f3] text-[#2f6f44] border border-[#b5d9be] rounded-xl text-xs font-extrabold transition">
+                <Upload className="w-3.5 h-3.5 text-[#2f6f44] shrink-0" />
+                <span>{isParsing ? '파일 읽는 중...' : '파일 첨부'}</span>
+              </span>
+              <input
+                type="file"
+                accept=".xlsx,.docx,.txt"
+                disabled={isParsing}
+                onChange={handleFileUpload}
+                className="hidden"
+              />
+            </label>
           </div>
 
           {items.map((item, idx) => {
@@ -1066,10 +1031,10 @@ export default function CoverLetterPage() {
               <div
                 key={item.id}
                 onClick={() => setActiveId(item.id)}
-                className={`bg-[#fbfdfb] rounded-3xl border transition p-6 space-y-3.5 ${
+                className={`rounded-3xl border transition p-6 space-y-3.5 cursor-pointer ${
                   isSelected
-                    ? 'border-[#2f6f44] ring-2 ring-[#2f6f44]/15'
-                    : 'border-[#d7e2d8] hover:border-[#b5d9be]'
+                    ? 'bg-[#162419] text-white border-[#2f6f44] ring-2 ring-[#2f6f44]/25 shadow-md'
+                    : 'bg-[#fbfdfb] text-[#162419] border-[#d7e2d8] hover:border-[#b5d9be]'
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1079,12 +1044,22 @@ export default function CoverLetterPage() {
                         <Star className="w-2.5 h-2.5 fill-current" /> 필수
                       </span>
                     )}
-                    <span className="text-xs font-black text-[#2f6f44] shrink-0">{idx + 1}.</span>
+                    <span
+                      className={`text-xs font-black shrink-0 ${
+                        isSelected ? 'text-[#9be0b0]' : 'text-[#2f6f44]'
+                      }`}
+                    >
+                      {idx + 1}.
+                    </span>
                     <input
                       type="text"
                       value={item.question}
                       onChange={(e) => handleUpdateQuestion(item.id, e.target.value)}
-                      className="flex-1 min-w-0 px-2.5 py-1 text-xs font-extrabold text-[#162419] bg-[#f2f6f2] focus:bg-white rounded-lg border border-[#d7e2d8]"
+                      className={`flex-1 min-w-0 px-2.5 py-1 text-xs font-extrabold rounded-lg border transition ${
+                        isSelected
+                          ? 'text-white bg-white/10 focus:bg-white/15 border-white/20 placeholder:text-stone-300'
+                          : 'text-[#162419] bg-[#f2f6f2] focus:bg-white border-[#d7e2d8]'
+                      }`}
                     />
                   </div>
 
@@ -1095,9 +1070,13 @@ export default function CoverLetterPage() {
                         e.stopPropagation();
                         setOpenHintId(isHintOpen ? null : item.id);
                       }}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg text-[11px] font-bold transition cursor-pointer"
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                        isSelected
+                          ? 'bg-amber-400/15 hover:bg-amber-400/25 text-amber-200 border-amber-300/30'
+                          : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200'
+                      }`}
                     >
-                      <Lightbulb className="w-3.5 h-3.5 text-amber-500" />
+                      <Lightbulb className="w-3.5 h-3.5 text-amber-400" />
                       <span>작성 힌트</span>
                     </button>
 
@@ -1107,16 +1086,20 @@ export default function CoverLetterPage() {
                         e.stopPropagation();
                         handleCopy(item.id, item.content);
                       }}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-[#f2f6f2] hover:bg-[#e3f0e5] text-[#162419] border border-[#d7e2d8] rounded-lg text-[11px] font-bold transition cursor-pointer"
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                        isSelected
+                          ? 'bg-white/10 hover:bg-white/20 text-white border-white/20'
+                          : 'bg-[#f2f6f2] hover:bg-[#e3f0e5] text-[#162419] border-[#d7e2d8]'
+                      }`}
                     >
                       {copiedId === item.id ? (
                         <>
-                          <Check className="w-3.5 h-3.5 text-[#2f6f44]" />
+                          <Check className={`w-3.5 h-3.5 ${isSelected ? 'text-[#9be0b0]' : 'text-[#2f6f44]'}`} />
                           <span>복사됨</span>
                         </>
                       ) : (
                         <>
-                          <Copy className="w-3.5 h-3.5 text-[#546657]" />
+                          <Copy className={`w-3.5 h-3.5 ${isSelected ? 'text-stone-300' : 'text-[#546657]'}`} />
                           <span>복사</span>
                         </>
                       )}
@@ -1129,7 +1112,9 @@ export default function CoverLetterPage() {
                           e.stopPropagation();
                           handleDeleteItem(item.id);
                         }}
-                        className="p-1.5 text-stone-400 hover:text-rose-600 rounded-lg transition cursor-pointer"
+                        className={`p-1.5 rounded-lg transition cursor-pointer ${
+                          isSelected ? 'text-stone-300 hover:text-rose-400' : 'text-stone-400 hover:text-rose-600'
+                        }`}
                         title="문항 삭제"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -1141,7 +1126,7 @@ export default function CoverLetterPage() {
                 {isHintOpen && hintData && (
                   <div
                     onClick={(e) => e.stopPropagation()}
-                    className="p-4 bg-amber-50/85 border border-amber-200 rounded-2xl space-y-3"
+                    className="p-4 bg-amber-50/95 text-stone-900 border border-amber-200 rounded-2xl space-y-3"
                   >
                     {hintData.keywords?.length > 0 && (
                       <div className="space-y-1.5">
@@ -1219,21 +1204,37 @@ export default function CoverLetterPage() {
                   onFocus={() => setActiveId(item.id)}
                   onChange={(e) => handleUpdateContent(item.id, e.target.value)}
                   placeholder={`${item.question} 내용을 작성하거나 우측 상단 [작성 힌트] 버튼을 눌러 키워드와 추천 문구를 받아보세요.`}
-                  className="w-full p-3.5 text-xs leading-relaxed bg-[#f2f6f2] focus:bg-white rounded-xl border border-[#d7e2d8]"
+                  className={`w-full p-3.5 text-xs leading-relaxed rounded-xl border transition ${
+                    isSelected
+                      ? 'bg-white text-[#162419] border-[#2f6f44] placeholder:text-stone-400'
+                      : 'bg-[#f2f6f2] focus:bg-white text-[#162419] border-[#d7e2d8]'
+                  }`}
                 />
 
-                <div className="flex flex-wrap justify-between items-center gap-2 text-[11px] text-[#546657] pt-1">
+                <div
+                  className={`flex flex-wrap justify-between items-center gap-2 text-[11px] pt-1 ${
+                    isSelected ? 'text-stone-300' : 'text-[#546657]'
+                  }`}
+                >
                   <div className="flex items-center gap-3">
                     <span>
-                      공백 포함 <strong className="text-[#2f6f44]">{charWithSpace}</strong> / {item.limit}자
+                      공백 포함{' '}
+                      <strong className={isSelected ? 'text-[#9be0b0]' : 'text-[#2f6f44]'}>
+                        {charWithSpace}
+                      </strong>{' '}
+                      / {item.limit}자
                     </span>
-                    <span className="text-stone-300">|</span>
+                    <span className={isSelected ? 'text-white/20' : 'text-stone-300'}>|</span>
                     <span>
-                      공백 제외 <strong className="text-[#162419]">{charWithoutSpace}</strong>자
+                      공백 제외{' '}
+                      <strong className={isSelected ? 'text-white' : 'text-[#162419]'}>
+                        {charWithoutSpace}
+                      </strong>
+                      자
                     </span>
                   </div>
                   {isSelected && (
-                    <span className="text-[11px] font-bold text-[#2f6f44] bg-[#e3f0e5] px-2.5 py-0.5 rounded-full">
+                    <span className="text-[11px] font-extrabold text-[#162419] bg-[#9be0b0] px-2.5 py-0.5 rounded-full">
                       현재 코칭 대상 문항
                     </span>
                   )}
@@ -1271,28 +1272,49 @@ export default function CoverLetterPage() {
           </div>
         </div>
 
-        {/* 우측 AI 코칭 및 역량 진단 패널 (1/3 폭 = lg:col-span-4 + 스크롤 시 상단 틀고정) */}
+        {/* 우측 AI 코칭 및 역량 진단 패널 */}
         <div ref={coachColRef} className="lg:col-span-4 print:w-full">
           <div
             style={coachFixedStyle || undefined}
-            className="space-y-2.5 print:static print:w-full print:space-y-0"
+            className="flex flex-col gap-3.5 print:static print:w-full print:h-auto"
           >
-            <div className="flex items-center justify-between px-1 print:hidden">
-              <span className="text-xs font-extrabold text-[#162419] flex items-center gap-1.5">
-                ✨ AI 코칭 및 역량 진단
-              </span>
-              <span className="text-[11px] text-[#546657]">
-                3대 역량·평가 기준·교정 제안
-              </span>
+            {/* 스크롤되지 않는 고정 상단: AI 맞춤법·역량·문항 코치 실행 버튼 */}
+            <div className="shrink-0 print:hidden">
+              <div className="bg-[#162419] text-white rounded-2xl border border-[#2f6f44] ring-2 ring-[#2f6f44]/20 shadow-md p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-black text-white flex items-center gap-1.5 break-keep">
+                    <Sparkles className="w-4 h-4 text-[#f7d21e] shrink-0" />
+                    <span>AI 맞춤법 · 역량 · 문항 코치</span>
+                  </p>
+                  <span className="text-[11px] font-bold text-[#9be0b0] truncate max-w-[45%]">
+                    대상: {activeItem?.question}
+                  </span>
+                </div>
+                <p className="text-[11px] text-stone-300 leading-relaxed break-keep">
+                  <span className="block">선택한 문항의 맞춤법과 표현 교정을 진행합니다.</span>
+                </p>
+                <button
+                  type="button"
+                  onClick={handleRunCoaching}
+                  disabled={isCoaching || !activeItem?.content.trim()}
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-[#2f6f44] hover:bg-[#3a8553] disabled:opacity-50 text-white rounded-xl text-xs font-extrabold shadow-xs transition cursor-pointer disabled:cursor-not-allowed"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-[#f7d21e]" />
+                  <span>{isCoaching ? '역량 및 문장 분석 중...' : '선택 문항 AI 코칭 실행'}</span>
+                </button>
+              </div>
             </div>
 
-            <CoverLetterCoachSidebar
-              activeItem={activeItem}
-              coachResult={coachResult}
-              onLocateEdit={handleLocateEdit}
-              onApplySingleEdit={handleApplySingleEdit}
-              onApplyAllEdits={handleApplyAllEdits}
-            />
+            {/* 아래 코칭 결과 카드 영역만 스크롤 */}
+            <div className="flex-1 min-h-0 overflow-y-auto pr-1 print:overflow-visible print:pr-0">
+              <CoverLetterCoachSidebar
+                activeItem={activeItem}
+                coachResult={coachResult}
+                onLocateEdit={handleLocateEdit}
+                onApplySingleEdit={handleApplySingleEdit}
+                onApplyAllEdits={handleApplyAllEdits}
+              />
+            </div>
           </div>
         </div>
       </div>
