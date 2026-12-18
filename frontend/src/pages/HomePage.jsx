@@ -274,21 +274,21 @@ function AutoGuidePanel() {
     <div
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
-      className="w-full rounded-3xl border border-[#e5e7eb] bg-white px-7 py-10 md:px-14 md:py-12"
+      className="w-full rounded-3xl border border-[#e5e7eb] bg-white px-7 py-8 md:px-12 md:py-9"
     >
       <div className="text-center">
         <p className="text-xs font-bold tracking-[0.25em] text-[#2f6f44] uppercase">
           HOW TO USE
         </p>
-        <h3 className="mt-2.5 text-3xl font-black tracking-tight text-[#111111] md:text-4xl">
+        <h3 className="mt-1.5 text-2xl font-black tracking-tight text-[#111111] md:text-3xl">
           굿바이브 사용 가이드
         </h3>
-        <p className="mt-3 break-keep text-sm leading-relaxed text-[#52525b] md:text-base">
+        <p className="mt-2 break-keep text-xs leading-relaxed text-[#52525b] md:text-sm">
           이력서 작성부터 자소서, 기업 분석, AI 코칭, 면접 준비까지 순서대로 이어가 보세요.
         </p>
       </div>
 
-      <div className="mt-10 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-[repeat(4,minmax(0,1fr))_auto_minmax(0,1fr)] lg:items-stretch">
+      <div className="mt-7 grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-[repeat(4,minmax(0,1fr))_auto_minmax(0,1fr)] lg:items-stretch">
         {GUIDE_STEPS.map((step, index) => {
           const isActive = index === activeIdx;
           return (
@@ -296,13 +296,13 @@ function AutoGuidePanel() {
               {step.isFinal && (
                 <div
                   aria-hidden="true"
-                  className="hidden lg:mx-2.5 lg:my-2 lg:block lg:w-px lg:bg-[#cbd8cd]"
+                  className="hidden lg:mx-2 lg:my-1.5 lg:block lg:w-px lg:bg-[#cbd8cd]"
                 />
               )}
               <button
                 type="button"
                 onClick={() => setActiveIdx(index)}
-                className={`flex h-[96px] w-full flex-col items-center justify-center rounded-2xl border px-5 py-5 text-center transition-colors duration-150 cursor-pointer focus:outline-none ${
+                className={`flex h-[82px] w-full flex-col items-center justify-center rounded-2xl border px-4 py-4 text-center transition-colors duration-150 cursor-pointer focus:outline-none ${
                   step.isFinal ? 'col-span-2 sm:col-span-1 lg:col-span-1' : ''
                 } ${
                   isActive
@@ -317,7 +317,7 @@ function AutoGuidePanel() {
                 >
                   {step.isFinal ? step.badge : `STEP 0${step.num}`}
                 </span>
-                <span className="mt-2 block break-keep text-base font-black tracking-tight md:text-lg">
+                <span className="mt-1.5 block break-keep text-sm font-black tracking-tight md:text-base">
                   {step.isFinal ? step.title : `${step.num}. ${step.title}`}
                 </span>
               </button>
@@ -328,21 +328,21 @@ function AutoGuidePanel() {
 
       <div
         key={current.num}
-        className="mt-8 flex min-h-[340px] items-center rounded-2xl border border-[#dce8de] bg-[#f6faf7] px-8 py-9 md:min-h-[216px] md:px-12 md:py-11"
+        className="mt-6 flex min-h-[176px] items-center rounded-2xl border border-[#dce8de] bg-[#f6faf7] px-7 py-7 md:min-h-[184px] md:px-11 md:py-6"
       >
         <div className="w-full divide-y divide-dashed divide-[#cbd8cd] md:grid md:grid-cols-3 md:divide-x md:divide-y-0 md:divide-solid md:divide-[#cbd8cd]">
           {current.details.map((item, idx) => (
             <div
               key={item.title}
-              className="py-5 first:pt-0 last:pb-0 md:px-10 md:py-1 first:md:pl-0 last:md:pr-0"
+              className="py-4 first:pt-0 last:pb-0 md:px-9 md:py-1 first:md:pl-0 last:md:pr-0"
             >
               <span className="font-mono text-xs font-extrabold tracking-[0.12em] text-[#2f6f44]">
                 0{idx + 1}
               </span>
-              <p className="mt-2.5 break-keep text-lg font-black tracking-tight text-[#111111] md:text-xl">
+              <p className="mt-2 break-keep text-base font-black tracking-tight text-[#111111] md:text-lg">
                 {item.title}
               </p>
-              <p className="mt-3 min-h-[3.5rem] break-keep text-sm leading-loose text-[#52525b] md:text-[15px]">
+              <p className="mt-2 min-h-[3rem] break-keep text-xs leading-relaxed text-[#52525b] md:text-sm">
                 {item.desc}
               </p>
             </div>
@@ -434,45 +434,46 @@ export default function HomePage({ onOpenLogin, onLogin }) {
       setChatLoading(false);
     }
   };
+
   return (
     <div
-      className={`pb-20 transition-colors duration-700 ease-in-out ${
+      className={`transition-colors duration-700 ease-in-out ${
         isDarkSection ? 'bg-[#111c14]' : 'bg-transparent'
       }`}
     >
       <HeroMotionStage />
 
-         <div
+      <div
         ref={contentRef}
-        className="w-full max-w-[1440px] mx-auto px-4 md:px-8 pt-8 md:pt-15 pb-20 space-y-32 md:space-y-36 scroll-mt-24"
+        className="w-full max-w-[1440px] mx-auto px-4 md:px-8 pt-6 md:pt-10 pb-14 space-y-32 md:space-y-36 scroll-mt-24"
       >
         <RevealOnScroll>
-          <section className="space-y-16 md:space-y-15">
+          <section className="space-y-10 md:space-y-11">
             <div className="text-center">
               <p className="text-xs font-bold tracking-[0.22em] text-[#2f6f44] uppercase">
                 PROVEN PERFORMANCE
               </p>
               <h2
-                className={`mt-1 text-3xl font-black tracking-[-0.03em] transition-colors duration-700 md:text-4xl ${
+                className={`mt-1 text-2xl font-black tracking-[-0.03em] transition-colors duration-700 md:text-3xl ${
                   isDarkSection ? 'text-white' : 'text-[#111111]'
                 }`}
               >
                 굿바이브 코칭 내역
               </h2>
 
-              <div className="mt-5 grid grid-cols-1 gap-6 md:grid-cols-3 md:gap-4">
+              <div className="mt-4 grid grid-cols-1 gap-5 md:grid-cols-3 md:gap-4">
                 {/* 오늘 접속자 수 */}
                 <div className="flex flex-col items-center px-2 py-1">
                   <p
-                    className={`text-base font-bold md:text-lg ${
+                    className={`text-sm font-bold md:text-base ${
                       isDarkSection ? 'text-stone-300' : 'text-[#52525b]'
                     }`}
                   >
                     오늘 접속자 수
                   </p>
-                  <div className="mt-2 flex items-end gap-3.5">
+                  <div className="mt-1.5 flex items-end gap-3">
                     <TrendingUp
-                      size={72}
+                      size={60}
                       className="shrink-0 text-[#2f6f44]"
                       strokeWidth={2.3}
                     />
@@ -481,11 +482,11 @@ export default function HomePage({ onOpenLogin, onLogin }) {
                         isDarkSection ? 'text-white' : 'text-[#111111]'
                       }`}
                     >
-                      <span className="text-5xl font-black leading-[0.82] tracking-[-0.04em] md:text-6xl lg:text-[82px]">
+                      <span className="text-4xl font-black leading-[0.85] tracking-[-0.04em] md:text-5xl lg:text-[68px]">
                         <RandomRollNumber target={coachingStats.todayVisitors} suffix="" isLoaded={statsLoaded} />
                       </span>
                       <span
-                        className={`text-lg font-bold md:text-xl ${
+                        className={`text-base font-bold md:text-lg ${
                           isDarkSection ? 'text-stone-300' : 'text-[#52525b]'
                         }`}
                       >
@@ -498,15 +499,15 @@ export default function HomePage({ onOpenLogin, onLogin }) {
                 {/* 총 회원수 */}
                 <div className="flex flex-col items-center px-2 py-1">
                   <p
-                    className={`text-base font-bold md:text-lg ${
+                    className={`text-sm font-bold md:text-base ${
                       isDarkSection ? 'text-stone-300' : 'text-[#52525b]'
                     }`}
                   >
                     총 회원수
                   </p>
-                  <div className="mt-2 flex items-end gap-3.5">
+                  <div className="mt-1.5 flex items-end gap-3">
                     <Users
-                      size={72}
+                      size={60}
                       className="shrink-0 fill-[#2f6f44] text-[#2f6f44]"
                       strokeWidth={1.8}
                     />
@@ -515,11 +516,11 @@ export default function HomePage({ onOpenLogin, onLogin }) {
                         isDarkSection ? 'text-white' : 'text-[#111111]'
                       }`}
                     >
-                      <span className="text-5xl font-black leading-[0.82] tracking-[-0.04em] md:text-6xl lg:text-[82px]">
+                      <span className="text-4xl font-black leading-[0.85] tracking-[-0.04em] md:text-5xl lg:text-[68px]">
                         <RandomRollNumber target={coachingStats.memberCount} suffix="" isLoaded={statsLoaded} />
                       </span>
                       <span
-                        className={`text-lg font-bold md:text-xl ${
+                        className={`text-base font-bold md:text-lg ${
                           isDarkSection ? 'text-stone-300' : 'text-[#52525b]'
                         }`}
                       >
@@ -532,15 +533,15 @@ export default function HomePage({ onOpenLogin, onLogin }) {
                 {/* 총 AI 코칭 횟수 */}
                 <div className="flex flex-col items-center px-2 py-1">
                   <p
-                    className={`text-base font-bold md:text-lg ${
+                    className={`text-sm font-bold md:text-base ${
                       isDarkSection ? 'text-stone-300' : 'text-[#52525b]'
                     }`}
                   >
                     총 AI 코칭 횟수
                   </p>
-                  <div className="mt-2 flex items-end gap-3.5">
+                  <div className="mt-1.5 flex items-end gap-3">
                     <Award
-                      size={72}
+                      size={60}
                       className="shrink-0 fill-[#2f6f44] text-[#2f6f44]"
                       strokeWidth={1.8}
                     />
@@ -549,11 +550,11 @@ export default function HomePage({ onOpenLogin, onLogin }) {
                         isDarkSection ? 'text-white' : 'text-[#111111]'
                       }`}
                     >
-                      <span className="text-5xl font-black leading-[0.82] tracking-[-0.04em] md:text-6xl lg:text-[82px]">
+                      <span className="text-4xl font-black leading-[0.85] tracking-[-0.04em] md:text-5xl lg:text-[68px]">
                         <RandomRollNumber target={coachingStats.totalAiCoaching} suffix="" isLoaded={statsLoaded} />
                       </span>
                       <span
-                        className={`text-lg font-bold md:text-xl ${
+                        className={`text-base font-bold md:text-lg ${
                           isDarkSection ? 'text-stone-300' : 'text-[#52525b]'
                         }`}
                       >
@@ -569,9 +570,9 @@ export default function HomePage({ onOpenLogin, onLogin }) {
           </section>
         </RevealOnScroll>
 
-        <section ref={servicesSectionRef} className="w-full space-y-6 pt-14 md:pt-0 pb-10">
+        <section ref={servicesSectionRef} className="w-full space-y-4 pt-6 md:pt-0 pb-4">
           <RevealOnScroll>
-            <div className="text-center space-y-1.5 pb-5">
+            <div className="text-center space-y-1 pb-2">
               <span
                 className={`text-xs font-extrabold tracking-widest uppercase transition-colors duration-700 ${
                   isDarkSection ? 'text-[#86c297]' : 'text-[#2f6f44]'
@@ -596,7 +597,7 @@ export default function HomePage({ onOpenLogin, onLogin }) {
             </div>
           </RevealOnScroll>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-3.5 gap-y-10">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-3.5 gap-y-4">
             {SERVICES.map((srv, idx) => {
               const Icon = srv.icon;
               const isInterview = srv.path === '/interview';
@@ -615,9 +616,9 @@ export default function HomePage({ onOpenLogin, onLogin }) {
                           : 'bg-[#f4f7f4] hover:bg-[#eaf2eb] border-[#d7e2d8] hover:border-[#2f6f44]'
                       }`}
                     >
-                      <div className="flex flex-col lg:flex-row items-stretch rounded-xl overflow-hidden bg-white border border-[#e3f0e5] lg:h-44">
-                        <div className="lg:w-6/12 px-6 py-4 flex flex-col justify-between bg-white text-left">
-                          <div className="space-y-1.5">
+                      <div className="flex flex-col lg:flex-row items-stretch rounded-xl overflow-hidden bg-white border border-[#e3f0e5] lg:h-40">
+                        <div className="lg:w-6/12 px-6 py-3.5 flex flex-col justify-between bg-white text-left">
+                          <div className="space-y-1">
                             <div className="flex items-center gap-2">
                               <div className="w-7 h-7 bg-[#2f6f44] text-white rounded-lg flex items-center justify-center shrink-0">
                                 <Icon className="w-3.5 h-3.5" />
@@ -636,7 +637,7 @@ export default function HomePage({ onOpenLogin, onLogin }) {
                             </p>
                           </div>
 
-                          <div className="flex w-full items-center justify-between gap-2 pt-2">
+                          <div className="flex w-full items-center justify-between gap-2 pt-1.5">
                             <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-[#26392b]">
                               <span className="rounded-md bg-[#eef5ef] px-2 py-0.5 text-[#2f6f44]">
                                 01 예상질문 확인
@@ -678,8 +679,8 @@ export default function HomePage({ onOpenLogin, onLogin }) {
                           : 'bg-[#f4f7f4] hover:bg-[#eaf2eb] border-[#d7e2d8] hover:border-[#2f6f44]'
                       }`}
                     >
-                      <div className="flex flex-col lg:flex-row items-stretch rounded-xl overflow-hidden bg-white border border-[#e3f0e5] lg:h-44">
-                        <div className="lg:w-5/12 px-5 py-3.5 flex flex-col justify-between bg-white">
+                      <div className="flex flex-col lg:flex-row items-stretch rounded-xl overflow-hidden bg-white border border-[#e3f0e5] lg:h-40">
+                        <div className="lg:w-5/12 px-5 py-3 flex flex-col justify-between bg-white">
                           <div className="space-y-1">
                             <div className="flex items-center gap-2">
                               <div className="w-7 h-7 bg-[#2f6f44] text-white rounded-lg flex items-center justify-center shrink-0">
@@ -718,14 +719,15 @@ export default function HomePage({ onOpenLogin, onLogin }) {
             })}
           </div>
         </section>
+
         {/* FAQ */}
-        <section className="max-w-4xl mx-auto space-y-6 rounded-3xl border border-[#d7e2d8] bg-[#fbfdfb] p-6 shadow-xs md:p-9">
+        <section className="max-w-4xl mx-auto space-y-5 rounded-3xl border border-[#d7e2d8] bg-[#fbfdfb] p-6 shadow-xs md:p-8">
           <div className="text-center space-y-1">
             <span className="text-xs font-extrabold text-[#2f6f44] tracking-widest uppercase">FAQ</span>
             <h2 className="text-2xl font-black text-[#162419]">자주 묻는 질문</h2>
           </div>
 
-          <div className="space-y-3">
+          <div className="space-y-2.5">
             {FAQS.map((faq, idx) => {
               const opened = openFaq === idx;
               return (
@@ -733,13 +735,13 @@ export default function HomePage({ onOpenLogin, onLogin }) {
                   <button
                     type="button"
                     onClick={() => setOpenFaq(opened ? -1 : idx)}
-                    className="w-full p-5 flex justify-between items-center text-left font-extrabold text-sm text-[#162419] cursor-pointer"
+                    className="w-full p-4 flex justify-between items-center text-left font-extrabold text-sm text-[#162419] cursor-pointer"
                   >
                     <span>Q. {faq.q}</span>
                     {opened ? <ChevronUp className="w-4 h-4 text-[#2f6f44] shrink-0" /> : <ChevronDown className="w-4 h-4 text-[#546657] shrink-0" />}
                   </button>
                   {opened && (
-                    <div className="px-5 pb-5 pt-2 text-xs text-[#546657] leading-relaxed border-t border-[#e3f0e5]">
+                    <div className="px-4 pb-4 pt-2 text-xs text-[#546657] leading-relaxed border-t border-[#e3f0e5]">
                       {faq.a}
                     </div>
                   )}
@@ -750,8 +752,8 @@ export default function HomePage({ onOpenLogin, onLogin }) {
         </section>
 
         {/* 하단 CTA 배너 */}
-        <section className="max-w-6xl mx-auto bg-[#162419] text-white rounded-3xl p-8 md:p-12 flex flex-col md:flex-row items-center justify-between gap-6">
-          <div className="space-y-2 text-center md:text-left">
+        <section className="max-w-6xl mx-auto bg-[#162419] text-white rounded-3xl p-7 md:p-10 flex flex-col md:flex-row items-center justify-between gap-6">
+          <div className="space-y-1.5 text-center md:text-left">
             <h2 className="text-xl md:text-2xl font-black">고민하지 말고, 굿바이브와 함께 지금 시작하세요.</h2>
             <p className="text-xs text-[#b5d9be]">로그인하시면 작성 중인 이력서와 자기소개서를 언제든 이어서 관리할 수 있습니다.</p>
           </div>
@@ -759,13 +761,13 @@ export default function HomePage({ onOpenLogin, onLogin }) {
             <button
               type="button"
               onClick={onOpenLogin || onLogin}
-              className="px-6 py-3.5 bg-white text-[#162419] hover:bg-[#e3f0e5] rounded-xl text-xs font-extrabold transition cursor-pointer"
+              className="px-6 py-3 bg-white text-[#162419] hover:bg-[#e3f0e5] rounded-xl text-xs font-extrabold transition cursor-pointer"
             >
               로그인하고 시작하기
             </button>
             <Link
               to="/resume-builder"
-              className="px-6 py-3.5 bg-[#2f6f44] hover:bg-[#3a8553] text-white rounded-xl text-xs font-extrabold transition"
+              className="px-6 py-3 bg-[#2f6f44] hover:bg-[#3a8553] text-white rounded-xl text-xs font-extrabold transition"
             >
               이력서 바로 작성
             </Link>
