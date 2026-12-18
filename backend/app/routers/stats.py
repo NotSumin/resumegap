@@ -70,6 +70,22 @@ def _open_stats_conn() -> sqlite3.Connection:
     return conn
 
 
+def _count_existing_tables(conn: sqlite3.Connection, candidates: list[str]) -> int:
+    existing = {
+        row[0].lower(): row[0]
+        for row in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table'"
+        ).fetchall()
+    }
+    total = 0
+    for name in candidates:
+        real_name = existing.get(name.lower())
+        if real_name:
+            total += int(conn.execute(f'SELECT COUNT(*) FROM "{real_name}"').fetchone()[0])
+    return total
+
+
+@router.get("/overview", response_model=CoachingOverviewStats, summary="굿바이브 코칭 내역 집계")
 def get_coaching_overview(
     request: Request,
     track: int = 1,
@@ -110,7 +126,9 @@ def get_coaching_overview(
         member_count=member_count,
         today_visitors=today_visits,
         total_ai_coaching=total_ai_coaching,
-    )@router.get("", response_model=PublicUsageStats, summary="서비스 사용 기록 집계")
+    )
+
+@router.get("", response_model=PublicUsageStats, summary="서비스 사용 기록 집계")
 def get_public_usage_stats(request: Request) -> PublicUsageStats:
     totals = database.public_usage_stats()
     guest_id = request.state.guest_id
