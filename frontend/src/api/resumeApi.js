@@ -247,5 +247,6 @@ export async function diagnoseResumeApi(form) {
 export async function extractPdfResumeApi(file) {
   const formData = new FormData();
   formData.append('file', file);
+  formData.append('use_ai', 'true');
   return apiUpload('/resumes/extract', formData);
 }
