@@ -165,6 +165,32 @@ function BulkDeleteToolbar({ items, selectedIds, setSelectedIds, onDeleteMany, l
 
 /* ================= 1. 한눈에 보기 ================= */
 function Overview({ data, onNavigate }) {
+  const panelRef = useRef(null)
+  const [showCardImage, setShowCardImage] = useState(true)
+
+  useEffect(() => {
+    const node = panelRef.current
+    if (!node) return undefined
+
+    const updateImageVisibility = () => {
+      // 카드 영역의 실제 가로폭이 760px 미만으로 줄어들어
+      // 우측 이미지가 설명글을 침범하려고 하면 이미지를 숨깁니다.
+      const width = node.getBoundingClientRect().width
+      setShowCardImage(width >= 760)
+    }
+
+    updateImageVisibility()
+
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(updateImageVisibility)
+      observer.observe(node)
+      return () => observer.disconnect()
+    }
+
+    window.addEventListener('resize', updateImageVisibility)
+    return () => window.removeEventListener('resize', updateImageVisibility)
+  }, [])
+
   const coverLetterCount = new Set(data.documents.map((document) => {
     if (document.cover_letter_group_id) return `group:${document.cover_letter_group_id}`
     if (document.cover_letter_title) return `title:${document.cover_letter_title}`
@@ -227,7 +253,7 @@ function Overview({ data, onNavigate }) {
         description="항목을 선택하면 해당 보관함으로 바로 이동해 상세 내용을 관리할 수 있습니다."
       />
 
-      <div className="overview-dashboard-layout">
+      <div className="overview-dashboard-layout" ref={panelRef}>
         <section className="overview-stats-panel" aria-label="저장 자료 현황">
           <div
             className="metric-grid"
@@ -257,9 +283,11 @@ function Overview({ data, onNavigate }) {
                   minHeight: '96px',
                 }}
               >
-                <div className="overview-card-diagonal-visual" aria-hidden="true">
-                  <img src={metric.image} alt="" />
-                </div>
+                {showCardImage && (
+                  <div className="overview-card-diagonal-visual" aria-hidden="true">
+                    <img src={metric.image} alt="" />
+                  </div>
+                )}
 
                 <div
                   style={{
@@ -270,6 +298,7 @@ function Overview({ data, onNavigate }) {
                     gap: '20px',
                     minWidth: 0,
                     flex: 1,
+                    paddingRight: showCardImage ? '240px' : '8px',
                   }}
                 >
                   <span
@@ -305,6 +334,7 @@ function Overview({ data, onNavigate }) {
                         fontSize: '0.88rem',
                         color: '#546657',
                         lineHeight: 1.4,
+                        wordBreak: 'keep-all',
                       }}
                     >
                       {metric.desc}
