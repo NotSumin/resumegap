@@ -685,7 +685,7 @@ function DocumentsView({ documents, error, onRetry, onSave, onDelete, onDeleteMa
 
   return (
     <div className="view-scroll-container">
-      <SectionHeading eyebrow="MY DOCUMENTS" title="자소서와 문서" description="기업·지원별 자기소개서를 따로 보관하고 문항별로 확인하세요." />
+      <SectionHeading eyebrow="MY DOCUMENTS" title="내 자기소개서" description="기업·지원별 자기소개서를 따로 보관하고 문항별로 확인하세요." />
       <ResourceError error={error} onRetry={onRetry} />
       <BulkDeleteToolbar items={filteredDocuments} selectedIds={selectedIds} setSelectedIds={setSelectedIds} onDeleteMany={onDeleteMany} label="문서" />
       <label className="saved-job-search"><Icon name="search" size={17} /><input value={query} onChange={(event) => updateQuery(event.target.value)} placeholder="제목, 내용 검색" aria-label="저장한 문서 검색" />{query && <button type="button" onClick={() => updateQuery('')} aria-label="검색어 지우기">×</button>}</label>
@@ -745,7 +745,7 @@ function JobsView({ jobs, error, onRetry, onDelete, onDeleteMany }) {
 
   return (
     <div className="view-scroll-container">
-      <SectionHeading eyebrow="SAVED JOBS" title="저장한 공고" description="기업 공고와 기업 정보를 확인하고 관리하세요. 이력서 비교와 맞춤 코칭은 AI 코칭에서 진행합니다." />
+      <SectionHeading eyebrow="SAVED JOBS" title="저장한 기업 공고" description="기업 공고와 기업 정보를 확인하고 관리하세요. 이력서 비교와 맞춤 코칭은 AI 코칭에서 진행합니다." />
       <ResourceError error={error} onRetry={onRetry} />
       <BulkDeleteToolbar items={filteredJobs} selectedIds={selectedIds} setSelectedIds={setSelectedIds} onDeleteMany={onDeleteMany} label="공고" />
       <label className="saved-job-search"><Icon name="search" size={17} /><input value={query} onChange={(event) => updateQuery(event.target.value)} placeholder="회사명, 직무, 역량 검색" aria-label="저장한 공고 검색" />{query && <button type="button" onClick={() => updateQuery('')} aria-label="검색어 지우기">×</button>}</label>
@@ -1082,11 +1082,11 @@ function TrashView({ items, error, onRetry, onRestore, onRestoreMany, onPermanen
 }
 
 const navItems = [
-  ['overview', '한눈에 보기', 'grid'],
-  ['resumes', '내 이력서', 'file'],
-  ['documents', '자소서·문서', 'edit'],
-  ['jobs', '저장한 공고', 'briefcase'],
-  ['interviews', '면접 연습', 'mic'],
+  ['overview', '한 눈에 보기', 'grid'],
+  ['resumes', '이력서', 'file'],
+  ['documents', '자기소개서', 'edit'],
+  ['jobs', '기업 공고', 'briefcase'],
+  ['interviews', '면접 기록', 'mic'],
   ['trash', '휴지통', 'trash'],
 ]
 
