@@ -194,6 +194,15 @@ class _LibsqlCursor:
     def fetchall(self):
         return [_LibsqlRow(self.columns, row) for row in self._cursor.fetchall()]
 
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        row = self.fetchone()
+        if row is None:
+            raise StopIteration
+        return row
+
 
 class _LibsqlConnection:
     def __init__(self, connection):
