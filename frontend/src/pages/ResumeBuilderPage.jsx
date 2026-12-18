@@ -761,26 +761,79 @@ export default function ResumeBuilderPage() {
     setIsExtracting(true);
     try {
       const res = await extractPdfResumeApi(file);
-      const ext = res.extracted || {};
+      const ext = res?.extracted || res?.data || res || {};
+      const extProfile = ext.profile || {};
+
+      const nextProfile = {
+        name: extProfile.name || ext.name || '',
+        birth: extProfile.birth || ext.birth || '',
+        phone: extProfile.phone || ext.phone || '',
+        email: extProfile.email || ext.email || '',
+        address: extProfile.address || ext.address || '',
+        targetCompany:
+          extProfile.targetCompany ||
+          extProfile.target_company ||
+          ext.target_company ||
+          ext.targetCompany ||
+          '',
+        targetRole:
+          extProfile.targetRole ||
+          extProfile.target_role ||
+          ext.target_role ||
+          ext.targetRole ||
+          '',
+        photo: extProfile.photo || ext.photo || '',
+      };
+
+      const nextEducations =
+        Array.isArray(ext.educations) && ext.educations.length > 0 ? ext.educations : null;
+      const nextCareers =
+        Array.isArray(ext.careers) && ext.careers.length > 0 ? ext.careers : null;
+      const nextActivities =
+        Array.isArray(ext.activities) && ext.activities.length > 0 ? ext.activities : null;
+      const nextCertificates =
+        Array.isArray(ext.certificates) && ext.certificates.length > 0
+          ? ext.certificates.map((c) => ({ number: '', ...c }))
+          : null;
+      const rawSkills = ext.programSkills || ext.program_skills;
+      const nextSkills =
+        Array.isArray(rawSkills) && rawSkills.length > 0
+          ? rawSkills
+          : Array.isArray(ext.skills) && ext.skills.length > 0
+            ? ext.skills.map((s) => (typeof s === 'string' ? { name: s, level: '중' } : s))
+            : null;
+
       setForm((prev) => ({
         ...prev,
         title: ext.title || prev.title,
-        profile: { ...prev.profile, ...(ext.profile || {}) },
-        educations: ext.educations?.length ? ext.educations : prev.educations,
-        careers: ext.careers?.length ? ext.careers : prev.careers,
-        activities: ext.activities?.length ? ext.activities : prev.activities,
-        certificates: ext.certificates?.length ? ext.certificates : prev.certificates,
+        profile: {
+          ...prev.profile,
+          ...Object.fromEntries(
+            Object.entries(nextProfile).filter(([, v]) => String(v || '').trim() !== '')
+          ),
+        },
+        educations: nextEducations || prev.educations,
+        careers: nextCareers || prev.careers,
+        activities: nextActivities || prev.activities,
+        certificates: nextCertificates || prev.certificates,
         military: ext.military || prev.military,
-        programSkills: ext.programSkills?.length ? ext.programSkills : prev.programSkills,
+        programSkills: nextSkills || prev.programSkills,
         summary: ext.summary || prev.summary,
       }));
-      if (ext.educations?.length) setOpenSections((s) => ({ ...s, educations: true }));
-      if (ext.careers?.length) setOpenSections((s) => ({ ...s, careers: true }));
-      if (ext.activities?.length) setOpenSections((s) => ({ ...s, activities: true }));
-      if (ext.certificates?.length) setOpenSections((s) => ({ ...s, certificates: true }));
-      if (ext.programSkills?.length) setOpenSections((s) => ({ ...s, programSkills: true }));
+
+      setOpenSections((prev) => ({
+        ...prev,
+        profile: true,
+        educations: Boolean(nextEducations) || prev.educations,
+        careers: Boolean(nextCareers) || prev.careers,
+        activities: Boolean(nextActivities) || prev.activities,
+        certificates: Boolean(nextCertificates) || prev.certificates,
+        programSkills: Boolean(nextSkills) || Boolean(ext.summary) || prev.programSkills,
+      }));
+
       showToast("'" + file.name + "' 문서에서 이력서 항목을 추출했습니다.");
-    } catch {
+    } catch (err) {
+      console.error('이력서 추출 오류:', err);
       showToast('파일 분석 중 오류가 발생했습니다.');
     } finally {
       setIsExtracting(false);
