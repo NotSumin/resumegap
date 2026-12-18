@@ -140,8 +140,99 @@ def _database_path() -> Path:
     return Path(__file__).resolve().parents[1] / "resumegap.sqlite3"
 
 
+def _libsq_url() -> str | None:
+    return os.getenv("DATABASE_URL") or os.getenv("TURSO_DATABASE_URL")
+
+
+def _libsq_auth_token() -> str | None:
+    return os.getenv("TURSO_AUTH_TOKEN") or os.getenv("LIBSQL_AUTH_TOKEN")
+
+
+class _Row:
+    """Dict-like row wrapper so libsql rows behave like sqlite3.Row."""
+
+    def __init__(self, columns, values):
+        self._columns = list(columns)
+        self._values = list(values)
+
+    def __getitem__(self, key):
+        if isinstance(key, int):
+            return self._values[key]
+        return self._values[self._columns.index(key)]
+
+    def __len__(self):
+        return len(self._values)
+
+    def keys(self):
+        return list(self._columns)
+
+    def asdict(self):
+        return dict(zip(self._columns, self._values))
+
+    def __iter__(self):
+        return iter(self._values)
+
+    def __repr__(self):
+        return f"_Row({self.asdict()!r})"
+
+
+class _LibsqlCursor:
+    def __init__(self, result):
+        self.columns = list(result.columns or [])
+        self._rows = [_Row(self.columns, row.astuple()) for row in (result.rows or [])]
+        self._index = 0
+        self.rowcount = len(self._rows)
+
+    def fetchone(self):
+        if self._index >= len(self._rows):
+            return None
+        row = self._rows[self._index]
+        self._index += 1
+        return row
+
+    def fetchall(self):
+        rows = self._rows[self._index:]
+        self._index = len(self._rows)
+        return rows
+
+
+class _LibsqlConnection:
+    def __init__(self, client):
+        self._client = client
+
+    def execute(self, sql, params=()):
+        result = self._client.execute(sql, list(params) if params else None)
+        return _LibsqlCursor(result)
+
+    def commit(self):
+        # libsql-client executes each statement in its own transaction
+        pass
+
+    def rollback(self):
+        pass
+
+    def close(self):
+        self._client.close()
+
+
 @contextmanager
-def _connect() -> Iterator[sqlite3.Connection]:
+def _connect() -> Iterator[Any]:
+    url = _libsq_url()
+    if url and url.startswith("libsql://"):
+        from libsql_client import create_client_sync
+
+        client = create_client_sync(url, auth_token=_libsq_auth_token())
+        connection = _LibsqlConnection(client)
+        try:
+            yield connection
+            connection.commit()
+        except Exception:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()
+        return
+
     path = _database_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(path, timeout=10)
