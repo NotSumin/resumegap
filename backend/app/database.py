@@ -11,6 +11,8 @@ from pathlib import Path
 from typing import Any, Iterator
 from uuid import uuid4
 
+import libsql
+
 
 logger = logging.getLogger(__name__)
 
@@ -145,11 +147,12 @@ def _libsq_url() -> str | None:
 
 
 def _libsq_auth_token() -> str | None:
-    return os.getenv("TURSO_AUTH_TOKEN") or os.getenv("LIBSQL_AUTH_TOKEN")
+    token = os.getenv("TURSO_AUTH_TOKEN") or os.getenv("LIBSQL_AUTH_TOKEN")
+    return token.strip() if token else ""
 
 
-class _Row:
-    """Dict-like row wrapper so libsql rows behave like sqlite3.Row."""
+class _LibsqlRow:
+    """Tuple-like row with dict-style column access, mirroring sqlite3.Row."""
 
     def __init__(self, columns, values):
         self._columns = list(columns)
@@ -173,56 +176,49 @@ class _Row:
         return iter(self._values)
 
     def __repr__(self):
-        return f"_Row({self.asdict()!r})"
+        return f"_LibsqlRow({self.asdict()!r})"
 
 
 class _LibsqlCursor:
-    def __init__(self, result):
-        self.columns = list(result.columns or [])
-        self._rows = [_Row(self.columns, row.astuple()) for row in (result.rows or [])]
-        self._index = 0
-        self.rowcount = len(self._rows)
+    def __init__(self, cursor):
+        self._cursor = cursor
+        self.columns = [d[0] for d in (cursor.description or [])]
+        self.rowcount = cursor.rowcount
 
     def fetchone(self):
-        if self._index >= len(self._rows):
+        row = self._cursor.fetchone()
+        if row is None:
             return None
-        row = self._rows[self._index]
-        self._index += 1
-        return row
+        return _LibsqlRow(self.columns, row)
 
     def fetchall(self):
-        rows = self._rows[self._index:]
-        self._index = len(self._rows)
-        return rows
+        return [_LibsqlRow(self.columns, row) for row in self._cursor.fetchall()]
 
 
 class _LibsqlConnection:
-    def __init__(self, client):
-        self._client = client
+    def __init__(self, connection):
+        self._connection = connection
 
     def execute(self, sql, params=()):
-        result = self._client.execute(sql, list(params) if params else None)
-        return _LibsqlCursor(result)
+        cursor = self._connection.execute(sql, list(params) if params else None)
+        return _LibsqlCursor(cursor)
 
     def commit(self):
-        # libsql-client executes each statement in its own transaction
-        pass
+        self._connection.commit()
 
     def rollback(self):
-        pass
+        self._connection.rollback()
 
     def close(self):
-        self._client.close()
+        self._connection.close()
 
 
 @contextmanager
 def _connect() -> Iterator[Any]:
     url = _libsq_url()
     if url and url.startswith("libsql://"):
-        from libsql_client import create_client_sync
-
-        client = create_client_sync(url, auth_token=_libsq_auth_token())
-        connection = _LibsqlConnection(client)
+        connection = libsql.connect(url, auth_token=_libsq_auth_token())
+        connection = _LibsqlConnection(connection)
         try:
             yield connection
             connection.commit()
