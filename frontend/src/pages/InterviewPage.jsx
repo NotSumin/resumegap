@@ -97,6 +97,64 @@ function suggestJobFields(text) {
   return { company: company.slice(0, 150), title };
 }
 
+function JobDescriptionText({ text }) {
+  const lines = String(text || '').replace(/\r/g, '').split('\n').map((line) => line.replace(/\s+/g, ' ').trim());
+  const headingPattern = /^(?:\[([^\]]{1,40})\]|【([^】]{1,40})】|모집\s*(?:분야|직무|요강)|주요\s*업무|담당\s*업무|자격\s*요건|우대\s*사항|근무\s*조건|복리\s*후생|채용\s*절차|전형\s*일정|지원\s*방법|접수\s*기간|제출\s*서류|기업\s*소개|직무\s*소개)(?:\s*[:：])?$/;
+  const factLabels = new Set(['성격', '경력', '학력', '근무형태', '고용형태', '근무지역', '근무지', '급여', '모집인원', '접수기간', '지원자격']);
+  const bulletPattern = /^(?:[-*•▪●◦·]|※|\d+[.)])\s*(.+)$/;
+  const blocks = [];
+  const isStructureLine = (line) => !line || headingPattern.test(line) || bulletPattern.test(line) || factLabels.has(line) || /^(회사명|모집\s*직무|근무\s*조건|급여)\s*[:：]/.test(line);
+
+  for (let index = 0; index < lines.length;) {
+    const line = lines[index];
+    if (!line) { index += 1; continue; }
+    const heading = line.match(headingPattern);
+    if (heading) {
+      const headingText = (heading[1] || heading[2] || line).replace(/\s+/g, ' ').trim();
+      const previousBlock = blocks[blocks.length - 1];
+      if (previousBlock?.type !== 'heading' || previousBlock.text !== headingText) {
+        blocks.push({ type: 'heading', text: headingText });
+      }
+      index += 1;
+      continue;
+    }
+    const bullet = line.match(bulletPattern);
+    if (bullet) {
+      blocks.push({ type: 'bullet', text: bullet[1] });
+      index += 1;
+      continue;
+    }
+    const inlineFact = line.match(/^(회사명|모집\s*직무|근무\s*조건|급여)\s*[:：]\s*(.+)$/);
+    if (inlineFact) {
+      blocks.push({ type: 'fact', label: inlineFact[1], text: inlineFact[2] });
+      index += 1;
+      continue;
+    }
+    if (factLabels.has(line) && lines[index + 1] && !isStructureLine(lines[index + 1])) {
+      blocks.push({ type: 'fact', label: line, text: lines[index + 1] });
+      index += 2;
+      continue;
+    }
+
+    const paragraph = [line];
+    index += 1;
+    while (index < lines.length && lines[index] && !isStructureLine(lines[index])) {
+      paragraph.push(lines[index]);
+      index += 1;
+    }
+    blocks.push({ type: 'paragraph', text: paragraph.join(' ') });
+  }
+
+  return <div className="space-y-3">
+    {blocks.map((block, index) => {
+      if (block.type === 'heading') return <h3 key={`heading-${index}`} className="border-l-2 border-emerald-500 py-0.5 pl-2 text-sm font-extrabold leading-5 text-emerald-800">{block.text}</h3>;
+      if (block.type === 'fact') return <dl key={`fact-${index}`} className="grid grid-cols-[72px_minmax(0,1fr)] gap-2 rounded-lg border border-slate-100 bg-white px-3 py-2"><dt className="text-xs font-semibold leading-5 text-slate-500">{block.label}</dt><dd className="break-words text-sm font-medium leading-5 text-slate-700">{block.text}</dd></dl>;
+      if (block.type === 'bullet') return <div key={`bullet-${index}`} className="flex min-w-0 gap-2 pl-1 text-sm leading-6 text-slate-700"><span className="shrink-0 text-emerald-600">•</span><p className="min-w-0 break-words">{block.text}</p></div>;
+      return <p key={`paragraph-${index}`} className="break-words text-sm leading-6 text-slate-700">{block.text}</p>;
+    })}
+  </div>;
+}
+
 async function extractJobFileText(file) {
   const extension = file.name.split('.').pop()?.toLowerCase();
   if (extension === 'pdf') {
@@ -179,6 +237,18 @@ export default function InterviewPage({ user, onLogin }) {
   const scrollRef = useRef(null);
   const answerRef = useRef(null);
   const jobUrlRequestRef = useRef('');
+
+  useEffect(() => {
+    if (!notice) return undefined;
+    const timer = window.setTimeout(() => setNotice(''), 5000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  useEffect(() => {
+    if (!error) return undefined;
+    const timer = window.setTimeout(() => setError(''), 5000);
+    return () => window.clearTimeout(timer);
+  }, [error]);
 
   const questions = interview?.questions || [];
   const currentQuestion = questions[questionIndex];
@@ -676,95 +746,96 @@ export default function InterviewPage({ user, onLogin }) {
   const renderMaterialsPanel = (memberMode) => {
     const jobUpload = <form onSubmit={(event) => void saveAttachedJob(event)} className="min-w-0 space-y-1.5">
       <p className="text-sm leading-5 text-slate-600">URL을 넣고 기업 정보를 불러오세요.</p>
-      <div className="grid min-w-0 grid-cols-1 gap-2"><input type="url" value={jobSourceUrl} onChange={(event) => { setJobSourceUrl(event.target.value); setJobInfoFetched(false); }} maxLength={2000} placeholder="채용 공고 URL을 입력하세요" aria-label="채용 공고 URL" className="min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-base" />{jobSourceUrl.trim() && <button type="button" onClick={() => void fetchJobUrl()} disabled={jobParsingBusy || attachedJobBusy || !jobSourceUrl.trim()} className="w-full whitespace-normal break-words rounded-lg border border-emerald-200 bg-white px-3 py-2 text-center text-base font-bold text-emerald-800 disabled:opacity-50">{jobParsingBusy ? '불러오는 중…' : '기업 정보 불러오기'}</button>}<label title="채용 공고 파일(PDF, DOCX, TXT)에서 기업·직무 정보를 읽습니다" className="flex min-w-0 w-full cursor-pointer flex-wrap items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-center text-base font-bold leading-5 text-slate-700 [overflow-wrap:anywhere] hover:bg-slate-100">{jobParsingBusy ? '파일 읽는 중…' : jobAttachment?.name || '공고 파일 불러오기'}<input type="file" accept=".pdf,.docx,.txt,application/pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" className="sr-only" disabled={jobParsingBusy || attachedJobBusy} onChange={(event) => void parseJobAttachment(event)} /></label></div>
+      <div className="grid min-w-0 grid-cols-1 gap-2"><input type="url" value={jobSourceUrl} onChange={(event) => { setJobSourceUrl(event.target.value); setJobInfoFetched(false); }} maxLength={2000} placeholder="채용 공고 URL을 입력하세요" aria-label="채용 공고 URL" className="interview-matched-control h-12 min-h-12 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-3 text-base" /><button type="button" onClick={() => void fetchJobUrl()} disabled={jobParsingBusy || attachedJobBusy || !jobSourceUrl.trim()} aria-hidden={!jobSourceUrl.trim()} tabIndex={jobSourceUrl.trim() ? 0 : -1} className={`interview-matched-control w-full whitespace-normal break-words rounded-lg border border-emerald-200 bg-white px-3 py-2 text-center text-base font-bold text-emerald-800 disabled:opacity-50 ${jobSourceUrl.trim() ? 'visible' : 'invisible'}`}>{jobParsingBusy ? '불러오는 중…' : '기업 정보 불러오기'}</button><label title="채용 공고 파일(PDF, DOCX, TXT)에서 기업·직무 정보를 읽습니다" className="interview-matched-control flex min-w-0 w-full cursor-pointer flex-wrap items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-center text-base font-bold leading-5 text-slate-700 [overflow-wrap:anywhere] hover:bg-slate-100">{jobParsingBusy ? '파일 읽는 중…' : jobAttachment?.name || '공고 파일 불러오기'}<input type="file" accept=".pdf,.docx,.txt,application/pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" className="sr-only" disabled={jobParsingBusy || attachedJobBusy} onChange={(event) => void parseJobAttachment(event)} /></label></div>
       {jobDescription.trim() && !jobAttachment && !jobSourceUrl.trim() && !jobInfoFetched && <div className="flex justify-end"><button type="submit" disabled={attachedJobBusy || jobParsingBusy} className="rounded-lg bg-slate-800 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">{attachedJobBusy ? '공고 등록 중…' : '붙여 넣은 본문 등록'}</button></div>}
     </form>;
-    const resumeUpload = <div className="min-w-0"><p className="whitespace-normal break-words text-sm leading-5 text-slate-600">마이페이지 등록 없이 이력서·자기소개서를 바로 첨부하세요. PDF·Word·Excel·한글 지원</p><label className="mt-3 flex min-w-0 cursor-pointer flex-wrap items-center justify-center rounded-lg border border-dashed border-emerald-300 bg-white px-3 py-3 text-center text-base font-bold leading-5 text-emerald-800 [overflow-wrap:anywhere] hover:bg-emerald-50"><FileText className="mr-1.5 h-4 w-4" />{attachedResumeBusy ? '이력서를 읽는 중…' : '이력서 파일 선택'}<input type="file" accept=".pdf,.docx,.xlsx,.xls,.hwp,.hwpx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" className="sr-only" disabled={attachedResumeBusy} onChange={(event) => void attachResumeFile(event)} /></label></div>;
+    const resumeUpload = <div className="min-w-0"><p className="min-h-10 whitespace-normal break-words text-sm leading-5 text-slate-600">마이페이지 등록 없이 이력서·자기소개서를 바로 첨부하세요. PDF·Word·Excel·한글 지원</p><label className="interview-matched-control mt-3 flex h-12 min-h-12 w-full min-w-0 cursor-pointer flex-wrap items-center justify-center rounded-lg border border-dashed border-emerald-300 bg-white px-3 py-3 text-center text-base font-bold leading-6 text-emerald-800 [overflow-wrap:anywhere] hover:bg-emerald-50"><FileText className="mr-1.5 h-4 w-4" />{attachedResumeBusy ? '이력서를 읽는 중…' : '이력서 파일 선택'}<input type="file" accept=".pdf,.docx,.xlsx,.xls,.hwp,.hwpx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" className="sr-only" disabled={attachedResumeBusy} onChange={(event) => void attachResumeFile(event)} /></label></div>;
 
-    if (!memberMode) return <section className="mt-3 grid min-w-0 grid-cols-1 items-stretch gap-3 sm:grid-cols-2">
-      <section className="flex min-h-[320px] min-w-0 flex-col rounded-2xl border border-slate-300 bg-white p-3 shadow-sm lg:min-h-[380px]">
+    if (!memberMode) return <section className="interview-materials-guest mt-2 grid min-h-0 min-w-0 grid-cols-1 items-stretch gap-2 sm:grid-cols-2">
+      <section className="flex min-h-0 min-w-0 flex-col overflow-y-auto rounded-2xl border border-slate-300 bg-white p-3 shadow-sm">
         <h3 className="mb-3 text-sm font-extrabold text-slate-800">공고 첨부</h3>{jobUpload}
       </section>
-      <section className="flex min-h-[320px] min-w-0 flex-col rounded-2xl border border-slate-300 bg-white p-3 shadow-sm lg:min-h-[380px]">
+      <section className="flex min-h-0 min-w-0 flex-col overflow-y-auto rounded-2xl border border-slate-300 bg-white p-3 shadow-sm">
         <h3 className="mb-3 text-sm font-extrabold text-slate-800">이력서 첨부</h3>{resumeUpload}
       </section>
-      <p className="rounded-lg border border-emerald-100 bg-emerald-50 px-3 py-2 text-sm leading-6 text-emerald-900 sm:col-span-2">회원 자료는 저장되며 비회원 자료는 저장되지 않습니다.</p>
-      <div className="grid min-w-0 gap-3 sm:col-span-2 sm:grid-cols-1">
+      <p className="rounded-lg border border-emerald-100 bg-emerald-50 px-3 py-1.5 text-xs leading-5 text-emerald-900 sm:col-span-2">회원 자료는 저장되며 비회원 자료는 저장되지 않습니다.</p>
+      <div className="interview-question-preview grid min-h-0 min-w-0 gap-2 sm:col-span-2 sm:grid-cols-1">
         <QuestionListChatbot expanded={questionPreviewOpen} onToggle={() => setQuestionPreviewOpen((value) => !value)} mode={mode} job={job} resume={resume} questions={selectedPreviewQuestions} personalized={Boolean(selectedPreviewQuestions?.length)} loading={questionPreviewLoading} notice={questionPreview?.key === questionPreviewKey ? questionPreview.notice : ''} />
       </div>
     </section>;
 
-    return <section className="mt-3 grid min-w-0 items-stretch gap-3 sm:grid-cols-2">
-      <section className="flex min-h-[320px] min-w-0 flex-col rounded-2xl border border-slate-300 bg-white p-3 shadow-sm lg:min-h-[380px]">
-        <h3 className="text-base font-extrabold text-slate-800">선택</h3>
-        <div className="flex flex-1 flex-col justify-start gap-3 py-2">
-          <label className="block min-h-[164px] min-w-0"><span className="mb-2 block text-base font-bold text-slate-700">채용 공고</span><span className="relative block"><select value={jobId} onChange={(event) => setJobId(event.target.value)} disabled={listsLoading} className="min-h-12 w-full appearance-none rounded-xl border border-slate-200 bg-white py-3 pl-3 pr-10 text-base text-slate-800 outline-none transition focus:border-emerald-500"><option value="">채용 공고 선택</option>{jobs.map((item) => <option key={item.id} value={item.id}>{item.company} · {item.title}</option>)}</select><ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" /></span></label>
-          <label className="block min-w-0"><span className="mb-2 flex items-center gap-2 text-base font-bold text-slate-700"><FileText className="h-4 w-4 text-emerald-700" />내 이력서</span><span className="relative block"><select value={resumeId} onChange={(event) => setResumeId(event.target.value)} disabled={listsLoading} className="min-h-12 w-full appearance-none rounded-xl border border-slate-200 bg-white py-3 pl-3 pr-10 text-base text-slate-800 outline-none transition focus:border-emerald-500"><option value="">이력서 선택</option>{resumes.map((item) => <option key={item.id} value={item.id}>{item.headline || item.name}</option>)}</select><ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" /></span></label>
+    return <section className="interview-materials-member relative top-1 mt-2 grid min-h-0 min-w-0 grid-cols-2 items-stretch gap-2">
+      <section className="interview-material-card interview-selection-card flex min-h-0 min-w-0 flex-col overflow-y-auto rounded-2xl border p-3 shadow-sm">
+        <div className="interview-corresponding-rows interview-selection-rows mt-3 flex min-h-0 flex-1 flex-col justify-between gap-3">
+          <label className="interview-selection-job block min-w-0"><span className="interview-pair-heading mb-2 block text-base font-bold text-slate-700">채용 공고</span><span className="relative block"><select value={jobId} onChange={(event) => setJobId(event.target.value)} disabled={listsLoading} aria-label="채용 공고 선택" className="interview-job-select interview-matched-control h-12 min-h-12 w-full appearance-none rounded-xl border border-[#d7e2d8] bg-[#f2f6f2] px-3 py-3 pr-10 text-base text-slate-800 outline-none transition focus:border-emerald-500"><option value="">채용 공고 선택</option>{jobs.map((item) => <option key={item.id} value={item.id}>{item.company} · {item.title}</option>)}</select><span className="interview-job-selected-value pointer-events-none absolute inset-y-0 left-3 right-10 flex min-w-0 flex-col justify-center overflow-hidden text-left" aria-hidden="true" title={job ? `${job.company} · ${job.title}` : '채용 공고 선택'}>{job ? <><span className="truncate text-[11px] font-medium leading-4 text-[#6b7c91]">{job.company}</span><span className="truncate text-sm font-extrabold leading-4 text-[#173c35]">{job.title}</span></> : <span className="text-sm font-medium text-slate-600">채용 공고 선택</span>}</span><span className="pointer-events-none absolute inset-y-0 right-3 flex items-center"><ChevronDown className="h-4 w-4 text-slate-500" /></span></span></label>
+          <label className="interview-selection-resume block min-w-0"><span className="interview-pair-heading mb-2 block text-base font-bold text-slate-700">내 이력서</span><span className="relative block"><select value={resumeId} onChange={(event) => setResumeId(event.target.value)} disabled={listsLoading} className="interview-matched-control h-12 min-h-12 w-full appearance-none rounded-xl border border-[#d7e2d8] bg-[#f2f6f2] px-3 py-3 pr-10 text-sm font-bold text-slate-800 outline-none transition focus:border-emerald-500"><option value="">이력서 선택</option>{resumes.map((item) => <option key={item.id} value={item.id}>{item.headline || item.name}</option>)}</select><span className="pointer-events-none absolute inset-y-0 right-3 flex items-center"><ChevronDown className="h-4 w-4 text-slate-500" /></span></span></label>
         </div>
       </section>
-      <section className="flex min-h-[320px] min-w-0 flex-col rounded-2xl border border-slate-300 bg-white p-3 shadow-sm lg:min-h-[380px]">
-        <h3 className="text-sm font-extrabold text-slate-800">첨부</h3>
-        <div className="mt-3 space-y-3">
-            <h4 className="text-base font-bold text-slate-800">새 공고 첨부</h4>{jobUpload}
-          <div className="border-t border-slate-200 pt-3">
-            <h4 className="text-base font-bold text-slate-800">새 이력서 첨부</h4>{resumeUpload}
+      <section className="interview-material-card interview-attachment-card flex min-h-0 min-w-0 flex-col overflow-y-auto rounded-2xl border p-3 shadow-sm">
+        <div className="interview-corresponding-rows interview-attachment-rows mt-3 grid min-h-0 flex-1 gap-2">
+          <div className="interview-attachment-job min-h-0">
+            <h4 className="interview-pair-heading text-base font-bold text-slate-800">새 공고 첨부</h4>{jobUpload}
+          </div>
+          <div className="interview-attachment-resume min-h-0 border-t border-slate-200 pt-3">
+            <h4 className="interview-pair-heading text-base font-bold text-slate-800">새 이력서 첨부</h4>{resumeUpload}
           </div>
         </div>
-        <p className="mt-auto rounded-lg border border-emerald-100 bg-emerald-50 px-3 py-2 text-sm leading-6 text-emerald-900">첨부 자료는 계정에 저장되어 마이페이지에서도 볼 수 있어요.</p>
       </section>
-      <div className="grid min-w-0 gap-3 sm:col-span-2 sm:grid-cols-1">
+      <div className="interview-question-preview grid min-h-0 min-w-0 gap-2 sm:col-span-2 sm:grid-cols-1">
         <QuestionListChatbot expanded={questionPreviewOpen} onToggle={() => setQuestionPreviewOpen((value) => !value)} mode={mode} job={job} resume={resume} questions={selectedPreviewQuestions} personalized={Boolean(selectedPreviewQuestions?.length)} loading={questionPreviewLoading} notice={questionPreview?.key === questionPreviewKey ? questionPreview.notice : ''} />
       </div>
     </section>;
   };
 
   return (
-    <main className={`interview-page mx-auto max-w-7xl space-y-3 ${stage === 'setup' ? 'pb-3' : 'interview-page-active pb-0'}`}>
-      <div className="mb-4">
+    <main className={`interview-page mx-auto max-w-7xl ${stage === 'setup' ? 'interview-page-setup gap-2' : 'space-y-3 interview-page-active pb-0'}`}>
+      <div className="interview-page-intro">
         {stage === 'setup' && <>
         <div className="relative flex flex-wrap items-center justify-between gap-3">
           <div className="max-w-2xl">
-            <div className="mb-1.5 inline-flex items-center gap-2 rounded-full bg-white/90 px-2.5 py-1 text-[10px] font-bold text-emerald-800 shadow-sm"><Mic2 className="h-3.5 w-3.5" /> GOODVIBE · 면접 연습실</div>
-            <h1 className="text-xl font-black tracking-tight text-slate-900 sm:text-2xl">실전처럼 묻고, 답변을 다듬어요</h1>
-            {job && <p className="mt-2 text-sm font-bold text-emerald-800">지원 직무 · {job.title}</p>}
-            <p className="mt-1 text-xs leading-5 text-slate-600">지원 직무에 맞춘 질문과 꼬리 질문을 연습하고 답변을 점검하세요.</p>
+            <div className="mb-1 inline-flex items-center gap-2 rounded-full bg-white/90 px-2.5 py-1 text-[10px] font-bold text-emerald-800 shadow-sm"><Mic2 className="h-3.5 w-3.5" /> GOODVIBE · 면접 연습실</div>
+            <h1 className="text-lg font-black tracking-tight text-slate-900 sm:text-xl">실전처럼 묻고, 답변을 다듬어요</h1>
+            {job && <p className="mt-1 text-xs font-bold text-emerald-800">지원 직무 · {job.title}</p>}
+            <p className="mt-0.5 text-[11px] leading-4 text-slate-600">지원 직무에 맞춘 질문과 꼬리 질문을 연습하고 답변을 점검하세요.</p>
           </div>
         </div>
 
         </>}
       </div>
-      {stage === 'setup' && <section className="rounded-2xl border border-slate-200 bg-[#f6f8fb] p-4"><h3 className="flex items-center gap-1.5 text-xs font-extrabold text-slate-900"><Clock3 className="h-3.5 w-3.5 text-emerald-700" />진행 방식</h3><ol className="mt-2.5 grid grid-cols-3 gap-2">{[['질문에 답하기', '선택한 공고와 이력서 내용을 바탕으로 답해요.'], ['꼬리 질문 받기', '답변에서 역할·판단 근거를 더 확인해요.'], ['계속 이어가기', '직접 종료할 때까지 질문과 코칭이 이어져요.']].map(([title, text], index) => <li key={title} className="min-w-0 rounded-xl border border-slate-200/80 bg-white/80 p-2.5"><div className="flex items-center gap-1.5"><span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-[9px] font-black text-emerald-700">{index + 1}</span><p className="min-w-0 text-[10px] font-bold text-slate-800">{title}</p></div><p className="mt-1.5 text-[9px] leading-4 text-slate-500">{text}</p></li>)}</ol><p className="mt-2 rounded-lg bg-white p-2 text-[9px] leading-4 text-slate-500">답변을 저장하고 본인 역할과 결과 근거를 점검합니다.</p></section>}
+      {stage === 'setup' && <section className="interview-process rounded-2xl border border-slate-200 bg-[#f6f8fb] p-2.5"><h3 className="flex items-center gap-1.5 text-xs font-extrabold text-slate-900"><Clock3 className="h-3.5 w-3.5 text-emerald-700" />진행 방식</h3><ol className="mt-1.5 grid grid-cols-3 gap-1.5">{[['질문에 답하기', '선택한 공고와 이력서 내용을 바탕으로 답해요.'], ['꼬리 질문 받기', '답변에서 역할·판단 근거를 더 확인해요.'], ['계속 이어가기', '직접 종료할 때까지 질문과 코칭이 이어져요.']].map(([title, text], index) => <li key={title} className="min-w-0 rounded-xl border border-slate-200/80 bg-white/80 p-1.5"><div className="flex items-center gap-1.5"><span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-[9px] font-black text-emerald-700">{index + 1}</span><p className="min-w-0 text-[10px] font-bold text-slate-800">{title}</p></div><p className="mt-1 text-[9px] leading-3.5 text-slate-500">{text}</p></li>)}</ol><p className="mt-1.5 rounded-lg bg-white px-2 py-1.5 text-[9px] leading-3.5 text-slate-500">답변을 저장하고 본인 역할과 결과 근거를 점검합니다.</p></section>}
 
       {notice && <div role="status" className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"><CircleHelp className="mt-0.5 h-4 w-4 shrink-0" /><span>{notice}</span><button type="button" className="ml-auto" onClick={() => setNotice('')} aria-label="안내 닫기"><X className="h-4 w-4" /></button></div>}
       {error && <div role="alert" className="flex items-start justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"><span>{error}</span><button type="button" className="shrink-0" onClick={() => setError('')} aria-label="오류 닫기"><X className="h-4 w-4" /></button></div>}
 
-      {stage === 'setup' && <section className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="flex min-h-0 flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-3"><span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700"><BriefcaseBusiness className="h-4 w-4" /></span><div><h2 className="text-sm font-extrabold text-slate-900">연습 조건 설정</h2><p className="text-[10px] text-slate-500">저장 자료를 선택하거나 공고·이력서를 바로 첨부하세요.</p></div><div className="min-w-0 flex-1"><p className="mb-1 text-[10px] font-bold text-slate-600">면접 유형 선택</p><div role="group" aria-label="Interview type" className="grid grid-cols-3 gap-1.5">{MODES.map((item) => { const Icon = item.icon; const active = mode === item.id; return <button key={item.id} type="button" disabled={loading} aria-pressed={active} onClick={() => selectInterviewMode(item.id)} className={`flex min-w-0 items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-center text-[11px] font-bold leading-4 transition ${active ? 'border-emerald-500 bg-emerald-50 text-emerald-900 ring-1 ring-emerald-200' : 'border-slate-200 bg-white text-slate-600 hover:border-emerald-300'} disabled:cursor-not-allowed disabled:opacity-50`}><span className="flex min-w-0 items-center gap-1.5"><Icon className="h-3.5 w-3.5 shrink-0" /><span>{item.label}</span></span>{active && <Check className="h-3.5 w-3.5 shrink-0 text-emerald-700" />}</button>; })}</div></div></div>
+      {stage === 'setup' && <section className="interview-setup-grid grid min-h-0 gap-2 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="interview-setup-panel flex min-h-0 min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
+          <div className="mb-2 flex shrink-0 flex-wrap items-center justify-between gap-2"><span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700"><BriefcaseBusiness className="h-4 w-4" /></span><div><h2 className="text-sm font-extrabold text-slate-900">연습 조건 설정</h2><p className="text-[10px] text-slate-500">저장 자료를 선택하거나 공고·이력서를 바로 첨부하세요.</p></div><div className="min-w-0 flex-1"><p className="mb-1 text-[10px] font-bold text-slate-600">면접 유형 선택</p><div role="group" aria-label="Interview type" className="grid grid-cols-3 gap-1.5 xl:grid-cols-4">{MODES.map((item) => { const Icon = item.icon; const active = mode === item.id; return <button key={item.id} type="button" disabled={loading} aria-pressed={active} onClick={() => selectInterviewMode(item.id)} className={`flex min-w-0 items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-center text-[11px] font-bold leading-4 transition ${active ? 'border-emerald-500 bg-emerald-50 text-emerald-900' : 'border-slate-200 bg-white text-slate-600 hover:border-emerald-300'} disabled:cursor-not-allowed disabled:opacity-50`}><span className="flex min-w-0 items-center gap-1.5"><Icon className="h-3.5 w-3.5 shrink-0" /><span>{item.label}</span></span><Check className={`h-3.5 w-3.5 shrink-0 text-emerald-700 ${active ? 'opacity-100' : 'opacity-0'}`} aria-hidden="true" /></button>; })}</div></div></div>
           {isMember
             ? <fieldset aria-label="회원 공고 및 이력서" className="flex min-h-0 min-w-0 flex-1 border-0 p-0">{renderMaterialsPanel(true)}</fieldset>
             : <fieldset aria-label="비회원 공고 및 이력서" className="flex min-h-0 min-w-0 flex-1 border-0 p-0">{renderMaterialsPanel(false)}</fieldset>}
         </div>
 
-        <aside className="grid w-full min-w-0 gap-3 lg:grid-rows-[minmax(0,1fr)_auto] lg:self-start">
-        <section className="flex min-h-0 w-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white p-3 shadow-sm lg:h-[min(60vh,610px)] lg:min-h-[420px]">
+        <aside className="interview-setup-aside grid w-full min-w-0 gap-2 lg:grid-rows-[minmax(0,1fr)_auto]">
+        {jobInfoFetched && <section className="flex min-h-0 w-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white p-3 shadow-sm lg:row-start-1">
           <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900"><BriefcaseBusiness className="h-4 w-4 text-emerald-700" />회사 정보</h2>
-          <div className="mt-2 grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] pr-1">
-            {jobParsingBusy && <p className="text-sm leading-6 text-slate-500">기업 정보를 불러오고 있어요…</p>}
-            {!jobParsingBusy && (jobInfoFetched || job) && <>
-              <dl className="shrink-0 space-y-3">
-                <div className="min-w-0"><dt className="text-sm font-semibold text-slate-500">회사명</dt><dd className="mt-1 break-words text-base font-bold text-slate-800">{jobCompany || job?.company || '회사명 확인 필요'}</dd></div>
-                <div className="min-w-0"><dt className="text-sm font-semibold text-slate-500">모집 직무</dt><dd className="mt-1 break-words text-base font-bold text-slate-800">{jobTitle || job?.title || '모집 직무 확인 필요'}</dd></div>
-              </dl>
-              <div className="mt-3 grid min-h-0 grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
-                <p className="text-sm font-semibold text-slate-500">공고 내용</p>
-                <div className="min-h-0 overflow-y-auto overscroll-contain whitespace-pre-wrap break-words rounded-lg bg-slate-50 p-3 text-sm leading-6 text-slate-700">{jobDescription || job?.description || '공고 내용이 없습니다.'}</div>
+          <div className="mt-2 flex min-h-0 flex-1 flex-col pr-1">
+            <dl className="shrink-0 space-y-3">
+              <div className="min-w-0"><dt className="text-sm font-semibold text-slate-500">회사명</dt><dd className="mt-1 min-h-6 break-words text-base font-bold leading-6 text-slate-800">{jobParsingBusy ? '불러오는 중…' : jobCompany || job?.company || '기업 정보 불러오기 후 표시됩니다.'}</dd></div>
+              <div className="min-w-0"><dt className="text-sm font-semibold text-slate-500">모집 직무</dt><dd className="mt-1 min-h-6 break-words text-base font-bold leading-6 text-slate-800">{jobParsingBusy ? '불러오는 중…' : jobTitle || job?.title || '기업 정보 불러오기 후 표시됩니다.'}</dd></div>
+            </dl>
+            <div className="mt-3 grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
+              <p className="text-sm font-semibold leading-5 text-slate-500">공고 내용</p>
+              <div className="min-h-0 overflow-y-auto overscroll-contain break-words rounded-lg border border-slate-100 bg-slate-50 p-3">
+                {jobParsingBusy
+                  ? <p className="text-sm leading-6 text-slate-500">공고 내용을 불러오고 있어요…</p>
+                  : jobDescription || job?.description
+                    ? <JobDescriptionText text={jobDescription || job.description} />
+                    : <p className="text-sm leading-6 text-slate-500">기업 정보 불러오기를 누르면 공고 내용이 여기에 표시됩니다.</p>}
               </div>
-            </>}
-            {!jobParsingBusy && !jobInfoFetched && !job && <p className="text-sm leading-6 text-slate-500">기업 정보 불러오기를 누르면 회사 정보가 여기에 표시됩니다.</p>}
+            </div>
           </div>
-        </section>
-        <div className="w-full">
+        </section>}
+        <div className="w-full lg:row-start-2">
           <button type="button" onClick={() => void startInterview()} disabled={!canStartInterview} className="inline-flex min-h-20 w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-6 py-5 text-xl font-extrabold text-white shadow-md shadow-emerald-900/15 transition hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-300 disabled:cursor-not-allowed disabled:opacity-50">
             {loading ? '질문 준비 중…' : '면접 시작'}<ArrowRight className="h-5 w-5" />
           </button>
@@ -777,7 +848,7 @@ export default function InterviewPage({ user, onLogin }) {
         <div className="min-w-0 space-y-3">
           <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="flex items-center gap-2 text-sm font-extrabold text-slate-900"><BriefcaseBusiness className="h-4 w-4 text-emerald-700" />이번 연습</h2><dl className="mt-4 grid grid-cols-3 gap-2 text-xs"><div className="min-w-0"><dt className="text-slate-400">면접 유형</dt><dd className="mt-1 break-words font-bold text-slate-800">{selectedMode.label}</dd></div><div className="min-w-0"><dt className="text-slate-400">이력서</dt><dd className="mt-1 break-words font-bold text-slate-800">{resume?.headline || resume?.name || '선택 안 함'}</dd></div>{interview?.created_at && <div className="min-w-0"><dt className="text-slate-400">시작 시간</dt><dd className="mt-1 break-words font-bold text-slate-800">{formatDate(interview.created_at)}</dd></div>}</dl></section>
           <div className="flex h-[min(76dvh,760px)] min-h-[500px] flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm xl:h-[min(84dvh,800px)] xl:min-h-[540px]">
-          <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-white px-5 py-4 sm:px-6"><div role="group" aria-label="면접 유형 선택" className="flex flex-wrap items-center gap-1.5">{MODES.map((item) => { const active = mode === item.id; return <button key={item.id} type="button" disabled={loading} aria-pressed={active} onClick={() => selectInterviewMode(item.id)} className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-bold transition ${active ? 'border-emerald-500 bg-emerald-50 text-emerald-900 ring-1 ring-emerald-200' : 'border-slate-200 bg-white text-slate-600 hover:border-emerald-300'} disabled:cursor-not-allowed disabled:opacity-50`}><span>{item.label}</span>{active && <Check className="h-3.5 w-3.5 shrink-0 text-emerald-700" />}</button>; })}</div>{stage !== 'complete' && <div className="flex items-center gap-4"><div className="text-right"><p className="text-xs font-bold text-slate-700">질문 {Math.min(questionIndex + 1, questions.length)} / {questions.length}</p><div className="mt-1 flex justify-end gap-1">{questions.map((item, index) => <span key={item.id} className={`h-1.5 w-7 rounded-full ${index < questionIndex ? 'bg-emerald-600' : index === questionIndex ? 'bg-emerald-300' : 'bg-slate-200'}`} />)}</div></div><button type="button" onClick={() => void abandonInterview()} disabled={loading} className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700 transition hover:border-rose-300 hover:bg-rose-100 disabled:cursor-wait disabled:opacity-50"><X className="h-3.5 w-3.5" />연습 포기</button></div>}</header>
+          <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-white px-5 py-4 sm:px-6"><div role="group" aria-label="면접 유형 선택" className="flex flex-wrap items-center gap-1.5">{MODES.map((item) => { const active = mode === item.id; return <button key={item.id} type="button" disabled={loading} aria-pressed={active} onClick={() => selectInterviewMode(item.id)} className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-bold transition ${active ? 'border-emerald-500 bg-emerald-50 text-emerald-900' : 'border-slate-200 bg-white text-slate-600 hover:border-emerald-300'} disabled:cursor-not-allowed disabled:opacity-50`}><span>{item.label}</span><Check className={`h-3.5 w-3.5 shrink-0 text-emerald-700 ${active ? 'opacity-100' : 'opacity-0'}`} aria-hidden="true" /></button>; })}</div>{stage !== 'complete' && <div className="flex items-center gap-4"><div className="text-right"><p className="text-xs font-bold text-slate-700">질문 {Math.min(questionIndex + 1, questions.length)} / {questions.length}</p><div className="mt-1 flex justify-end gap-1">{questions.map((item, index) => <span key={item.id} className={`h-1.5 w-7 rounded-full ${index < questionIndex ? 'bg-emerald-600' : index === questionIndex ? 'bg-emerald-300' : 'bg-slate-200'}`} />)}</div></div><button type="button" onClick={() => void abandonInterview()} disabled={loading} className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700 transition hover:border-rose-300 hover:bg-rose-100 disabled:cursor-wait disabled:opacity-50"><X className="h-3.5 w-3.5" />연습 포기</button></div>}</header>
           <div ref={scrollRef} className="min-h-0 flex flex-1 flex-col gap-4 overflow-y-auto overscroll-contain bg-[#f8faf9] px-4 py-4 sm:px-5" aria-live="polite">
             {messages.length > 1 && <div className="mt-auto shrink-0" aria-hidden="true" />}
             {messages.map((message, index) => {
