@@ -833,6 +833,41 @@ export default function ResumeBuilderPage() {
       [key]: prev[key].length > 1 ? prev[key].filter((_, i) => i !== idx) : prev[key],
     }));
   };
+  const previewColRef = useRef(null);
+  const [previewFixedStyle, setPreviewFixedStyle] = useState(null);
+
+  useEffect(() => {
+    const updatePosition = () => {
+      const col = previewColRef.current;
+      if (!col || window.innerWidth < 1280 || onlyofficeSession) {
+        setPreviewFixedStyle(null);
+        return;
+      }
+      const header = document.querySelector('.main-navigation-header');
+      const topOffset = (header ? header.getBoundingClientRect().bottom : 76) + 16;
+      const rect = col.getBoundingClientRect();
+
+      if (rect.top < topOffset) {
+        setPreviewFixedStyle({
+          position: 'fixed',
+          top: `${topOffset}px`,
+          left: `${rect.left}px`,
+          width: `${rect.width}px`,
+          zIndex: 20,
+        });
+      } else {
+        setPreviewFixedStyle(null);
+      }
+    };
+
+    updatePosition();
+    window.addEventListener('scroll', updatePosition, { passive: true });
+    window.addEventListener('resize', updatePosition);
+    return () => {
+      window.removeEventListener('scroll', updatePosition);
+      window.removeEventListener('resize', updatePosition);
+    };
+  }, [onlyofficeSession]);
 
   const computedAge = calcKoreanAge(form.profile.birth);
   return (
@@ -876,7 +911,7 @@ export default function ResumeBuilderPage() {
         <div className="space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <h1 className="text-2xl font-black text-[#162419]">한글 이력서 작성</h1>
+              <h1 className="text-2xl font-black text-[#162419]">이력서 작성</h1>
             </div>
 
             <button
@@ -1554,7 +1589,11 @@ export default function ResumeBuilderPage() {
             )}
           </section>
         </div>
-        <div className="xl:col-span-6 space-y-5 print:w-full print:space-y-0">
+        <div ref={previewColRef} className="xl:col-span-6 print:w-full">
+          <div
+            style={previewFixedStyle || undefined}
+            className="space-y-5 print:static print:w-full print:space-y-0"
+          >
           {diagnosis && (
             <div className="bg-[#162419] text-white rounded-3xl p-6 space-y-4 shadow-md print:hidden">
               <div className="flex justify-between items-center">
@@ -1563,7 +1602,6 @@ export default function ResumeBuilderPage() {
                 </span>
                 <span className="px-3 py-1 bg-[#2f6f44] rounded-full text-xs font-black">완성도 {diagnosis.score}점</span>
               </div>
-
               <div className="space-y-3 text-xs">
                 <div className="bg-white/10 rounded-2xl p-3.5 space-y-1.5">
                   <p className="font-extrabold text-[#9be0b0] flex items-center gap-1">
@@ -1876,6 +1914,7 @@ export default function ResumeBuilderPage() {
           )}
         </div>
       </div>
+    </div>
 
       {/* 내 이력서 보관함 모달 */}
       {isLoadOpen && (

@@ -20,7 +20,7 @@ export default function CoverLetterPreviewModal({ isOpen, onClose, items, target
               className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#2f6f44] hover:bg-[#245735] text-white rounded-xl text-xs font-bold cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
-              <span>PDF 저장 / 인쇄</span>
+              <span>인쇄하기</span>
             </button>
             <button
               type="button"
