@@ -1,27 +1,34 @@
-from fastapi import APIRouter, HTTPException
-
-from app.schemas import (
-    AnalysisRequest,
-    AnalysisResponse,
-    CoverLetterAnalysisResult,
-    CoverLetterAnalyzeRequest,
-    MatchingAnalysisResult,
-    MatchingAnalyzeRequest,
-)
-from app.services.matching import MatchingService, analyze_match
+from datetime import datetime
+from typing import Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from openai import OpenAI
-from typing import Literal
 from pydantic import BaseModel, Field, field_validator
 
-from app import database
-from app.config import get_openai_api_key
+from app import database, guest_store
 from app.auth import get_optional_user
-from app import guest_store
-from app.schemas import AnalysisRequest, AnalysisResponse
-from app.services.matching import RESUME_WRITING_TIPS, analyze_match, analyze_resume_job, build_evidence
+from app.config import get_openai_api_key
+from app.schemas import (
+    AnalysisRequest,
+    AnalysisResponse,
+    CompetencyScore,
+    MatchingAnalysisResult,
+    MatchingAnalyzeRequest,
+    QuestionCheckItem,
+)
+from app.services.cover_letter import (
+    _analyze_competencies,
+    _evaluate_question_checklist,
+    detect_question_type,
+)
+from app.services.matching import (
+    RESUME_WRITING_TIPS,
+    MatchingService,
+    analyze_match,
+    analyze_resume_job,
+    build_evidence,
+)
 
 router = APIRouter(prefix="/analyses", tags=["analyses"])
 matching_service = MatchingService()
@@ -45,6 +52,7 @@ class CoverLetterAnalysisRequest(BaseModel):
     job_text: str = Field(min_length=1, max_length=20_000)
     cover_letter_text: str = Field(min_length=1, max_length=20_000)
     anchors: list[CoverLetterAnchorInput] = Field(default_factory=list, max_length=80)
+    candidate_preferences: str = Field(default="", max_length=3_000)
 
 
 class CoverLetterFeedbackPin(BaseModel):
@@ -70,12 +78,10 @@ class CoverLetterAnalysisResponse(BaseModel):
     improvements: list[CoverLetterFeedbackPin] = Field(default_factory=list, max_length=6)
     strength_pins: list[CoverLetterStrengthPin] = Field(default_factory=list, max_length=4)
     strengths: list[str] = Field(default_factory=list, max_length=5)
-
-
-@router.post("/match", response_model=AnalysisResponse)
-def analyze_resume_match(payload: AnalysisRequest) -> AnalysisResponse:
-    result = analyze_match(payload.resume.skills, payload.job.required_skills)
-    return AnalysisResponse(**result)
+    # --- 슬라이드 20장 기반 3대 역량 & 문항별 체크리스트 확장 ---
+    competency_scores: CompetencyScore = Field(default_factory=CompetencyScore)
+    question_checklists: list[QuestionCheckItem] = Field(default_factory=list)
+    writing_principle_notes: list[str] = Field(default_factory=list)
 
 
 @router.post("/matching", response_model=MatchingAnalysisResult)
@@ -85,20 +91,8 @@ async def analyze_matching(payload: MatchingAnalyzeRequest) -> MatchingAnalysisR
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=_matching_error_detail(exc, "맞춤 코칭 분석")) from exc
-
-
-@router.post("/cover-letter", response_model=CoverLetterAnalysisResult)
-def analyze_cover_letter(
-    payload: CoverLetterAnalyzeRequest,
-) -> CoverLetterAnalysisResult:
-    try:
-        return matching_service.analyze_cover_letter(payload)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except Exception as exc:
         raise HTTPException(
-            status_code=502, detail=_matching_error_detail(exc, "자기소개서 분석")
+            status_code=502, detail=_matching_error_detail(exc, "맞춤 코칭 분석")
         ) from exc
 
 
@@ -146,9 +140,7 @@ def _create_analysis(
     if owner_id:
         database.insert_analysis(analysis.model_dump(), owner_id)
     else:
-        guest_store.insert(
-            "analyses", guest_id or "", analysis.model_dump()
-        )
+        guest_store.insert("analyses", guest_id or "", analysis.model_dump())
     return analysis
 
 
@@ -170,10 +162,25 @@ def create_analysis(
     )
 
 
+def _build_writing_principle_notes(text: str) -> list[str]:
+    notes: list[str] = []
+    if not any(kw in text for kw in ("위해", "이유", "배경", "목적", "계기")):
+        notes.append("근거 명확성(Why): 행동과 결정의 분명한 이유와 계기를 먼저 제시하세요.")
+    if not any(kw in text for kw in ("방법", "통해", "구현", "설계", "분석", "적용", "활용")):
+        notes.append("방법 구체화(How): '어떻게' 실행했는지 구체적인 직무 방법론과 기술 활용 과정을 드러내세요.")
+    if not any(kw in text for kw in ("배운", "깨달은", "느낀", "성장", "얻은")):
+        notes.append("차별성·성장: 단순 경험 나열을 피하고 얻은 것·배운 것·깨달은 점을 강조하세요.")
+    if any(phrase in text for phrase in ("최선을 다하겠", "열심히 하겠", "노력하겠")):
+        notes.append("디테일 강화: '최선을 다하겠다' 등 추상적 표현 대신 구체적 사실과 명확한 결과를 쓰세요.")
+    if any(phrase in text for phrase in ("부족하지만", "잘 모르지만", "미흡하지만")):
+        notes.append("긍정적 표현: 지나친 겸손·부정적 표현 대신 극복 과정과 성장 가능성으로 표현하세요.")
+    return notes
+
+
 @router.post(
     "/cover-letter",
     response_model=CoverLetterAnalysisResponse,
-    summary="채용 공고 기준 자기소개서 피드백",
+    summary="채용 공고 및 3대 역량·6대 원칙 기준 자기소개서 피드백",
 )
 def analyze_cover_letter(payload: CoverLetterAnalysisRequest) -> CoverLetterAnalysisResponse:
     api_key = get_openai_api_key()
@@ -188,13 +195,18 @@ def analyze_cover_letter(payload: CoverLetterAnalysisRequest) -> CoverLetterAnal
         f"[문항/문단 {anchor.anchor_id}] {anchor.text}" for anchor in anchors
     )
     instructions = (
-        "당신은 한국어 취업 자기소개서 코치입니다. 채용 공고와 자기소개서를 대조해 문장별 피드백을 작성하세요.\n"
-        "1. 공고와 원문에 없는 경력, 행동, 성과, 수치는 만들지 마세요.\n"
+        "당신은 한국어 취업 자기소개서 전문 코치입니다. 채용 공고와 자기소개서를 대조해 문장별 피드백을 작성하세요.\n"
+        "[핵심 평가 기준]\n"
+        "- 3대 역량 균형: 태도역량(신뢰·책임·적극·도전), 간접역량(소통·일처리·창의·전략·확장), 직접역량(직무 지식·기술·성과)이 경험 속 행동과 결과로 증명되는지 확인하세요.\n"
+        "- 6대 작성 원칙: ①근거 명확성('왜?'와 '어떻게?'), ②직무 중심 역량 키워드 어필, ③단순 나열 지양 및 배운 점·성장 강조, ④추상적 표현('최선을 다하겠다' 등) 대신 구체적 사실·수치 디테일, ⑤부정적·지나친 겸손 표현('부족하지만' 등)을 극복·성장 표현으로 개선.\n"
+        "- 문항별 핵심 점검: 지원동기(기업 접점 스토리·입사의지), 입사 후 포부(목표 근거·현실적 계획·상생), 직무 적합성(구체적 노력·실효성), 성장과정(주도성·일관성·인재상), 성격 장단점(객관적 근거·극복 노력).\n\n"
+        "[작성 규칙]\n"
+        "1. 공고와 원문에 없는 경력, 행동, 성과, 수치는 절대 만들지 마세요.\n"
         "2. improvements는 최대 5개로, 실제로 보완할 문장만 고르세요. note_type은 'add' 또는 'improve'입니다.\n"
-        "3. strength_pins는 공고 요구와 연결되는 원문 강점만 최대 3개 작성하세요.\n"
+        "3. strength_pins는 공고 요구 및 직무 역량과 연결되는 원문 강점만 최대 3개 작성하세요.\n"
         "4. target_quote는 제공된 문단에서 그대로 복사하고, anchor_id는 그 문단 번호를 사용하세요.\n"
         "5. suggested_revision은 사실을 덧붙이지 않는 범위에서 짧게 다듬은 예시로 작성하세요. 근거가 부족하면 질문이나 자리표시자를 사용하세요.\n"
-        "6. job_requirement는 관련 공고 요건을 짧게 적고, overall_feedback은 핵심 보완 방향을 2~4문장으로 정리하세요.\n"
+        "6. job_requirement는 관련 공고 요건 또는 핵심 역량(태도/간접/직접역량)을 짧게 적고, overall_feedback은 핵심 보완 방향을 2~4문장으로 정리하세요.\n"
         "7. 응답은 지정된 구조에 맞춰 한국어로 작성하세요."
     )
 
@@ -242,6 +254,30 @@ def analyze_cover_letter(payload: CoverLetterAnalysisRequest) -> CoverLetterAnal
                 pin.anchor_id = matching_anchor[0]
             else:
                 pin.target_quote = ""
+
+    # 3대 역량 점수 산출
+    result.competency_scores = _analyze_competencies(payload.cover_letter_text)
+
+    # 문단(anchor)별 문항 유형 감지 및 체크리스트 평가
+    checklists: list[QuestionCheckItem] = []
+    seen_q_types: set[str] = set()
+    if anchors:
+        for anchor in anchors:
+            first_line = anchor.text.splitlines()[0] if anchor.text.strip() else ""
+            if len(first_line) <= 60 and any(
+                k in first_line for k in ("지원", "포부", "직무", "역량", "성장", "장단점", "목표", "경험")
+            ):
+                q_type = detect_question_type(first_line)
+                if q_type not in seen_q_types:
+                    seen_q_types.add(q_type)
+                    checklists.extend(_evaluate_question_checklist(q_type, anchor.text))
+    if not checklists:
+        checklists.extend(_evaluate_question_checklist("직무 적합성", payload.cover_letter_text))
+    result.question_checklists = checklists
+
+    # 6대 작성 원칙 준수 코칭 요약
+    result.writing_principle_notes = _build_writing_principle_notes(payload.cover_letter_text)
+
     return result
 
 
@@ -493,16 +529,14 @@ def annotate_resume(
         )
         parsed: AnnotatedResumeResponse = response.output_parsed
         for pin in parsed.pins:
-            matched = anchor_map.get(pin.anchor_id)
-            if matched:
-                pin.page = matched.page
-                pin.x_pct = matched.x_pct
-                pin.y_pct = matched.y_pct
-        parsed.pins.sort(key=lambda p: (p.page, p.y_pct, p.x_pct))
-        parsed.analysis_id = analysis_id
-        return parsed
+            matched_anchor = anchor_map.get(pin.anchor_id)
+            if matched_anchor:
+                pin.page = matched_anchor.page
+                pin.x_pct = matched_anchor.x_pct
+                pin.y_pct = matched_anchor.y_pct
+        return AnnotatedResumeResponse(analysis_id=analysis_id, pins=parsed.pins)
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"이력서 첨삭 생성 중 오류가 발생했습니다: {exc}",
+            detail=_matching_error_detail(exc, "PDF 이력서 첨삭 생성"),
         ) from exc

@@ -328,11 +328,52 @@ class CoverLetterStrengthPin(BaseModel):
     note_type: Literal["good"] = "good"
 
 
+class CompetencyScore(BaseModel):
+    attitude: int = Field(
+        default=0,
+        ge=0,
+        le=100,
+        description="태도역량 점수 (신뢰·책임·적극·도전·배려·긍정)",
+    )
+    indirect: int = Field(
+        default=0,
+        ge=0,
+        le=100,
+        description="간접역량 점수 (소통·일처리·창의·전략·확장)",
+    )
+    direct: int = Field(
+        default=0,
+        ge=0,
+        le=100,
+        description="직접역량 점수 (직무 지식·기술·성과)",
+    )
+    matched_keywords: dict[str, list[str]] = Field(
+        default_factory=dict,
+        description="영역별 감지된 역량 키워드 목록 (attitude, indirect, direct)",
+    )
+
+
+class QuestionCheckItem(BaseModel):
+    question_type: str = Field(
+        default="",
+        description="문항 유형 (지원동기, 입사 후 포부, 직무 적합성, 성장과정, 목표 달성·경험, 성격의 장단점)",
+    )
+    criterion: str = Field(..., min_length=1, description="평가 기준 질문")
+    passed: bool = Field(default=False, description="기준 충족 여부")
+    feedback: str = Field(..., min_length=1, description="보완 코칭 피드백")
+
+
 class CoverLetterAnalysisResult(BaseModel):
     overall_feedback: str = Field(..., min_length=1)
     strengths: list[str] = Field(default_factory=list)
     strength_pins: list[CoverLetterStrengthPin] = Field(default_factory=list)
     improvements: list[CoverLetterImprovement] = Field(default_factory=list)
+    competency_scores: CompetencyScore = Field(default_factory=CompetencyScore)
+    question_checklists: list[QuestionCheckItem] = Field(default_factory=list)
+    writing_principle_notes: list[str] = Field(
+        default_factory=list,
+        description="6대 작성 원칙(근거 명확성, 직무역량, 차별성/성장, 디테일, 긍정적 표현, 글자수 준수) 코칭 요약",
+    )
 
 
 class MatchingAnalysisResult(BaseModel):
@@ -705,7 +746,7 @@ class CoverLetterProofreadRequest(RequestModel):
 
 
 class CoverLetterCorrectionItem(BaseModel):
-    category: Literal["맞춤법", "띄어쓰기", "문장 표현"]
+    category: Literal["맞춤법", "띄어쓰기", "문장 표현", "추상적 표현 개선", "부정적 표현 개선"]
     original: str = Field(min_length=1)
     suggestion: str = Field(min_length=1)
     reason: str = Field(min_length=1)
@@ -719,3 +760,7 @@ class CoverLetterProofreadResponse(BaseModel):
     char_count_with_spaces: int = Field(ge=0)
     char_count_without_spaces: int = Field(ge=0)
     is_within_limit: bool | None = None
+    detected_question_type: str = Field(default="", description="감지된 문항 유형")
+    competency_scores: CompetencyScore = Field(default_factory=CompetencyScore)
+    checklist: list[QuestionCheckItem] = Field(default_factory=list)
+    writing_tips: list[str] = Field(default_factory=list)
