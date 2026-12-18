@@ -961,12 +961,6 @@ export default function CoverLetterPage() {
           </div>
         </div>
 
-        {!user?.id && (
-          <p className="rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-xs leading-5 text-emerald-900">
-            비회원 자소서는 이 브라우저의 임시 보관함에 저장됩니다. 24시간 이상 이용하지 않거나 백엔드 서버가 재시작되면 사라질 수 있으니, 계속 보관하려면 로그인해 주세요.
-          </p>
-        )}
-
         {pageError && (
           <p role="alert" className="p-3 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 text-xs">
             {pageError}
