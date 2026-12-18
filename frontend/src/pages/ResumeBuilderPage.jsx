@@ -94,6 +94,7 @@ export default function ResumeBuilderPage() {
   const fileInputRef = useRef(null);
   const customTemplateInputRef = useRef(null);
   const photoInputRef = useRef(null);
+  const previewColRef = useRef(null);
   const requestedResumeIdRef = useRef('');
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -101,7 +102,43 @@ export default function ResumeBuilderPage() {
   const [savedList, setSavedList] = useState([]);
   const [isLoadOpen, setIsLoadOpen] = useState(false);
   const [dialog, setDialog] = useState(null);
+  const [previewFixedStyle, setPreviewFixedStyle] = useState(null);
   const openAlert = (message) => setDialog({ message });
+
+  useEffect(() => {
+    const updatePosition = () => {
+      const col = previewColRef.current;
+      if (!col || window.innerWidth < 1280) {
+        setPreviewFixedStyle(null);
+        return;
+      }
+      const header = document.querySelector('.main-navigation-header');
+      const topOffset = (header ? header.getBoundingClientRect().bottom : 76) + 12;
+      const rect = col.getBoundingClientRect();
+
+      if (rect.top < topOffset) {
+        setPreviewFixedStyle({
+          position: 'fixed',
+          top: `${topOffset}px`,
+          left: `${rect.left}px`,
+          width: `${rect.width}px`,
+          maxHeight: `calc(100vh - ${topOffset + 16}px)`,
+          overflowY: 'auto',
+          zIndex: 20,
+        });
+      } else {
+        setPreviewFixedStyle(null);
+      }
+    };
+
+    updatePosition();
+    window.addEventListener('scroll', updatePosition, { passive: true });
+    window.addEventListener('resize', updatePosition);
+    return () => {
+      window.removeEventListener('scroll', updatePosition);
+      window.removeEventListener('resize', updatePosition);
+    };
+  }, []);
 
   const handlePhotoUpload = (e) => {
     const file = e.target.files?.[0];
@@ -189,7 +226,6 @@ export default function ResumeBuilderPage() {
   const [customSchema, setCustomSchema] = useState(null);
   const [onlyofficeSession, setOnlyofficeSession] = useState(null);
   const onlyofficeEditorRef = useRef(null);
-  const [customFontScale, setCustomFontScale] = useState(100);
   const [isConvertingTemplate, setIsConvertingTemplate] = useState(false);
 
   const handleCustomTemplateUpload = async (e) => {
@@ -692,121 +728,60 @@ export default function ResumeBuilderPage() {
             profile: {
               ...prev.profile,
               targetRole: prev.profile.targetRole || imp.patchText || '직무 분야 입력',
-              birth: prev.profile.birth || '1998.01.01',
-              address: prev.profile.address || '경기도 수원시 팔달구',
+              birth: prev.profile.birth || '1997.01.01',
+              phone: prev.profile.phone || '010-0000-0000',
+              email: prev.profile.email || 'user@example.com',
+              address: prev.profile.address || '거주지 시/구 입력',
             },
           };
-        case 'add_education':
-          setOpenSections((s) => ({ ...s, educations: true }));
-          return {
-            ...prev,
-            educations: [{ school: '한국대학교', major: '전공학과', period: '2019.03 ~ 2023.02', status: '졸업' }],
-          };
-        case 'add_career':
+        case 'quantify_career':
+        case 'add_action_verb':
           setOpenSections((s) => ({ ...s, careers: true }));
           return {
             ...prev,
-            careers: [
-              {
-                company: '주요 프로젝트 / 인턴십',
-                role: '담당 역할',
-                period: '2024.01 ~ 2024.06',
-                duties: '핵심 문제 해결 및 정량적 성과(업무 효율 20% 개선) 달성',
-              },
-            ],
+            careers: prev.careers.map((c, cIdx) =>
+              cIdx === 0
+                ? { ...c, duties: (c.duties ? c.duties + ' ' : '') + (imp.patchText || '') }
+                : c
+            ),
           };
-        case 'add_cert':
-          setOpenSections((s) => ({ ...s, certificates: true }));
-          return {
-            ...prev,
-            certificates: [{ name: '직무 관련 자격증', date: '2024.06', number: '', issuer: '발행기관명' }],
-          };
-        case 'replace_summary':
         default:
-          setOpenSections((s) => ({ ...s, programSkills: true }));
-          return {
-            ...prev,
-            summary: imp.patchText || prev.summary,
-          };
+          return prev;
       }
     });
 
     setAppliedPatches((prev) => ({ ...prev, [idx]: true }));
-    showToast("'" + imp.title + "' 내용이 이력서에 반영되었습니다!");
-  };
-
-  const handleRegenerateSummary = () => {
-    const validProgs = (form.programSkills || []).filter((p) => p.name && p.name.trim());
-    const highProgs = validProgs.filter((p) => p.level === '상').map((p) => p.name.trim());
-    const allProgs = validProgs.map((p) => p.name.trim() + '(' + p.level + ')');
-    const role = form.profile.targetRole?.trim() || '지원 직무';
-    const name = form.profile.name?.trim() || '지원자';
-    const mainCareer = (form.careers || []).find((c) => c.company && c.company.trim());
-
-    const sentences = [];
-    if (allProgs.length > 0) {
-      const highlight = highProgs.length > 0 ? highProgs.join(', ') : validProgs.slice(0, 2).map((p) => p.name.trim()).join(', ');
-      sentences.push(highlight + ' 등 실무 툴 활용 역량(' + allProgs.join(', ') + ')을 보유한 ' + role + ' 직무 인재 ' + name + '입니다.');
-    } else {
-      sentences.push('직무 전문성과 실행력을 갖춘 ' + role + ' 분야 지원자 ' + name + '입니다.');
-    }
-
-    if (mainCareer) {
-      sentences.push(mainCareer.company + '에서 ' + (mainCareer.duties || mainCareer.role) + ' 업무를 수행하며 실무 문제 해결 경험을 쌓았습니다.');
-    }
-
-    setForm((prev) => ({ ...prev, summary: sentences.join(' ') }));
-    showToast('입력된 프로그램 활용 능력을 반영해 핵심 역량 요약을 재생성했습니다!');
+    showToast('AI 교정 제안이 이력서에 즉시 반영되었습니다.');
   };
 
   const handleFileExtract = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 10 * 1024 * 1024) {
-      showToast('이력서 파일은 10MB 이하로 첨부해 주세요.');
-      e.target.value = '';
-      return;
-    }
     setExtractingFileName(file.name);
     setIsExtracting(true);
-    setDiagnosis(null);
-    setAppliedPatches({});
-    setTitleSuggestions([]);
-    setRecommendedFilename('');
-
     try {
       const res = await extractPdfResumeApi(file);
-      const extractedPrograms = res.skills?.length
-        ? res.skills.map((s) => ({ name: s, level: '중' }))
-        : INITIAL_STATE.programSkills;
-
+      const ext = res.extracted || {};
       setForm((prev) => ({
-        ...INITIAL_STATE,
-        id: null,
-        title: file.name.replace(/\.(pdf|hwp|hwpx|xlsx|xls|docx)$/i, '') || INITIAL_STATE.title,
-        profile: {
-          ...INITIAL_STATE.profile,
-          name: res.name || '',
-          birth: res.birth || '',
-          phone: res.phone || '',
-          email: res.email || '',
-          address: res.address || '',
-          targetRole: res.target_role || '',
-          photo: res.photo || prev.profile?.photo || '',
-        },
-        educations: res.educations?.length ? res.educations : INITIAL_STATE.educations,
-        careers: res.careers?.length ? res.careers : INITIAL_STATE.careers,
-        activities: res.activities?.length ? res.activities : INITIAL_STATE.activities,
-        certificates: res.certificates?.length
-          ? res.certificates.map((c) => ({ number: '', ...c }))
-          : INITIAL_STATE.certificates,
-        military: INITIAL_STATE.military,
-        programSkills: extractedPrograms,
-        summary: res.summary || '',
+        ...prev,
+        title: ext.title || prev.title,
+        profile: { ...prev.profile, ...(ext.profile || {}) },
+        educations: ext.educations?.length ? ext.educations : prev.educations,
+        careers: ext.careers?.length ? ext.careers : prev.careers,
+        activities: ext.activities?.length ? ext.activities : prev.activities,
+        certificates: ext.certificates?.length ? ext.certificates : prev.certificates,
+        military: ext.military || prev.military,
+        programSkills: ext.programSkills?.length ? ext.programSkills : prev.programSkills,
+        summary: ext.summary || prev.summary,
       }));
-      showToast('이력서 분석이 완료되어 내용이 반영되었습니다!');
-    } catch (error) {
-      showToast(error instanceof Error ? error.message : '이력서 추출에 실패했습니다.');
+      if (ext.educations?.length) setOpenSections((s) => ({ ...s, educations: true }));
+      if (ext.careers?.length) setOpenSections((s) => ({ ...s, careers: true }));
+      if (ext.activities?.length) setOpenSections((s) => ({ ...s, activities: true }));
+      if (ext.certificates?.length) setOpenSections((s) => ({ ...s, certificates: true }));
+      if (ext.programSkills?.length) setOpenSections((s) => ({ ...s, programSkills: true }));
+      showToast("'" + file.name + "' 문서에서 이력서 항목을 추출했습니다.");
+    } catch {
+      showToast('파일 분석 중 오류가 발생했습니다.');
     } finally {
       setIsExtracting(false);
       setExtractingFileName('');
@@ -814,60 +789,34 @@ export default function ResumeBuilderPage() {
     }
   };
 
-  const updateArrayItem = (key, idx, field, val) => {
-    setForm((prev) => {
-      const copy = [...prev[key]];
-      copy[idx] = { ...copy[idx], [field]: val };
-      return { ...prev, [key]: copy };
-    });
+  const handleRegenerateSummary = () => {
+    const skills = form.programSkills.filter((p) => p.name.trim()).map((p) => `${p.name}(${p.level})`).join(', ');
+    const role = form.profile.targetRole || '지원 직무';
+    const topCareer = form.careers.find((c) => c.company || c.duties);
+    const careerSnippet = topCareer ? `${topCareer.company} ${topCareer.role} 경험을 바탕으로 ` : '';
+    const nextSummary = `${careerSnippet}${role} 분야에서 ${skills ? `${skills} 활용 역량과 ` : ''}데이터 기반 문제 해결 능력으로 공정·업무 효율을 개선하는 실무형 인재입니다.`;
+    setForm((prev) => ({ ...prev, summary: nextSummary }));
+    showToast('보유 프로그램과 경력을 반영해 핵심 요약을 재생성했습니다.');
   };
 
-  const addArrayItem = (key, template) => {
-    setForm((prev) => ({ ...prev, [key]: [...prev[key], template] }));
-    setOpenSections((prev) => ({ ...prev, [key]: true }));
+  const addArrayItem = (field, template) => {
+    setOpenSections((prev) => ({ ...prev, [field]: true }));
+    setForm((prev) => ({ ...prev, [field]: [...prev[field], template] }));
   };
 
-  const removeArrayItem = (key, idx) => {
+  const updateArrayItem = (field, idx, key, value) => {
     setForm((prev) => ({
       ...prev,
-      [key]: prev[key].length > 1 ? prev[key].filter((_, i) => i !== idx) : prev[key],
+      [field]: prev[field].map((item, i) => (i === idx ? { ...item, [key]: value } : item)),
     }));
   };
-  const previewColRef = useRef(null);
-  const [previewFixedStyle, setPreviewFixedStyle] = useState(null);
 
-  useEffect(() => {
-    const updatePosition = () => {
-      const col = previewColRef.current;
-      if (!col || window.innerWidth < 1280 || onlyofficeSession) {
-        setPreviewFixedStyle(null);
-        return;
-      }
-      const header = document.querySelector('.main-navigation-header');
-      const topOffset = (header ? header.getBoundingClientRect().bottom : 76) + 16;
-      const rect = col.getBoundingClientRect();
-
-      if (rect.top < topOffset) {
-        setPreviewFixedStyle({
-          position: 'fixed',
-          top: `${topOffset}px`,
-          left: `${rect.left}px`,
-          width: `${rect.width}px`,
-          zIndex: 20,
-        });
-      } else {
-        setPreviewFixedStyle(null);
-      }
-    };
-
-    updatePosition();
-    window.addEventListener('scroll', updatePosition, { passive: true });
-    window.addEventListener('resize', updatePosition);
-    return () => {
-      window.removeEventListener('scroll', updatePosition);
-      window.removeEventListener('resize', updatePosition);
-    };
-  }, [onlyofficeSession]);
+  const removeArrayItem = (field, idx) => {
+    setForm((prev) => ({
+      ...prev,
+      [field]: prev[field].length > 1 ? prev[field].filter((_, i) => i !== idx) : prev[field],
+    }));
+  };
 
   const computedAge = calcKoreanAge(form.profile.birth);
   return (
@@ -907,12 +856,11 @@ export default function ResumeBuilderPage() {
       <input ref={fileInputRef} type="file" accept=".pdf,.hwp,.hwpx,.xlsx,.xls,.docx" onChange={handleFileExtract} className="hidden" />
       <input ref={customTemplateInputRef} type="file" accept="*/*" onChange={handleCustomTemplateUpload} className="hidden" />
 
+      {/* 상단 제목 및 버튼 영역 (내 컴퓨터에 저장 바로 아래 가로 구분선 적용) */}
       <div className="space-y-4 print:hidden">
-        <div className="space-y-2.5">
+        <div className="space-y-2.5 border-b border-[#d7e2d8] pb-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <h1 className="text-2xl font-black text-[#162419]">이력서 작성</h1>
-            </div>
+            <h1 className="text-2xl font-black text-[#162419]">이력서 작성</h1>
 
             <button
               type="button"
@@ -982,7 +930,7 @@ export default function ResumeBuilderPage() {
           <div className="lg:col-span-6 bg-[#e3f0e5] rounded-2xl border-2 border-dashed border-[#2f6f44] p-4 flex flex-col justify-between gap-2.5">
             <div>
               <p className="text-xs font-black text-[#162419]">이력서 및 기업 양식 첨부</p>
-              <p className="text-[11px] text-[#2f6f44] mt-0.5">내 이력서 자동 추출(지원 확장자: .xlsx, .docx, 미지원: .hwp)</p>
+              <p className="text-[11px] text-[#2f6f44] mt-0.5">.xlsx, .docx을 지원합니다. (.hwp 미지원) </p>
             </div>
             <div className="flex items-center gap-2">
               <button
@@ -1026,7 +974,7 @@ export default function ResumeBuilderPage() {
                 <Sparkles className="w-4 h-4 text-[#f7d21e]" />
                 <span>AI 문장 · 표기 교정</span>
               </p>
-              <p className="text-[11px] text-stone-300 mt-0.5">오탈자 · 날짜 통일 · 누락 점검</p>
+              <p className="text-[11px] text-stone-300 mt-0.5">이력서 내용의 보완점을 점검합니다.</p>
             </div>
             <button
               type="button"
@@ -1043,38 +991,27 @@ export default function ResumeBuilderPage() {
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start print:block">
         <div className="xl:col-span-6 space-y-3.5 print:hidden">
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between px-1">
-              <span className="text-xs font-extrabold text-[#162419] flex items-center gap-1.5">
-                ✏️ 이력서 작성하기
+          <div className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] px-6 py-4 flex flex-col justify-between gap-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-black text-[#162419] flex items-center gap-1.5">
+                <FileText className="w-4 h-4 text-[#2f6f44]" /> 이력서 제목
               </span>
-              <span className="text-[11px] text-[#546657]">
-                이력서 제목과 세부 항목을 입력하세요
-              </span>
+              <button
+                type="button"
+                onClick={handleSuggestTitle}
+                className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#e3f0e5] hover:bg-[#2f6f44] text-[#2f6f44] hover:text-white rounded-lg text-[11px] font-extrabold transition cursor-pointer"
+              >
+                <Wand2 className="w-3 h-3" />
+                <span>AI 타이틀 추천</span>
+              </button>
             </div>
-
-            <div className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] px-6 py-4 flex flex-col justify-between gap-2.5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-black text-[#162419] flex items-center gap-1.5">
-                  <FileText className="w-4 h-4 text-[#2f6f44]" /> 이력서 제목
-                </span>
-                <button
-                  type="button"
-                  onClick={handleSuggestTitle}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#e3f0e5] hover:bg-[#2f6f44] text-[#2f6f44] hover:text-white rounded-lg text-[11px] font-extrabold transition cursor-pointer"
-                >
-                  <Wand2 className="w-3 h-3" />
-                  <span>AI 타이틀 추천</span>
-                </button>
-              </div>
-              <input
-                type="text"
-                value={form.title}
-                onChange={(e) => setForm((prev) => ({ ...prev, title: e.target.value }))}
-                placeholder="직무 기술 2개 + 정량적 성과가 담긴 이력서 타이틀"
-                className="w-full px-3 py-2 text-xs font-bold text-[#162419] bg-[#f2f6f2] rounded-xl"
-              />
-            </div>
+            <input
+              type="text"
+              value={form.title}
+              onChange={(e) => setForm((prev) => ({ ...prev, title: e.target.value }))}
+              placeholder="직무 기술 2개 + 정량적 성과가 담긴 이력서 타이틀"
+              className="w-full px-3 py-2 text-xs font-bold text-[#162419] bg-[#f2f6f2] rounded-xl"
+            />
           </div>
 
           {titleSuggestions.length > 0 && (
@@ -1138,7 +1075,6 @@ export default function ResumeBuilderPage() {
                   className="hidden"
                 />
 
-                {/* 상단: 증명사진 네모 박스 + 우측 2x2 그리드(성명·생년월일 / 연락처·이메일) */}
                 <div className="flex items-stretch gap-3.5">
                   <div className="relative w-24 shrink-0">
                     <button
@@ -1211,7 +1147,6 @@ export default function ResumeBuilderPage() {
                   </div>
                 </div>
 
-                {/* 하단: 지원 업체명 · 지원 직무 / 거주지 주소 */}
                 <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="min-w-0">
                     <label className="block font-bold text-[#546657] mb-1">지원 업체명</label>
@@ -1243,7 +1178,6 @@ export default function ResumeBuilderPage() {
                 </div>
               </div>
             )}
-
           </section>
 
           {/* 2. 학력사항 */}
@@ -1361,7 +1295,7 @@ export default function ResumeBuilderPage() {
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
-                    <textarea rows={2} value={car.duties} onChange={(e) => updateArrayItem('careers', idx, 'duties', e.target.value)} placeholder="담당 업무 및 정량적 성과" className="w-full min-w-0 p-2.5 bg-white" />
+                    <textarea rows={2} value={car.duties} onChange={(e) => updateArrayItem('careers', idx, 'duties', e.target.value)} placeholder="담당업무 및 정량적 성과 (예: 생산 라인 불량률 18% 감소)" className="w-full min-w-0 p-2.5 bg-white" />
                   </div>
                 ))}
               </div>
@@ -1398,14 +1332,13 @@ export default function ResumeBuilderPage() {
 
             {openSections.activities && (
               <div className="px-6 pb-6 pt-3 border-t border-[#e3f0e5] space-y-3">
-                <p className="text-[11px] text-[#546657]">직무 교육 이수, 봉사활동, 경진대회, 사이드 프로젝트 등</p>
                 {form.activities.map((act, idx) => (
-                  <div key={idx} className="p-3.5 bg-[#f2f6f2] rounded-2xl border border-[#d7e2d8] space-y-2 text-xs">
+                  <div key={idx} className="p-3.5 bg-[#f2f6f2] rounded-2xl border border-[#d7e2d8] space-y-2.5 text-xs">
                     <div className="flex items-center gap-2">
                       <div className="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-3 gap-2">
-                        <input value={act.period} onChange={(e) => updateArrayItem('activities', idx, 'period', e.target.value)} placeholder="교육기간 (2023.03 ~ 2023.08)" className="w-full min-w-0 p-2.5 bg-white" />
-                        <input value={act.title} onChange={(e) => updateArrayItem('activities', idx, 'title', e.target.value)} placeholder="교육명 / 대외활동명" className="w-full min-w-0 p-2.5 bg-white" />
-                        <input value={act.org} onChange={(e) => updateArrayItem('activities', idx, 'org', e.target.value)} placeholder="교육기관 / 주최처" className="w-full min-w-0 p-2.5 bg-white" />
+                        <input value={act.period} onChange={(e) => updateArrayItem('activities', idx, 'period', e.target.value)} placeholder="2023.03 ~ 2023.08" className="w-full min-w-0 p-2.5 bg-white" />
+                        <input value={act.title} onChange={(e) => updateArrayItem('activities', idx, 'title', e.target.value)} placeholder="활동명 / 교육과정명" className="w-full min-w-0 p-2.5 bg-white" />
+                        <input value={act.org} onChange={(e) => updateArrayItem('activities', idx, 'org', e.target.value)} placeholder="주관 기관명" className="w-full min-w-0 p-2.5 bg-white" />
                       </div>
                       <button type="button" onClick={() => removeArrayItem('activities', idx)} className="p-2 text-rose-500 hover:bg-rose-50 rounded-xl shrink-0 cursor-pointer" title="삭제">
                         <Trash2 className="w-4 h-4" />
@@ -1417,7 +1350,6 @@ export default function ResumeBuilderPage() {
               </div>
             )}
           </section>
-
           {/* 5. 자격증 및 수상경력 */}
           <section className="bg-[#fbfdfb] rounded-3xl border border-[#d7e2d8] overflow-hidden">
             <div
@@ -1589,111 +1521,103 @@ export default function ResumeBuilderPage() {
             )}
           </section>
         </div>
+
+        {/* 우측 미리보기 패널 (상단 '이력서 미리보기' 소제목 및 설명 제거됨) */}
         <div ref={previewColRef} className="xl:col-span-6 print:w-full">
           <div
             style={previewFixedStyle || undefined}
             className="space-y-5 print:static print:w-full print:space-y-0"
           >
-          {diagnosis && (
-            <div className="bg-[#162419] text-white rounded-3xl p-6 space-y-4 shadow-md print:hidden">
-              <div className="flex justify-between items-center">
-                <span className="text-xs font-extrabold text-[#86c297] flex items-center gap-1.5">
-                  <Sparkles className="w-4 h-4" /> AI 이력서 교정 · 표기 통일 진단 리포트
-                </span>
-                <span className="px-3 py-1 bg-[#2f6f44] rounded-full text-xs font-black">완성도 {diagnosis.score}점</span>
-              </div>
-              <div className="space-y-3 text-xs">
-                <div className="bg-white/10 rounded-2xl p-3.5 space-y-1.5">
-                  <p className="font-extrabold text-[#9be0b0] flex items-center gap-1">
-                    <CheckCircle2 className="w-3.5 h-3.5" /> 강점 분석
-                  </p>
-                  {diagnosis.strengths?.map((s, i) => (
-                    <p key={i} className="text-stone-200 leading-relaxed">• {s}</p>
-                  ))}
+            {diagnosis && (
+              <div className="bg-[#162419] text-white rounded-3xl p-6 space-y-4 shadow-md print:hidden">
+                <div className="flex justify-between items-center">
+                  <span className="text-xs font-extrabold text-[#86c297] flex items-center gap-1.5">
+                    <Sparkles className="w-4 h-4" /> AI 이력서 교정 · 표기 통일 진단 리포트
+                  </span>
+                  <span className="px-3 py-1 bg-[#2f6f44] rounded-full text-xs font-black">완성도 {diagnosis.score}점</span>
                 </div>
-
-                <div className="bg-white/10 rounded-2xl p-3.5 space-y-2">
-                  <div className="flex justify-between items-center">
-                    <p className="font-extrabold text-amber-300 flex items-center gap-1">
-                      <AlertCircle className="w-3.5 h-3.5" /> AI 수정 및 보완 리스트 (클릭 시 즉시 반영)
+                <div className="space-y-3 text-xs">
+                  <div className="bg-white/10 rounded-2xl p-3.5 space-y-1.5">
+                    <p className="font-extrabold text-[#9be0b0] flex items-center gap-1">
+                      <CheckCircle2 className="w-3.5 h-3.5" /> 강점 분석
                     </p>
-                    <button
-                      type="button"
-                      onClick={handleDiagnose}
-                      className="text-[11px] font-bold text-[#9be0b0] hover:underline cursor-pointer"
-                    >
-                      점수 재측정 ↻
-                    </button>
+                    {diagnosis.strengths?.map((s, i) => (
+                      <p key={i} className="text-stone-200 leading-relaxed">• {s}</p>
+                    ))}
                   </div>
 
-                  {diagnosis.improvements?.map((imp, i) => {
-                    const isApplied = Boolean(appliedPatches[i]);
-                    return (
-                      <div
-                        key={i}
-                        onClick={() => !isApplied && handleApplyImprovement(imp, i)}
-                        className={
-                          'p-3 rounded-xl border transition space-y-1 ' +
-                          (isApplied
-                            ? 'bg-[#2f6f44]/30 border-[#86c297]/50 opacity-80'
-                            : 'bg-black/30 hover:bg-black/50 border-white/10 hover:border-[#86c297] cursor-pointer')
-                        }
+                  <div className="bg-white/10 rounded-2xl p-3.5 space-y-2">
+                    <div className="flex justify-between items-center">
+                      <p className="font-extrabold text-amber-300 flex items-center gap-1">
+                        <AlertCircle className="w-3.5 h-3.5" /> AI 수정 및 보완 리스트 (클릭 시 즉시 반영)
+                      </p>
+                      <button
+                        type="button"
+                        onClick={handleDiagnose}
+                        className="text-[11px] font-bold text-[#9be0b0] hover:underline cursor-pointer"
                       >
-                        <div className="flex justify-between items-center gap-2">
-                          <span className="font-extrabold text-white">{imp.title}</span>
-                          <span
-                            className={
-                              'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-extrabold shrink-0 ' +
-                              (isApplied ? 'bg-[#86c297] text-[#162419]' : 'bg-[#2f6f44] text-white')
-                            }
-                          >
-                            <span>{isApplied ? '반영 완료 ✓' : '클릭하여 반영'}</span>
-                            {!isApplied && <ArrowUpRight className="w-3 h-3" />}
-                          </span>
+                        점수 재측정 ↻
+                      </button>
+                    </div>
+
+                    {diagnosis.improvements?.map((imp, i) => {
+                      const isApplied = Boolean(appliedPatches[i]);
+                      return (
+                        <div
+                          key={i}
+                          onClick={() => !isApplied && handleApplyImprovement(imp, i)}
+                          className={
+                            'p-3 rounded-xl border transition space-y-1 ' +
+                            (isApplied
+                              ? 'bg-[#2f6f44]/30 border-[#86c297]/50 opacity-80'
+                              : 'bg-black/30 hover:bg-black/50 border-white/10 hover:border-[#86c297] cursor-pointer')
+                          }
+                        >
+                          <div className="flex justify-between items-center gap-2">
+                            <span className="font-extrabold text-white">{imp.title}</span>
+                            <span
+                              className={
+                                'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-extrabold shrink-0 ' +
+                                (isApplied ? 'bg-[#86c297] text-[#162419]' : 'bg-[#2f6f44] text-white')
+                              }
+                            >
+                              <span>{isApplied ? '반영 완료 ✓' : '클릭하여 반영'}</span>
+                              {!isApplied && <ArrowUpRight className="w-3 h-3" />}
+                            </span>
+                          </div>
+                          <p className="text-stone-300 leading-relaxed">{imp.desc}</p>
                         </div>
-                        <p className="text-stone-300 leading-relaxed">{imp.desc}</p>
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {isConvertingTemplate && <div className="p-6 text-center text-xs font-bold text-[#2f6f44]">기업 양식에 이력서 내용을 기입하고 에디터를 여는 중입니다...</div>}
-          {onlyofficeSession ? (
-            <div className="bg-white rounded-2xl border border-[#d7e2d8] shadow-sm overflow-hidden flex flex-col">
-              <div className="flex items-center justify-between px-4 py-2.5 bg-[#f2f8f3] border-b border-[#d7e2d8]">
-                <span className="text-xs font-extrabold text-[#162419]">
-                  📄 {onlyofficeSession.fileName} (직접 클릭하여 수정 가능)
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setOnlyofficeSession(null);
-                    setCustomTemplateFile(null);
-                    setCustomSchema(null);
-                  }}
-                  className="text-[11px] font-bold text-[#546657] hover:text-red-600 cursor-pointer"
-                >
-                  기본 양식으로 돌아가기
-                </button>
+            {isConvertingTemplate && <div className="p-6 text-center text-xs font-bold text-[#2f6f44]">기업 양식에 이력서 내용을 기입하고 에디터를 여는 중입니다...</div>}
+            {onlyofficeSession ? (
+              <div className="bg-white rounded-2xl border border-[#d7e2d8] shadow-sm overflow-hidden flex flex-col">
+                <div className="flex items-center justify-between px-4 py-2.5 bg-[#f2f8f3] border-b border-[#d7e2d8]">
+                  <span className="text-xs font-extrabold text-[#162419]">
+                    📄 {onlyofficeSession.fileName} (직접 클릭하여 수정 가능)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOnlyofficeSession(null);
+                      setCustomTemplateFile(null);
+                      setCustomSchema(null);
+                    }}
+                    className="text-[11px] font-bold text-[#546657] hover:text-red-600 cursor-pointer"
+                  >
+                    기본 양식으로 돌아가기
+                  </button>
+                </div>
+                <div className="w-full h-[820px]">
+                  <div id="onlyoffice-editor-container" className="w-full h-full" />
+                </div>
               </div>
-              <div className="w-full h-[820px]">
-                <div id="onlyoffice-editor-container" className="w-full h-full" />
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between px-1 print:hidden">
-                <span className="text-xs font-extrabold text-[#162419] flex items-center gap-1.5">
-                  📄 이력서 미리보기
-                </span>
-                <span className="text-[11px] text-[#546657]">
-                  좌측 항목을 입력하면 실시간으로 반영됩니다
-                </span>
-              </div>
-
+            ) : (
               <div
                 id="resume-a4-sheet"
                 className="bg-white rounded-2xl border border-[#d7e2d8] p-6 sm:p-8 shadow-sm text-[#111827] space-y-4 print:border-0 print:shadow-none print:p-0"
@@ -1871,50 +1795,40 @@ export default function ResumeBuilderPage() {
                   </table>
                 </div>
 
-                {/* 6. 프로그램 활용 능력 */}
+                {/* 6. OA / 프로그램 활용 능력 및 핵심 역량 요약 */}
                 <div className="space-y-1">
-                  <h2 className="text-[11px] font-black text-stone-900 tracking-tight">■ 프로그램 활용 능력</h2>
+                  <h2 className="text-[11px] font-black text-stone-900 tracking-tight">■ 프로그램 활용 능력 및 핵심 역량 요약</h2>
                   <table className="w-full border-collapse border border-stone-700 text-[11px]">
                     <tbody>
-                      <tr>
-                        <th className="w-28 bg-stone-100 py-1.5 px-2 border-r border-stone-500 text-center font-bold">보유 툴 / 수준</th>
+                      <tr className="border-b border-stone-500">
+                        <th className="w-28 bg-stone-100 font-bold py-1.5 px-2 border-r border-stone-500 text-center">보유 툴 / 수준</th>
                         <td className="py-1.5 px-2.5">
-                          {form.programSkills?.some((p) => p.name?.trim())
-                            ? form.programSkills
-                                .filter((p) => p.name?.trim())
-                                .map((p) => `${p.name.trim()} (${p.level})`)
-                                .join('   |   ')
-                            : ''}
+                          {form.programSkills
+                            ?.filter((p) => p.name?.trim())
+                            .map((p) => `${p.name}(${p.level})`)
+                            .join(' / ') || ''}
                         </td>
+                      </tr>
+                      <tr>
+                        <th className="bg-stone-100 font-bold py-2 px-2 border-r border-stone-500 text-center">핵심 역량 요약</th>
+                        <td className="py-2 px-2.5 leading-relaxed whitespace-pre-line">{form.summary || ''}</td>
                       </tr>
                     </tbody>
                   </table>
                 </div>
 
-                {/* 7. 핵심 역량 요약 */}
-                <div className="space-y-1">
-                  <h2 className="text-[11px] font-black text-stone-900 tracking-tight">■ 핵심 역량 요약</h2>
-                  <div className="border border-stone-700 p-2.5 min-h-[60px] text-[11px] leading-relaxed whitespace-pre-wrap bg-stone-50/40">
-                    {form.summary || ''}
-                  </div>
-                </div>
-
-                {/* 하단 서약 및 서명란 */}
-                <div className="pt-3 text-center space-y-2 text-[11px] text-stone-800">
-                  <p className="font-semibold">위의 기재사항은 사실과 다름이 없음을 확인합니다.</p>
-                  <p className="text-stone-600">
-                    {new Date().getFullYear()}년 {String(new Date().getMonth() + 1).padStart(2, '0')}월 {String(new Date().getDate()).padStart(2, '0')}일
-                  </p>
+                {/* 하단 서약 및 서명 */}
+                <div className="pt-2 space-y-2 text-[11px] text-stone-800">
+                  <p className="text-center font-medium">위의 기재 사항은 사실과 다름이 없음을 확인합니다.</p>
                   <p className="text-right pr-4 font-bold">
                     지원자 : <span className="inline-block min-w-[70px] text-center border-b border-stone-700">{form.profile.name || ''}</span> (인)
                   </p>
                 </div>
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </div>
-    </div>
 
       {/* 내 이력서 보관함 모달 */}
       {isLoadOpen && (
