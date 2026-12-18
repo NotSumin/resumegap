@@ -108,7 +108,7 @@ def get_coaching_overview(
 
     return CoachingOverviewStats(
         member_count=member_count,
-        today_visitors=today_visitors,
+        today_visitors=today_visits,
         total_ai_coaching=total_ai_coaching,
     )@router.get("", response_model=PublicUsageStats, summary="서비스 사용 기록 집계")
 def get_public_usage_stats(request: Request) -> PublicUsageStats:
