@@ -1,0 +1,6 @@
+FROM onlyoffice/documentserver:latest
+
+COPY docker-entrypoint.onlyoffice.sh /usr/local/bin/
+RUN chmod +x /usr/local/bin/docker-entrypoint.onlyoffice.sh
+
+ENTRYPOINT ["docker-entrypoint.onlyoffice.sh"]

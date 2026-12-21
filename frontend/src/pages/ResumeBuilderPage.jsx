@@ -283,7 +283,7 @@ export default function ResumeBuilderPage() {
   useEffect(() => {
     if (!onlyofficeSession?.config) return;
     if (!window.DocsAPI) {
-      showToast('ONLYOFFICE 스크립트(localhost:8080)가 로드되지 않았습니다.');
+      showToast('ONLYOFFICE 스크립트가 로드되지 않았습니다.');
       return;
     }
 
