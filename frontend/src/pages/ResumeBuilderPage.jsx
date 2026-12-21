@@ -19,6 +19,7 @@ import {
   toBackendPayload,
 } from '../api/resumeApi';
 import { printWindowContent } from '../utils/printWindow';
+import { apiUrl } from '../api';
 
 const INITIAL_STATE = {
   id: null,
@@ -250,7 +251,7 @@ export default function ResumeBuilderPage() {
       payload.append('file', file);
       payload.append('resume_data', JSON.stringify(form));
 
-      const response = await fetch('/api/resume/onlyoffice/prepare', {
+      const response = await fetch(apiUrl('/resume/onlyoffice/prepare'), {
         method: 'POST',
         body: payload,
       });
@@ -366,7 +367,7 @@ export default function ResumeBuilderPage() {
         formData.append('target_ext', editorExt);
         formData.append('resume_data', JSON.stringify(form));
 
-        const response = await fetch('/api/resume/onlyoffice/proxy-download', {
+        const response = await fetch(apiUrl('/resume/onlyoffice/proxy-download'), {
           method: 'POST',
           body: formData,
         });
