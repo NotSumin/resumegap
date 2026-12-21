@@ -15,8 +15,10 @@ from app.schemas import (
     DocumentRevisionResponse,
     DocumentUpdate,
 )
+import logging
 
 router = APIRouter(prefix="/documents", tags=["documents"])
+logger = logging.getLogger(__name__)
 
 
 class CoachingRequest(BaseModel):
@@ -189,6 +191,7 @@ def get_document(
         else guest_store.get("documents", request.state.guest_id, document_id)
     )
     if record is None:
+        logger.warning("Document not found: id=%s user=%s", document_id, user["id"] if user else "guest")
         raise HTTPException(status_code=404, detail="자소서 초안을 찾을 수 없습니다.")
     return DocumentResponse.model_validate(record)
 
@@ -211,6 +214,7 @@ def update_document(
         else guest_store.get("documents", guest_id, document_id)
     )
     if current is None:
+        logger.warning("Document not found for update: id=%s user=%s", document_id, user["id"] if user else "guest")
         raise HTTPException(status_code=404, detail="자소서 초안을 찾을 수 없습니다.")
     changes = payload.model_dump(mode="json", exclude_unset=True)
     if "content" in changes and changes["content"] != current["content"]:
@@ -253,6 +257,7 @@ def list_document_revisions(
         else guest_store.get("documents", guest_id, document_id)
     )
     if document is None:
+        logger.warning("Document not found for revisions: id=%s user=%s", document_id, user["id"] if user else "guest")
         raise HTTPException(status_code=404, detail="자소서 초안을 찾을 수 없습니다.")
     records = (
         database.list_document_revisions(document_id, user["id"])
@@ -278,6 +283,7 @@ def delete_document(
         else guest_store.delete("documents", request.state.guest_id, document_id)
     )
     if not deleted:
+        logger.warning("Document not found for deletion: id=%s user=%s", document_id, user["id"] if user else "guest")
         raise HTTPException(status_code=404, detail="자소서 초안을 찾을 수 없습니다.")
     if not user:
         for revision in guest_store.list_records(

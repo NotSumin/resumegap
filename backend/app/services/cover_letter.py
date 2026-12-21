@@ -199,11 +199,6 @@ def _analyze_competencies(text: str) -> CompetencyScore:
         attitude=to_score(att_hits),
         indirect=to_score(ind_hits),
         direct=to_score(dir_hits),
-        matched_keywords={
-            "attitude": att_hits,
-            "indirect": ind_hits,
-            "direct": dir_hits,
-        },
     )
 
 

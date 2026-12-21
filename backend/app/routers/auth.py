@@ -139,6 +139,7 @@ def register(payload: UserCreate) -> TokenResponse:
     try:
         database.create_user(user)
     except sqlite3.IntegrityError as exc:
+        _logger.warning("Registration failed - duplicate email/username: %s", user["email"])
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="이메일 또는 아이디가 이미 사용 중입니다.",
@@ -150,6 +151,7 @@ def register(payload: UserCreate) -> TokenResponse:
 def login(payload: LoginRequest) -> TokenResponse:
     user = database.get_user_by_identifier(payload.login_identifier)
     if user is None or not _verify_password(payload.password, user["password_hash"]):
+        _logger.warning("Login failed for identifier: %s", payload.login_identifier)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="아이디 또는 비밀번호가 올바르지 않습니다.",
@@ -228,6 +230,7 @@ def confirm_password_reset(payload: PasswordResetConfirm) -> RecoveryResponse:
         _hash_password(payload.new_password),
     )
     if user_id is None:
+        _logger.warning("Password reset token invalid or expired")
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="재설정 링크가 만료되었거나 이미 사용되었습니다.",
@@ -239,6 +242,7 @@ def confirm_password_reset(payload: PasswordResetConfirm) -> RecoveryResponse:
 def get_me(user: dict[str, str] = Depends(require_user)) -> UserResponse:
     record = database.get_user(user["id"])
     if record is None:
+        _logger.warning("User not found: id=%s", user["id"])
         raise HTTPException(status_code=404, detail="회원 정보를 찾을 수 없습니다.")
     return UserResponse.model_validate(record)
 
@@ -251,6 +255,7 @@ def update_profile(
     changes = payload.model_dump(mode="json", exclude_unset=True)
     updated = database.update_user_profile(user["id"], changes)
     if updated is None:
+        _logger.warning("Profile update failed - user not found: id=%s", user["id"])
         raise HTTPException(status_code=404, detail="회원 정보를 찾을 수 없습니다.")
     return UserResponse.model_validate(updated)
 

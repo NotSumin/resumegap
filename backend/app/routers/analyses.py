@@ -1,4 +1,5 @@
 from datetime import datetime
+import logging
 from typing import Literal
 from uuid import uuid4
 
@@ -32,6 +33,8 @@ from app.services.matching import (
 
 router = APIRouter(prefix="/analyses", tags=["analyses"])
 matching_service = MatchingService()
+
+logger = logging.getLogger(__name__)
 
 
 def _matching_error_detail(exc: Exception, operation: str) -> str:
@@ -89,8 +92,10 @@ async def analyze_matching(payload: MatchingAnalyzeRequest) -> MatchingAnalysisR
     try:
         return await matching_service.analyze(payload)
     except ValueError as exc:
+        logger.warning("Matching analysis validation error: %s", exc)
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
+        logger.exception("Matching analysis failed: %s", exc)
         raise HTTPException(
             status_code=502, detail=_matching_error_detail(exc, "맞춤 코칭 분석")
         ) from exc
@@ -185,6 +190,7 @@ def _build_writing_principle_notes(text: str) -> list[str]:
 def analyze_cover_letter(payload: CoverLetterAnalysisRequest) -> CoverLetterAnalysisResponse:
     api_key = get_openai_api_key()
     if not api_key:
+        logger.error("OPENAI_API_KEY is not configured")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="OPENAI_API_KEY가 없어 자기소개서를 분석할 수 없습니다. backend/.env 설정을 확인해 주세요.",
@@ -214,7 +220,7 @@ def analyze_cover_letter(payload: CoverLetterAnalysisRequest) -> CoverLetterAnal
         response = OpenAI(api_key=api_key, timeout=45.0, max_retries=1).responses.parse(
             model="gpt-6-luna",
             reasoning={"effort": "none"},
-            max_output_tokens=1_400,
+            max_output_tokens=4000,
             input=[
                 {"role": "system", "content": instructions},
                 {
@@ -229,6 +235,7 @@ def analyze_cover_letter(payload: CoverLetterAnalysisRequest) -> CoverLetterAnal
             text_format=CoverLetterAnalysisResponse,
         )
     except Exception as exc:
+        logger.exception("Cover letter analysis failed: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="자기소개서 분석 요청을 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.",
@@ -236,6 +243,7 @@ def analyze_cover_letter(payload: CoverLetterAnalysisRequest) -> CoverLetterAnal
 
     result = response.output_parsed
     if result is None:
+        logger.error("Cover letter analysis returned no parsed result")
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="자기소개서 분석 결과를 읽지 못했습니다. 다시 시도해 주세요.",
@@ -410,6 +418,7 @@ def annotate_resume(
         else guest_store.get("analyses", request.state.guest_id, analysis_id)
     )
     if analysis_record is None:
+        logger.warning("Analysis not found: analysis_id=%s user=%s", analysis_id, user["id"] if user else "guest")
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="분석 결과를 찾을 수 없습니다.",
@@ -430,6 +439,7 @@ def annotate_resume(
     )
 
     if resume_record is None or job_record is None:
+        logger.warning("Missing resume or job for analysis_id=%s: resume=%s job=%s", analysis_id, resume_id, job_id)
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="연결된 이력서 또는 채용 공고를 찾을 수 없습니다.",
@@ -437,6 +447,7 @@ def annotate_resume(
 
     api_key = get_openai_api_key()
     if not api_key:
+        logger.error("OPENAI_API_KEY is not configured for annotate_resume")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="OPENAI_API_KEY가 없거나 올바르지 않습니다. backend/.env에 실제 API 키를 설정해 주세요.",
@@ -536,6 +547,7 @@ def annotate_resume(
                 pin.y_pct = matched_anchor.y_pct
         return AnnotatedResumeResponse(analysis_id=analysis_id, pins=parsed.pins)
     except Exception as exc:
+        logger.exception("Annotate resume failed: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=_matching_error_detail(exc, "PDF 이력서 첨삭 생성"),

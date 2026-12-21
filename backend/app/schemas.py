@@ -347,10 +347,6 @@ class CompetencyScore(BaseModel):
         le=100,
         description="직접역량 점수 (직무 지식·기술·성과)",
     )
-    matched_keywords: dict[str, list[str]] = Field(
-        default_factory=dict,
-        description="영역별 감지된 역량 키워드 목록 (attitude, indirect, direct)",
-    )
 
 
 class QuestionCheckItem(BaseModel):
