@@ -93,6 +93,7 @@ def _send_email(recipient: str, subject: str, body: str) -> None:
             },
             json=payload,
         )
+        _logger.info("Brevo response: status=%s body=%s", resp.status_code, resp.text[:500])
         resp.raise_for_status()
 
 
@@ -164,7 +165,8 @@ def recover_username(payload: RecoveryByEmailRequest) -> RecoveryResponse:
     if user is None:
         return _generic_recovery_response()
     now = datetime.now(timezone.utc)
-    if not _may_send_recovery(user["id"], "username", now):
+    rate_ok = _may_send_recovery(user["id"], "username", now)
+    if not rate_ok:
         return _generic_recovery_response()
     account_id = user.get("username") or user["email"]
     try:
@@ -189,7 +191,8 @@ def request_password_reset(payload: PasswordResetRequest) -> RecoveryResponse:
     if user is None:
         return _generic_recovery_response()
     now = datetime.now(timezone.utc)
-    if not _may_send_recovery(user["id"], "password_reset", now):
+    rate_ok = _may_send_recovery(user["id"], "password_reset", now)
+    if not rate_ok:
         return _generic_recovery_response()
     raw_token = secrets.token_urlsafe(32)
     hashed_token = token_hash(raw_token)
