@@ -3,16 +3,14 @@ import hmac
 import logging
 import os
 import secrets
-import smtplib
-import ssl
 import sqlite3
 from datetime import datetime, timedelta, timezone
-from email.message import EmailMessage
 from uuid import uuid4
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
 from dotenv import load_dotenv
+import httpx
 
 from app import database
 from app.auth import require_user, token_hash
@@ -72,35 +70,30 @@ def _issue_session(user: dict[str, str]) -> TokenResponse:
     )
 
 
-def _smtp_ready() -> bool:
-    return bool(os.getenv("SMTP_HOST") and os.getenv("SMTP_FROM"))
+def _brevo_ready() -> bool:
+    return bool(os.getenv("BREVO_API_KEY") and os.getenv("SMTP_FROM"))
 
 
 def _send_email(recipient: str, subject: str, body: str) -> None:
-    message = EmailMessage()
-    message["Subject"] = subject
-    message["From"] = os.environ["SMTP_FROM"]
-    message["To"] = recipient
-    message.set_content(body)
-    host = os.environ["SMTP_HOST"]
-    port = int(os.getenv("SMTP_PORT", "587"))
-    username = os.getenv("SMTP_USERNAME")
-    password = os.getenv("SMTP_PASSWORD")
-    timeout = 15
-    if os.getenv("SMTP_USE_SSL", "false").casefold() == "true":
-        with smtplib.SMTP_SSL(host, port, timeout=timeout, context=ssl.create_default_context()) as server:
-            if username and password:
-                server.login(username, password)
-            server.send_message(message)
-        return
-    with smtplib.SMTP(host, port, timeout=timeout) as server:
-        server.ehlo()
-        if os.getenv("SMTP_USE_TLS", "true").casefold() == "true":
-            server.starttls(context=ssl.create_default_context())
-            server.ehlo()
-        if username and password:
-            server.login(username, password)
-        server.send_message(message)
+    api_key = os.environ["BREVO_API_KEY"]
+    sender_email = os.environ["SMTP_FROM"]
+    payload = {
+        "sender": {"name": "goodvibe", "email": sender_email},
+        "to": [{"email": recipient}],
+        "subject": subject,
+        "textContent": body,
+    }
+    with httpx.Client(timeout=15.0) as client:
+        resp = client.post(
+            "https://api.brevo.com/v3/smtp/email",
+            headers={
+                "api-key": api_key,
+                "accept": "application/json",
+                "content-type": "application/json",
+            },
+            json=payload,
+        )
+        resp.raise_for_status()
 
 
 def _may_send_recovery(user_id: str, purpose: str, now: datetime) -> bool:
@@ -162,7 +155,7 @@ def login(payload: LoginRequest) -> TokenResponse:
 
 @router.post("/recovery/username", response_model=RecoveryResponse, summary="아이디 찾기 이메일 발송")
 def recover_username(payload: RecoveryByEmailRequest) -> RecoveryResponse:
-    if not _smtp_ready():
+    if not _brevo_ready():
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="계정 복구 메일 설정이 필요합니다. 관리자에게 문의해 주세요.",
@@ -180,14 +173,14 @@ def recover_username(payload: RecoveryByEmailRequest) -> RecoveryResponse:
             "goodvibe 아이디 안내",
             f"안녕하세요, {user['name']}님.\n\n회원님의 goodvibe 아이디는 다음과 같습니다.\n\n{account_id}\n\n본인이 요청하지 않았다면 이 메일을 무시해 주세요.",
         )
-    except (OSError, smtplib.SMTPException, ValueError):
+    except (OSError, httpx.HTTPError, ValueError):
         _logger.exception("Unable to send username recovery email")
     return _generic_recovery_response()
 
 
 @router.post("/password-reset/request", response_model=RecoveryResponse, summary="비밀번호 재설정 이메일 발송")
 def request_password_reset(payload: PasswordResetRequest) -> RecoveryResponse:
-    if not _smtp_ready():
+    if not _brevo_ready():
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="계정 복구 메일 설정이 필요합니다. 관리자에게 문의해 주세요.",
@@ -216,7 +209,7 @@ def request_password_reset(payload: PasswordResetRequest) -> RecoveryResponse:
             "goodvibe 비밀번호 재설정",
             f"안녕하세요, {user['name']}님.\n\n아래 링크에서 30분 안에 비밀번호를 재설정해 주세요.\n\n{reset_url}\n\n본인이 요청하지 않았다면 링크를 사용하지 말고 이 메일을 무시해 주세요.",
         )
-    except (OSError, smtplib.SMTPException, ValueError):
+    except (OSError, httpx.HTTPError, ValueError):
         database.delete_recovery_token(hashed_token)
         _logger.exception("Unable to send password reset email")
     return _generic_recovery_response()
