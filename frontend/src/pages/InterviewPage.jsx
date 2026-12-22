@@ -246,6 +246,7 @@ export default function InterviewPage({ user, onLogin }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [guestMaterialNoticeVisible, setGuestMaterialNoticeVisible] = useState(true);
   const [attachedResumeBusy, setAttachedResumeBusy] = useState(false);
   const [attachedJobBusy, setAttachedJobBusy] = useState(false);
   const [jobParsingBusy, setJobParsingBusy] = useState(false);
@@ -297,6 +298,16 @@ export default function InterviewPage({ user, onLogin }) {
     if (loading) return { title: '면접 질문을 준비하고 있어요', detail: '잠시만 기다리면 면접이 시작됩니다.', ready: false };
     return { title: '면접 준비가 완료됐어요', detail: `${job.company} · ${job.title} 공고와 ${resume.headline || resume.name} 이력서로 면접을 시작할 수 있습니다.`, ready: true };
   })();
+  useEffect(() => {
+    if (isMember || stage !== 'setup') {
+      setGuestMaterialNoticeVisible(true);
+      return undefined;
+    }
+    setGuestMaterialNoticeVisible(true);
+    const timer = window.setTimeout(() => setGuestMaterialNoticeVisible(false), 5_000);
+    return () => window.clearTimeout(timer);
+  }, [isMember, stage]);
+
   useEffect(() => {
     let active = true;
     Promise.all([apiRequest('/jobs'), apiRequest('/resumes')])
@@ -782,7 +793,7 @@ export default function InterviewPage({ user, onLogin }) {
       <section className="flex min-h-0 min-w-0 flex-col overflow-y-auto rounded-2xl border border-slate-300 bg-white p-3 shadow-sm">
         <h3 className="mb-3 text-sm font-extrabold text-slate-800">공고 첨부</h3>{jobUpload}
       </section>
-      <p className="rounded-lg border border-emerald-100 bg-emerald-50 px-3 py-1.5 text-xs leading-5 text-emerald-900 sm:col-span-2">회원 자료는 저장되며 비회원 자료는 저장되지 않습니다.</p>
+      {guestMaterialNoticeVisible && <p role="status" className="rounded-lg border border-emerald-100 bg-emerald-50 px-3 py-1.5 text-xs leading-5 text-emerald-900 sm:col-span-2">회원 자료는 저장되며 비회원 자료는 저장되지 않습니다.</p>}
       <div className="interview-question-preview grid min-h-0 min-w-0 gap-2 sm:col-span-2 sm:grid-cols-1">
         <QuestionListChatbot expanded={questionPreviewOpen} onToggle={() => setQuestionPreviewOpen((value) => !value)} mode={mode} job={job} resume={resume} questions={selectedPreviewQuestions} personalized={Boolean(selectedPreviewQuestions?.length)} loading={questionPreviewLoading} notice={questionPreview?.key === questionPreviewKey ? questionPreview.notice : ''} />
       </div>
