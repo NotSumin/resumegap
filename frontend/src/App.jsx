@@ -7,7 +7,7 @@ import {
 import './App.css';
 import { CareerContext, useCareer } from './CareerContext.js';
 export { useCareer };
-import { apiRequest, clearSession, getAccessToken, saveSession, TOKEN_KEY } from './api.js';
+import { apiRequest, clearSession, getAccessToken, saveSession, TOKEN_KEY, authChannel } from './api.js';
 const MyPage = lazy(() => import('./pages/MyPage.jsx'));
 const LoginModal = lazy(() => import('./components/LoginModal.jsx'));
 const HomePage = lazy(() => import('./pages/HomePage.jsx'));
@@ -248,6 +248,35 @@ function AppContent() {
     };
     window.addEventListener('storage', syncSessionAcrossTabs);
     return () => window.removeEventListener('storage', syncSessionAcrossTabs);
+  }, [location.pathname, navigate]);
+
+  useEffect(() => {
+    const handleAuthBroadcast = (event) => {
+      const { type, token, rememberMe } = event.data || {};
+      if (type === 'LOGOUT') {
+        sessionStorage.removeItem(TOKEN_KEY);
+        localStorage.removeItem(TOKEN_KEY);
+        setUser(null);
+        setAuthError('');
+        setAuthLoading(false);
+        if (location.pathname === '/mypage') navigate('/');
+      } else if (type === 'LOGIN' && token) {
+        const currentToken = getAccessToken();
+        if (currentToken !== token) {
+          const storage = rememberMe ? localStorage : sessionStorage;
+          const otherStorage = rememberMe ? sessionStorage : localStorage;
+          otherStorage.removeItem(TOKEN_KEY);
+          storage.setItem(TOKEN_KEY, token);
+          setAuthError('');
+          setAuthLoading(true);
+          setAuthRetryKey((current) => current + 1);
+        }
+      }
+    };
+    if (authChannel) {
+      authChannel.addEventListener('message', handleAuthBroadcast);
+      return () => authChannel.removeEventListener('message', handleAuthBroadcast);
+    }
   }, [location.pathname, navigate]);
 
   const handleAuthenticated = (session) => {
