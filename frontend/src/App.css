@@ -1301,7 +1301,6 @@ select:focus {
   .interview-pair-heading { font-size: 1rem; font-weight: 700; line-height: 1.5rem; }
   .interview-materials-guest { grid-template-rows: minmax(0, 1fr) auto minmax(0, 0.75fr); }
   .interview-question-preview { overflow: hidden; overscroll-behavior: contain; }
-  .interview-question-preview > section { height: 100%; min-height: 0; }
-  .interview-question-preview > section > ol { min-height: 0; flex: 1 1 0%; overflow-y: auto; overscroll-behavior: contain; }
+  .interview-question-preview > section { align-self: stretch; height: 100%; }
   .interview-setup-aside { min-height: 0; grid-template-rows: minmax(0, 1fr) auto; }
 }
