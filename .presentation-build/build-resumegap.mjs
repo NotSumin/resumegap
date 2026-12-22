@@ -10,10 +10,10 @@ const buildDir = path.join(presentationDir, ".presentation-build");
 const finalPath = path.join(presentationDir, "goodvibe_al_커리어코치_프로젝트발표_웹시연.pptx");
 const pptx = new PptxGenJS();
 pptx.layout = "LAYOUT_WIDE";
-pptx.author = "goodvibe al 팀";
-pptx.subject = "goodvibe al 커리어 코치 프로젝트 발표";
-pptx.title = "goodvibe al 커리어 코치";
-pptx.company = "goodvibe al";
+pptx.author = "goodvibe AI 팀";
+pptx.subject = "goodvibe AI 커리어 코치 프로젝트 발표";
+pptx.title = "goodvibe AI 커리어 코치";
+pptx.company = "goodvibe AI";
 const fontFamily = "Malgun Gothic";
 pptx.theme = {
   headFontFace: fontFamily,
@@ -102,12 +102,12 @@ function bodySlide(title, subtitle) {
   slide._previewBackground = C.paper;
   slide.background = { color: toHex(C.paper) };
   addRect(slide, "header-brand-mark", 72, 22, 7, 16, C.orange);
-  addText(slide, "header-brand", "GOODVIBE AL  /  CAREER COACH", 90, 18, 360, 24, { fontSize: "9.5pt", bold: true, color: C.green });
+  addText(slide, "header-brand", "GOODVIBE AI  /  CAREER COACH", 90, 18, 360, 24, { fontSize: "9.5pt", bold: true, color: C.green });
   addText(slide, "slide-title", title, 72, 54, 1136, 54, { fontSize: "28pt", bold: true, color: C.navy });
   addText(slide, "slide-subtitle", subtitle, 72, 111, 1136, 34, { fontSize: "14pt", color: C.gray });
   addRect(slide, "title-accent", 72, 157, 68, 5, C.orange);
   addRect(slide, "footer-rule", 72, 656, 1136, 1, C.line);
-  addText(slide, "footer-brand", "goodvibe al · 커리어 코치", 72, 666, 420, 22, { fontSize: "9.5pt", color: C.gray2 });
+  addText(slide, "footer-brand", "goodvibe AI · 커리어 코치", 72, 666, 420, 22, { fontSize: "9.5pt", color: C.gray2 });
   addText(slide, "slide-number", String(presentation.slides.items.length).padStart(2, "0"), 1172, 666, 36, 22, { fontSize: "10pt", bold: true, color: C.green, alignment: "right" });
   return slide;
 }
@@ -136,7 +136,7 @@ function flowStep(slide, index, title, detail, left, top, width = 190) {
   addText(slide, "cover-kicker", "서비스 기획 발표", 76, 92, 310, 30, {
     fontSize: "14pt", bold: true, color: "#D5EB71",
   });
-  addText(slide, "cover-title", "goodvibe al", 72, 155, 590, 84, {
+  addText(slide, "cover-title", "goodvibe AI", 72, 155, 590, 84, {
     fontSize: "48pt", bold: true, color: C.white,
   });
   addText(slide, "cover-subtitle", "커리어 코치", 76, 255, 590, 55, {
@@ -170,13 +170,13 @@ function flowStep(slide, index, title, detail, left, top, width = 190) {
     fontSize: "12pt", color: "#C5D5CE", alignment: "center",
   });
   addNotes(slide, [
-    "안녕하세요. 저희 4인 팀이 만든 goodvibe al 커리어 코치를 소개하겠습니다. 취업 준비를 하다 보면 이력서와 채용 공고, 자기소개서, 지원 일정, 면접 준비가 서로 다른 곳에 흩어집니다. 이 서비스는 준비 과정을 한곳에서 이어가도록 만들었습니다. 특히 공고가 요구하는 조건과 지원자의 실제 경험을 연결해서, 무엇이 맞고 무엇을 더 준비해야 하는지 살펴볼 수 있게 했습니다. 오늘은 서비스 흐름과 주요 기능, 팀원별 작업과 프로젝트를 하며 느낀 점을 차례로 말씀드리겠습니다.",
+    "안녕하세요. 저희 4인 팀이 만든 goodvibe AI 커리어 코치를 소개하겠습니다. 취업 준비를 하다 보면 이력서와 채용 공고, 자기소개서, 지원 일정, 면접 준비가 서로 다른 곳에 흩어집니다. 이 서비스는 준비 과정을 한곳에서 이어가도록 만들었습니다. 특히 공고가 요구하는 조건과 지원자의 실제 경험을 연결해서, 무엇이 맞고 무엇을 더 준비해야 하는지 살펴볼 수 있게 했습니다. 오늘은 서비스 흐름과 주요 기능, 팀원별 작업과 프로젝트를 하며 느낀 점을 차례로 말씀드리겠습니다.",
   ]);
 }
 
 // Slide 2: service flow
 {
-  const slide = bodySlide("지원 준비는 공고 분석에서 면접까지 이어집니다", "goodvibe al은 문서 작성과 지원 관리를 같은 준비 과정 안에 둡니다");
+  const slide = bodySlide("지원 준비는 공고 분석에서 면접까지 이어집니다", "goodvibe AI는 문서 작성과 지원 관리를 같은 준비 과정 안에 둡니다");
   const steps = [
     [1, "이력서", "내 경험 정리"],
     [2, "공고 분석", "요구 조건 파악"],
@@ -351,7 +351,7 @@ function flowStep(slide, index, title, detail, left, top, width = 190) {
 
 // Slide 9: architecture and split
 {
-  const slide = bodySlide("4인 팀이 기능을 나눠 goodvibe al을 만들었습니다", "화면과 API를 연결하고, 공통 데이터 형식을 맞춰 작업했습니다");
+  const slide = bodySlide("4인 팀이 기능을 나눠 goodvibe AI를 만들었습니다", "화면과 API를 연결하고, 공통 데이터 형식을 맞춰 작업했습니다");
   addRect(slide, "frontend-panel", 72, 216, 530, 280, C.white, C.line, 1);
   addRect(slide, "frontend-head", 72, 216, 530, 54, C.navy);
   addText(slide, "frontend-title", "프론트엔드  React / Vite", 96, 216, 470, 54, { fontSize: "17pt", bold: true, color: C.white });
@@ -360,7 +360,7 @@ function flowStep(slide, index, title, detail, left, top, width = 190) {
   addRect(slide, "backend-panel", 678, 216, 530, 280, C.white, C.line, 1);
   addRect(slide, "backend-head", 678, 216, 530, 54, C.orange);
   addText(slide, "backend-title", "백엔드  FastAPI", 702, 216, 470, 54, { fontSize: "17pt", bold: true, color: C.white });
-  addText(slide, "backend-files", "app/routers/   API 경로\napp/schemas/   요청·응답 형식\napp/services/   매칭·문서·기업·면접 처리\napp/models/ · app/db/   저장 모델·연결\napp/core/   설정·인증", 704, 286, 458, 194, { fontSize: "12.5pt", color: C.ink });
+  addText(slide, "backend-files", "backend/app/routers/  기능별 API 엔드포인트\nbackend/app/services/  매칭·자소서·면접·내보내기\nbackend/main.py  FastAPI·CORS·라우터 등록\nbackend/app/database.py  SQLite·libsql/Turso·CRUD\nbackend/app/auth.py  PBKDF2·세션 토큰·인증 의존성\nbackend/app/schemas.py  Pydantic 요청·응답 모델", 704, 282, 458, 206, { fontSize: "10.5pt", color: C.ink });
 
   addText(slide, "team-members-label", "프로젝트 팀", 72, 530, 1136, 26, { fontSize: "12pt", bold: true, color: C.gray });
   ["권일구", "조수민", "박성현", "황용현"].forEach((name, i) => {
@@ -370,7 +370,7 @@ function flowStep(slide, index, title, detail, left, top, width = 190) {
   });
   addText(slide, "roles-shared", "회원 자료는 계정별로 분리하고 비회원 자료는 저장하지 않습니다", 150, 626, 980, 26, { fontSize: "12pt", color: C.gray, alignment: "center" });
   addNotes(slide, [
-    "이 프로젝트는 권일구, 조수민, 박성현, 황용현 네 명이 함께 진행했습니다. 화면은 React와 Vite로 만들고 서버 API는 FastAPI로 구성했습니다. 작업을 기능별로 나눠도 이력서와 공고 데이터, API 요청과 응답 형식이 맞아야 화면에서 자연스럽게 이어집니다. 그래서 기능 구현과 함께 공통 데이터 형식과 계정별 저장 기준도 맞춰 갔습니다. 각자의 실제 작업과 프로젝트를 하며 느낀 점은 다음 두 장에 정리했습니다.",
+    "이 프로젝트는 권일구, 조수민, 박성현, 황용현 네 명이 함께 진행했습니다. 프런트엔드는 React와 Vite로 구성했고, 백엔드는 FastAPI로 구현했습니다. 기능별 API 경로는 backend/app/routers에, 매칭·문서·면접 같은 핵심 처리는 backend/app/services에 나눴습니다. main.py가 앱과 라우터를 연결하고, database.py가 SQLite와 libsql/Turso 연결 및 CRUD를 맡습니다. auth.py는 비밀번호와 세션 인증을 처리하고 schemas.py는 API 요청과 응답 형식을 정의합니다. 각자의 실제 작업과 느낀 점은 다음 두 장에 정리했습니다.",
   ]);
 }
 
@@ -439,17 +439,17 @@ function flowStep(slide, index, title, detail, left, top, width = 190) {
     fontSize: "18pt", bold: true, color: C.navy, alignment: "center",
   });
   addNotes(slide, [
-    "마지막으로 개발 우선순위를 말씀드리겠습니다. 먼저 회원 인증과 자료 저장, 비회원 이용 흐름을 안정화하고, 그 위에 조건별 매칭과 근거 안내를 둡니다. 이후 문서 수정 이력과 지원 현황, 면접 기록을 연결하면 한 공고에 대한 준비를 이어갈 수 있습니다. PDF와 워드 내보내기, 일정 알림, 공고 비교와 영상 연습은 핵심 흐름을 확인한 뒤 확장할 기능입니다. 이상으로 goodvibe al 커리어 코치 소개를 마치겠습니다. 감사합니다.",
+    "마지막으로 개발 우선순위를 말씀드리겠습니다. 먼저 회원 인증과 자료 저장, 비회원 이용 흐름을 안정화하고, 그 위에 조건별 매칭과 근거 안내를 둡니다. 이후 문서 수정 이력과 지원 현황, 면접 기록을 연결하면 한 공고에 대한 준비를 이어갈 수 있습니다. PDF와 워드 내보내기, 일정 알림, 공고 비교와 영상 연습은 핵심 흐름을 확인한 뒤 확장할 기능입니다. 이상으로 goodvibe AI 커리어 코치 소개를 마치겠습니다. 감사합니다.",
   ]);
 }
 
 // Slide 13: open the deployed project
 {
   const serviceUrl = "https://goodvibe-frontend.vercel.app/resume-builder";
-  const slide = bodySlide("웹에서 프로젝트 바로 체험하기", "아래 서비스 링크를 누르면 goodvibe al 커리어 코치가 열립니다");
+  const slide = bodySlide("웹에서 프로젝트 바로 체험하기", "아래 서비스 링크를 누르면 goodvibe AI 커리어 코치가 열립니다");
   addRect(slide, "demo-panel", 72, 205, 1136, 376, C.white, C.line, 1);
   addRect(slide, "demo-panel-accent", 72, 205, 14, 376, C.green);
-  addText(slide, "demo-eyebrow", "GOODVIBE AL  ·  CAREER COACH", 124, 246, 1032, 28, { fontSize: "12pt", bold: true, color: C.green });
+  addText(slide, "demo-eyebrow", "GOODVIBE AI  ·  CAREER COACH", 124, 246, 1032, 28, { fontSize: "12pt", bold: true, color: C.green });
   addText(slide, "demo-title", "지원 준비를 한곳에서 이어가세요", 124, 288, 1032, 56, { fontSize: "26pt", bold: true, color: C.navy });
   addText(slide, "demo-description", "이력서 작성부터 공고 분석, 면접 연습까지 웹에서 직접 확인할 수 있습니다.", 124, 356, 1032, 34, { fontSize: "15pt", color: C.gray });
   addRect(slide, "demo-link-bg", 124, 414, 1032, 74, C.greenPale, C.green, 1);
@@ -465,7 +465,7 @@ function flowStep(slide, index, title, detail, left, top, width = 190) {
     addText(slide, `demo-step-${step.n}-title`, step.title, step.x + 48, 520, 260, 30, { fontSize: "14pt", bold: true, color: C.ink });
   });
   addNotes(slide, [
-    "마지막으로 배포된 서비스에서 goodvibe al 커리어 코치를 직접 확인할 수 있습니다. 화면의 서비스 열기 링크를 누르면 이력서 작성 페이지가 열립니다. 이력서 정리, 채용 공고 분석, 면접 연습으로 이어지는 주요 흐름을 살펴보시면 됩니다. 이상으로 발표를 마치겠습니다. 감사합니다.",
+    "마지막으로 배포된 서비스에서 goodvibe AI 커리어 코치를 직접 확인할 수 있습니다. 화면의 서비스 열기 링크를 누르면 이력서 작성 페이지가 열립니다. 이력서 정리, 채용 공고 분석, 면접 연습으로 이어지는 주요 흐름을 살펴보시면 됩니다. 이상으로 발표를 마치겠습니다. 감사합니다.",
   ]);
 }
 
