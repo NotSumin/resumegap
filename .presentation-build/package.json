@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node .presentation-build/build-resumegap.mjs"
+    "build": "node build-resumegap.mjs"
   },
   "dependencies": {
     "pptxgenjs": "4.0.1",

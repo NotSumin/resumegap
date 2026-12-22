@@ -78,7 +78,8 @@ docker compose up --build
 
 - API 상세: [backend/API.md](backend/API.md)
 - 프로젝트 기획 및 설계: [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md)
-- 발표 산출물과 생성 도구: [발표자료/README.md](발표자료/README.md)
+- 발표 자료: [goodvibe al 커리어 코치 프로젝트 발표](goodvibe_al_커리어코치_프로젝트발표.pptx)
+- 발표 대본과 빌드 도구: 저장소 루트의 `.presentation-build` 폴더
 
 ## 데이터와 API 키
 

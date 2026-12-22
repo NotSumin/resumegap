@@ -11,7 +11,12 @@ from pathlib import Path
 from typing import Any, Iterator
 from uuid import uuid4
 
-import libsql
+try:
+    import libsql
+except ModuleNotFoundError as error:
+    if error.name != "libsql":
+        raise
+    libsql = None
 
 
 logger = logging.getLogger(__name__)
@@ -226,6 +231,11 @@ class _LibsqlConnection:
 def _connect() -> Iterator[Any]:
     url = _libsq_url()
     if url and url.startswith("libsql://"):
+        if libsql is None:
+            raise RuntimeError(
+                "Turso storage is configured, but the libsql package is missing. "
+                "Install backend/requirements.txt before starting the API."
+            )
         connection = libsql.connect(url, auth_token=_libsq_auth_token())
         connection = _LibsqlConnection(connection)
         try:
