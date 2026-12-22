@@ -13,19 +13,33 @@ export class ApiError extends Error {
   }
 }
 
+export const authChannel =
+  typeof BroadcastChannel !== 'undefined'
+    ? new BroadcastChannel('resumegap-auth')
+    : null
+
+export function broadcastAuthChange(type, token, rememberMe) {
+  if (authChannel) {
+    authChannel.postMessage({ type, token, rememberMe, timestamp: Date.now() })
+  }
+}
+
 export function getAccessToken() {
   return localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY)
 }
 
 export function saveSession(session) {
-  clearSession()
+  sessionStorage.removeItem(TOKEN_KEY)
+  localStorage.removeItem(TOKEN_KEY)
   const storage = session.rememberMe ? localStorage : sessionStorage
   storage.setItem(TOKEN_KEY, session.access_token)
+  broadcastAuthChange('LOGIN', session.access_token, session.rememberMe)
 }
 
 export function clearSession() {
   sessionStorage.removeItem(TOKEN_KEY)
   localStorage.removeItem(TOKEN_KEY)
+  broadcastAuthChange('LOGOUT', null)
 }
 
 function detailMessage(payload, fallback) {
