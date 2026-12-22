@@ -51,11 +51,19 @@ function QuestionListChatbot({ expanded, onToggle, mode, job, resume, questions,
     };
   };
 
-  if (!expanded) return <section className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"><button type="button" onClick={onToggle} aria-expanded={false} className="flex w-full items-center gap-3 p-3.5 text-left transition hover:bg-emerald-50/60">
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-700 text-white"><ListOrdered className="h-5 w-5" /></span>
-      <span className="min-w-0 flex-1"><b className="block text-sm font-extrabold text-slate-900">질문 목록</b><small className="mt-1 block text-xs text-slate-500">면접 질문을 확인하기</small></span>
-      <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-800">크게보기</span>
-    </button></section>;
+  if (!expanded) return <section className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <button type="button" onClick={onToggle} aria-expanded={false} className="flex w-full shrink-0 items-center gap-3 px-3 py-2.5 text-left transition hover:bg-emerald-50/60">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-700 text-white"><ListOrdered className="h-4 w-4" /></span>
+        <span className="min-w-0 flex-1"><b className="block text-sm font-extrabold text-slate-900">질문 목록</b><small className="mt-0.5 block text-xs text-slate-500">대표 질문 미리보기</small></span>
+        <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-800">크게보기</span>
+      </button>
+      <ol aria-label="면접 질문 미리보기" className="grid min-h-0 flex-1 content-start gap-1 overflow-y-auto px-3 pb-2.5">
+        {questionList.slice(0, 3).map((item, index) => <li key={`${mode}-preview-${typeof item === 'string' ? index : item.id || index}`} className="flex min-w-0 items-start gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs leading-5 text-slate-700">
+          <span className="mt-0.5 shrink-0 font-bold text-emerald-700">{index + 1}.</span>
+          <span className="min-w-0 flex-1 line-clamp-1">{promptFor(item)}</span>
+        </li>)}
+      </ol>
+    </section>;
 
   return createPortal(<div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/55 p-3 backdrop-blur-sm sm:p-6" onMouseDown={(event) => { if (event.target === event.currentTarget) onToggle(); }}>
     <section role="dialog" aria-modal="true" aria-labelledby="interview-question-list-title" className="flex h-[min(92dvh,1000px)] w-[min(96vw,1280px)] max-w-[1280px] flex-col overflow-hidden rounded-3xl border border-white/70 bg-[#f7faf8] shadow-2xl">
