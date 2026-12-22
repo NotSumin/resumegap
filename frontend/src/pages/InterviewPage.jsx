@@ -18,7 +18,7 @@ const MODES = [
 
 const STAR_LABELS = { situation: '상황', task: '과제', action: '행동', result: '결과' };
 
-function QuestionListChatbot({ expanded, onToggle, mode, job, resume, questions, personalized = false, loading, notice }) {
+function QuestionListChatbot({ expanded, onToggle, mode, job, resume, questions, personalized = false, loading, notice, showPreview = false }) {
   useEffect(() => {
     if (!expanded) return undefined;
     const closeOnEscape = (event) => { if (event.key === 'Escape') onToggle(); };
@@ -54,15 +54,15 @@ function QuestionListChatbot({ expanded, onToggle, mode, job, resume, questions,
   if (!expanded) return <section className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
       <button type="button" onClick={onToggle} aria-expanded={false} className="flex w-full shrink-0 items-center gap-3 px-3 py-2.5 text-left transition hover:bg-emerald-50/60">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-700 text-white"><ListOrdered className="h-4 w-4" /></span>
-        <span className="min-w-0 flex-1"><b className="block text-sm font-extrabold text-slate-900">질문 목록</b><small className="mt-0.5 block text-xs text-slate-500">대표 질문 미리보기</small></span>
+        <span className="min-w-0 flex-1"><b className="block text-sm font-extrabold text-slate-900">질문 목록</b></span>
         <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-800">크게보기</span>
       </button>
-      <ol aria-label="면접 질문 미리보기" className="grid min-h-0 flex-1 content-start gap-1 overflow-y-auto px-3 pb-2.5">
-        {questionList.slice(0, 3).map((item, index) => <li key={`${mode}-preview-${typeof item === 'string' ? index : item.id || index}`} className="flex min-w-0 items-start gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs leading-5 text-slate-700">
+      {showPreview && <ol aria-label="면접 질문 미리보기" className="grid min-h-0 flex-1 content-start gap-1 overflow-y-scroll px-3 pb-2.5">
+        {questionList.map((item, index) => <li key={`${mode}-preview-${typeof item === 'string' ? index : item.id || index}`} className="flex min-w-0 items-start gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs leading-5 text-slate-700">
           <span className="mt-0.5 shrink-0 font-bold text-emerald-700">{index + 1}.</span>
-          <span className="min-w-0 flex-1 line-clamp-1">{promptFor(item)}</span>
+          <span className="min-w-0 flex-1">{promptFor(item)}</span>
         </li>)}
-      </ol>
+      </ol>}
     </section>;
 
   return createPortal(<div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/55 p-3 backdrop-blur-sm sm:p-6" onMouseDown={(event) => { if (event.target === event.currentTarget) onToggle(); }}>
@@ -803,7 +803,7 @@ export default function InterviewPage({ user, onLogin }) {
       </section>
       {guestMaterialNoticeVisible && <p role="status" className="rounded-lg border border-emerald-100 bg-emerald-50 px-3 py-1.5 text-xs leading-5 text-emerald-900 sm:col-span-2">회원 자료는 저장되며 비회원 자료는 저장되지 않습니다.</p>}
       <div className="interview-question-preview grid min-h-0 min-w-0 gap-2 sm:col-span-2 sm:grid-cols-1">
-        <QuestionListChatbot expanded={questionPreviewOpen} onToggle={() => setQuestionPreviewOpen((value) => !value)} mode={mode} job={job} resume={resume} questions={selectedPreviewQuestions} personalized={Boolean(selectedPreviewQuestions?.length)} loading={questionPreviewLoading} notice={questionPreview?.key === questionPreviewKey ? questionPreview.notice : ''} />
+        <QuestionListChatbot expanded={questionPreviewOpen} onToggle={() => setQuestionPreviewOpen((value) => !value)} mode={mode} job={job} resume={resume} questions={selectedPreviewQuestions} personalized={Boolean(selectedPreviewQuestions?.length)} loading={questionPreviewLoading} notice={questionPreview?.key === questionPreviewKey ? questionPreview.notice : ''} showPreview />
       </div>
     </section>;
 
@@ -843,7 +843,7 @@ export default function InterviewPage({ user, onLogin }) {
         </div>
       </section>
       <div className="interview-question-preview grid min-h-0 min-w-0 gap-2 sm:col-span-2 sm:grid-cols-1">
-        <QuestionListChatbot expanded={questionPreviewOpen} onToggle={() => setQuestionPreviewOpen((value) => !value)} mode={mode} job={job} resume={resume} questions={selectedPreviewQuestions} personalized={Boolean(selectedPreviewQuestions?.length)} loading={questionPreviewLoading} notice={questionPreview?.key === questionPreviewKey ? questionPreview.notice : ''} />
+        <QuestionListChatbot expanded={questionPreviewOpen} onToggle={() => setQuestionPreviewOpen((value) => !value)} mode={mode} job={job} resume={resume} questions={selectedPreviewQuestions} personalized={Boolean(selectedPreviewQuestions?.length)} loading={questionPreviewLoading} notice={questionPreview?.key === questionPreviewKey ? questionPreview.notice : ''} showPreview />
       </div>
     </section>;
   };
