@@ -8,7 +8,7 @@ import './App.css';
 import { CareerContext, useCareer } from './CareerContext.js';
 export { useCareer };
 import { apiRequest, clearSession, getAccessToken, saveSession, TOKEN_KEY } from './api.js';
-const MyPage = lazy(() => import('./pages/MyPage.jsx'));
+const MyPage = lazy(() => import('./MyPage.jsx'));
 const LoginModal = lazy(() => import('./components/LoginModal.jsx'));
 const HomePage = lazy(() => import('./pages/HomePage.jsx'));
 const ResumeBuilderPage = lazy(() => import('./pages/ResumeBuilderPage.jsx'));
