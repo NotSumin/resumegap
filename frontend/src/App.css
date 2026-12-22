@@ -1233,3 +1233,75 @@ select:focus {
     display: none;
   }
 }
+
+/* 모의면접 설정 화면 전용 */
+.interview-page-active { padding-bottom: 0 !important; }
+.interview-page-setup { min-height: 0; }
+.interview-page .setup-reason-copy { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.interview-matched-control { box-sizing: border-box; width: 100% !important; height: 50px !important; min-height: 50px; }
+.interview-materials-member { width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+.interview-material-card { width: 100%; min-width: 0; }
+.interview-selection-card { border-color: #b8d9c4; background: #f2f8f4; }
+.interview-attachment-card { border-color: #cbd5e1; background: #f4f7fa; }
+.interview-selection-card .interview-pair-heading { color: #176b45; }
+.interview-attachment-card .interview-pair-heading { color: #334155; }
+.interview-selection-card .interview-selection-job .interview-pair-heading { color: #14532d; font-size: 1.0625rem; letter-spacing: -0.01em; }
+.interview-selection-card .interview-selection-job select { border-color: #a9cdb6 !important; background: linear-gradient(135deg, #ffffff 0%, #edf6f0 100%) !important; box-shadow: 0 1px 2px rgb(20 83 45 / 8%); font-size: 0.9375rem; font-weight: 600; }
+.interview-selection-card .interview-selection-job select:focus { border-color: #15945b !important; box-shadow: 0 0 0 3px rgb(16 185 129 / 14%); }
+.interview-job-select { color: transparent !important; }
+.interview-job-select option { color: #1f2937; }
+.interview-job-condition-preview { margin-top: 0.5rem; width: 100%; min-width: 0; }
+.interview-selection-card .interview-selection-resume select { border-color: #b8d9c4 !important; background-color: #e8f3eb !important; }
+.interview-attachment-card input[type="url"],
+.interview-attachment-card label { background-color: #fff; }
+.interview-selection-rows,
+.interview-attachment-rows { width: 100%; min-width: 0; }
+.interview-selection-rows { grid-template-columns: minmax(0, 1fr); }
+.interview-selection-rows > label,
+.interview-attachment-rows > div { align-self: stretch; width: 100%; min-width: 0; }
+.interview-selection-rows > label > span.relative,
+.interview-attachment-resume > div { display: block; width: 100%; max-width: 100%; box-sizing: border-box; }
+.interview-attachment-resume label { width: 100%; max-width: 100%; box-sizing: border-box; }
+.interview-page :is(h1, h2, h3, p, dt, dd, small, button, span) { min-width: 0; overflow-wrap: anywhere; }
+.interview-page button { white-space: normal; }
+.interview-page :is(.flex, .grid) > * { min-width: 0; }
+.interview-process h3 { font-size: 1.125rem; line-height: 1.5rem; }
+.interview-process li div > p:first-child { font-size: 0.9375rem; line-height: 1.35rem; }
+.interview-process li > p { font-size: 0.8125rem; line-height: 1.2rem; }
+.interview-process li > div > span { font-size: 0.75rem; }
+.interview-process > p { font-size: 0.8125rem; line-height: 1.2rem; }
+@media (min-width: 1024px) and (min-height: 680px) {
+  .interview-page-setup { display: flex; height: calc(100dvh - var(--main-navigation-height, 100px) - 12px); flex-direction: column; gap: 8px; overflow: hidden; }
+  .interview-page-intro, .interview-process { flex: 0 0 auto; }
+  .interview-process > p { display: none; }
+  .interview-setup-grid { flex: 1 1 0%; grid-template-rows: minmax(0, 1fr); }
+  .interview-setup-panel { overflow: hidden; }
+  .interview-setup-panel > fieldset { flex: 1 1 0%; overflow: hidden; }
+  .interview-materials-member,
+  .interview-materials-guest { width: 100%; height: 100%; grid-template-rows: minmax(0, 1fr) auto; overflow: hidden; }
+  .interview-materials-member { grid-template-rows: minmax(380px, 1fr) minmax(90px, 0.25fr); }
+  .interview-materials-member { width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .interview-material-card { width: 100%; min-width: 0; }
+  .interview-selection-job > span.relative,
+  .interview-selection-resume > span.relative,
+  .interview-attachment-job,
+  .interview-attachment-job form,
+  .interview-attachment-job input[type="url"],
+  .interview-attachment-resume,
+  .interview-attachment-resume label { width: 100%; max-width: 100%; box-sizing: border-box; }
+  .interview-materials-member > section { overflow: visible !important; }
+  .interview-corresponding-rows { grid-template-rows: minmax(0, 1.55fr) minmax(0, 1fr); gap: 0; }
+  .interview-selection-rows { display: grid; }
+  .interview-selection-rows > label { align-self: stretch; width: 100%; }
+  .interview-attachment-rows > div { align-self: stretch; width: 100%; }
+  .interview-selection-job > span.relative { position: relative; top: 18px; }
+  .interview-job-condition-preview { position: relative; top: 18px; }
+  .interview-selection-resume > span.relative { position: relative; top: 58px; }
+  .interview-selection-resume > .interview-pair-heading { position: relative; top: 58px; margin-bottom: 0.5rem; }
+  .interview-pair-heading { font-size: 1rem; font-weight: 700; line-height: 1.5rem; }
+  .interview-materials-guest { grid-template-rows: minmax(0, 1fr) auto minmax(0, 0.75fr); }
+  .interview-question-preview { overflow: hidden; overscroll-behavior: contain; }
+  .interview-question-preview > section { height: 100%; min-height: 0; }
+  .interview-question-preview > section > ol { min-height: 0; flex: 1 1 0%; overflow-y: auto; overscroll-behavior: contain; }
+  .interview-setup-aside { min-height: 0; grid-template-rows: minmax(0, 1fr) auto; }
+}
