@@ -777,10 +777,10 @@ export default function InterviewPage({ user, onLogin }) {
 
     if (!memberMode) return <section className="interview-materials-guest mt-2 grid min-h-0 min-w-0 grid-cols-1 items-stretch gap-2 sm:grid-cols-2">
       <section className="flex min-h-0 min-w-0 flex-col overflow-y-auto rounded-2xl border border-slate-300 bg-white p-3 shadow-sm">
-        <h3 className="mb-3 text-sm font-extrabold text-slate-800">공고 첨부</h3>{jobUpload}
+        <h3 className="mb-3 text-sm font-extrabold text-slate-800">이력서 첨부</h3>{resumeUpload}
       </section>
       <section className="flex min-h-0 min-w-0 flex-col overflow-y-auto rounded-2xl border border-slate-300 bg-white p-3 shadow-sm">
-        <h3 className="mb-3 text-sm font-extrabold text-slate-800">이력서 첨부</h3>{resumeUpload}
+        <h3 className="mb-3 text-sm font-extrabold text-slate-800">공고 첨부</h3>{jobUpload}
       </section>
       <p className="rounded-lg border border-emerald-100 bg-emerald-50 px-3 py-1.5 text-xs leading-5 text-emerald-900 sm:col-span-2">회원 자료는 저장되며 비회원 자료는 저장되지 않습니다.</p>
       <div className="interview-question-preview grid min-h-0 min-w-0 gap-2 sm:col-span-2 sm:grid-cols-1">

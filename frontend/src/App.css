@@ -1299,8 +1299,8 @@ select:focus {
   .interview-selection-resume > span.relative { position: relative; top: 58px; }
   .interview-selection-resume > .interview-pair-heading { position: relative; top: 58px; margin-bottom: 0.5rem; }
   .interview-pair-heading { font-size: 1rem; font-weight: 700; line-height: 1.5rem; }
-  .interview-materials-guest { grid-template-rows: minmax(0, 1fr) auto minmax(0, 0.75fr); }
+  .interview-materials-guest { grid-template-rows: minmax(0, 1fr) auto auto; }
   .interview-question-preview { overflow: hidden; overscroll-behavior: contain; }
-  .interview-question-preview > section { align-self: stretch; height: 100%; }
+  .interview-question-preview > section { align-self: start; height: auto; }
   .interview-setup-aside { min-height: 0; grid-template-rows: minmax(0, 1fr) auto; }
 }
