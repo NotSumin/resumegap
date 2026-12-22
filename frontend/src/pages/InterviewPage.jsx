@@ -881,8 +881,8 @@ export default function InterviewPage({ user, onLogin }) {
           <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900"><BriefcaseBusiness className="h-4 w-4 text-emerald-700" />회사 정보</h2>
           <div className="mt-2 flex min-h-0 flex-1 flex-col pr-1">
             <dl className="shrink-0 space-y-3">
-              <div className="min-w-0"><dt className="text-sm font-semibold text-slate-500">회사명</dt><dd className="mt-1 min-h-6 break-words text-base font-bold leading-6 text-slate-800">{jobParsingBusy ? '불러오는 중…' : jobInfoFetched ? jobCompany || '회사명이 확인되지 않았습니다.' : 'URL 입력 후 기업 정보를 불러오세요.'}</dd></div>
-              <div className="min-w-0"><dt className="text-sm font-semibold text-slate-500">모집 직무</dt><dd className="mt-1 min-h-6 break-words text-base font-bold leading-6 text-slate-800">{jobParsingBusy ? '불러오는 중…' : jobInfoFetched ? jobTitle || '모집 직무가 확인되지 않았습니다.' : 'URL 입력 후 기업 정보를 불러오세요.'}</dd></div>
+              <div className="min-w-0"><dt className="text-sm font-semibold text-slate-500">회사명</dt><dd className="mt-1 min-h-6 break-words text-base font-bold leading-6 text-slate-800">{jobParsingBusy ? '불러오는 중…' : jobInfoFetched ? jobCompany || '' : ''}</dd></div>
+              <div className="min-w-0"><dt className="text-sm font-semibold text-slate-500">모집 직무</dt><dd className="mt-1 min-h-6 break-words text-base font-bold leading-6 text-slate-800">{jobParsingBusy ? '불러오는 중…' : jobInfoFetched ? jobTitle || '' : ''}</dd></div>
             </dl>
             <div className="mt-3 grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
               <p className="text-sm font-semibold leading-5 text-slate-500">공고 내용</p>
@@ -891,7 +891,7 @@ export default function InterviewPage({ user, onLogin }) {
                   ? <p className="text-sm leading-6 text-slate-500">공고 내용을 불러오고 있어요…</p>
                   : jobInfoFetched && jobDescription
                     ? <JobDescriptionText text={jobDescription} />
-                    : <p className="text-sm leading-6 text-slate-500">URL 입력 후 기업 정보 불러오기를 누르면 공고 내용이 여기에 표시됩니다.</p>}
+                    : null}
               </div>
             </div>
           </div>
