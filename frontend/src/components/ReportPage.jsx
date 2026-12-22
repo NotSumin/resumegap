@@ -278,14 +278,14 @@ export default function ReportPage({ reportData, onReset, embedded = false }) {
               <div className="p-4 rounded-2xl bg-emerald-50/60 border border-emerald-200/70 space-y-1">
                 <span className="text-[11px] font-bold text-emerald-800">충족된 요구 기술</span>
                 <p className="text-xl font-extrabold text-emerald-700">{analysis.matched_skills?.length || 0}개</p>
-                <p className="text-[11px] text-emerald-900/70 whitespace-normal break-words">
+                <p className="text-[11px] text-emerald-900/70 truncate">
                   {analysis.matched_skills?.join(', ') || '해당 항목 없음'}
                 </p>
               </div>
               <div className="p-4 rounded-2xl bg-rose-50/60 border border-rose-200/70 space-y-1">
                 <span className="text-[11px] font-bold text-rose-800">미반영·부족 역량</span>
                 <p className="text-xl font-extrabold text-rose-700">{analysis.missing_skills?.length || 0}개</p>
-                <p className="text-[11px] text-rose-900/70 whitespace-normal break-words">
+                <p className="text-[11px] text-rose-900/70 truncate">
                   {analysis.missing_skills?.join(', ') || '누락된 필수 기술 없음'}
                 </p>
               </div>

@@ -152,7 +152,7 @@ function PdfPageCanvas({ pdfDoc, pageNum, pins, activePinIdx, setActivePinIdx })
                   </button>
                 </div>
                 {pin.target_quote && (
-                  <p className="text-[10px] text-stone-500 bg-white/80 px-2 py-1 rounded border border-stone-200/70 whitespace-normal break-words">
+                  <p className="text-[10px] text-stone-500 bg-white/80 px-2 py-1 rounded border border-stone-200/70 truncate">
                     대상: “{pin.target_quote}”
                   </p>
                 )}

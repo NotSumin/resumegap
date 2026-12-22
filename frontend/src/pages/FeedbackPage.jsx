@@ -292,6 +292,7 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
   const [jobs, setJobs] = useState([]);
   const [jobId, setJobId] = useState('');
   const [jobUrl, setJobUrl] = useState('');
+  const [candidatePreferences, setCandidatePreferences] = useState({ compensation: '', benefits: '', culture: '' });
   const [isLoadingJobUrl, setIsLoadingJobUrl] = useState(false);
   const [jobUrlNotice, setJobUrlNotice] = useState('');
   const [reportData, setReportData] = useState(null);
@@ -302,6 +303,11 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isCoverLetterReanalyzing, setIsCoverLetterReanalyzing] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const candidatePreferencesText = [
+    ['희망 연봉·처우', candidatePreferences.compensation],
+    ['선호 복지·근무 조건', candidatePreferences.benefits],
+    ['기업 문화·평판에서 중요하게 보는 점', candidatePreferences.culture],
+  ].filter(([, value]) => value.trim()).map(([label, value]) => `${label}: ${value.trim()}`).join('\n');
 
   useEffect(() => {
     let active = true;
@@ -633,7 +639,7 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
       }
       if (!coachingJob) throw new Error('채용 공고를 불러오지 못했습니다.');
 
-      const [analysisResult, coverLetterResult] = await Promise.allSettled([
+      const [analysisResult, coverLetterResult, preferenceReviewResult] = await Promise.allSettled([
         hasResume
           ? apiRequest('/analyses', {
               method: 'POST',
@@ -650,13 +656,27 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
                 job_text: getJobText(coachingJob),
                 cover_letter_text: combinedCoverLetterText,
                 anchors: combinedCoverLetterAnchors.map(({ anchor_id, text }) => ({ anchor_id, text })),
+                candidate_preferences: candidatePreferencesText,
+              },
+            })
+          : Promise.resolve(null),
+        hasResume && candidatePreferencesText
+          ? apiRequest('/analyses/matching', {
+              method: 'POST',
+              body: {
+                job_posting_text: getJobText(coachingJob),
+                resume_text: selectedResumeText,
+                candidate_preferences: candidatePreferencesText,
               },
             })
           : Promise.resolve(null),
       ]);
       const analysis = analysisResult.status === 'fulfilled' ? analysisResult.value : null;
       const coverLetterAnalysis = coverLetterResult.status === 'fulfilled' ? coverLetterResult.value : null;
-
+      const preferenceReview = preferenceReviewResult.status === 'fulfilled' ? preferenceReviewResult.value : null;
+      const preferenceReviewError = preferenceReviewResult.status === 'rejected'
+        ? '희망 조건 AI 비교를 완료하지 못했습니다. 공고와 이력서 분석 결과는 확인할 수 있습니다.'
+        : '';
       if (jobIdToRollback && analysis?.id) analysisIdToRollback = analysis.id;
       const failedAnalysis = [analysisResult, coverLetterResult].find((result) => result.status === 'rejected');
       if (failedAnalysis) throw failedAnalysis.reason;
@@ -680,6 +700,9 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
         visualResume: hasResume ? fromBackendRecord(selectedResume) : null,
         visualResumeAnchors: hasResume ? getResumeSectionAnchors(selectedResume) : [],
         job: coachingJob,
+        candidatePreferences: candidatePreferencesText,
+        preferenceReview,
+        preferenceReviewError,
         coverLetterAnalysis,
         coverLetter: hasCoverLetter
           ? {
@@ -848,7 +871,14 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
           {jobUrlNotice && <p role="status" className="text-xs font-semibold text-[#2f6f44]">{jobUrlNotice}</p>}
         </div>
 
-
+        <section className="space-y-3 rounded-2xl border border-[#e3ebe4] bg-[#f8fbf8] p-4">
+          <div><h2 className="text-sm font-extrabold text-[#162419]">내 취업 희망 조건</h2><p className="mt-1 text-xs leading-5 text-[#718174]">연봉·복지·기업 문화에서 중요하게 보는 점을 적으면 AI 코칭이 채용 공고 정보와 함께 살펴봅니다. 확인되지 않는 정보는 추측하지 않습니다.</p></div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <label className="text-xs font-bold text-[#546657]">희망 연봉·처우<input value={candidatePreferences.compensation} onChange={(event) => setCandidatePreferences((current) => ({ ...current, compensation: event.target.value }))} maxLength={300} placeholder="예: 희망 연봉, 성과급" className="mt-1.5 w-full rounded-xl border border-[#d7e2d8] bg-white px-3 py-2.5 text-xs font-normal text-[#162419] outline-none focus:border-[#2f6f44]" /></label>
+            <label className="text-xs font-bold text-[#546657]">선호 복지·근무 조건<input value={candidatePreferences.benefits} onChange={(event) => setCandidatePreferences((current) => ({ ...current, benefits: event.target.value }))} maxLength={300} placeholder="예: 유연 근무, 교육비" className="mt-1.5 w-full rounded-xl border border-[#d7e2d8] bg-white px-3 py-2.5 text-xs font-normal text-[#162419] outline-none focus:border-[#2f6f44]" /></label>
+            <label className="text-xs font-bold text-[#546657]">기업 문화·평판 기준<input value={candidatePreferences.culture} onChange={(event) => setCandidatePreferences((current) => ({ ...current, culture: event.target.value }))} maxLength={300} placeholder="예: 성장 지원, 조직 문화" className="mt-1.5 w-full rounded-xl border border-[#d7e2d8] bg-white px-3 py-2.5 text-xs font-normal text-[#162419] outline-none focus:border-[#2f6f44]" /></label>
+          </div>
+        </section>
 
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           <div className="min-w-0 space-y-4">
@@ -878,7 +908,7 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
                       const selected = resumeId === resume.id;
                       return <button key={resume.id} type="button" aria-pressed={selected} onClick={() => setResumeId((current) => current === resume.id ? '' : resume.id)} className={`flex w-full items-start gap-2.5 rounded-xl border p-2.5 text-left transition ${selected ? 'border-[#2f6f44] bg-[#edf7ef] ring-1 ring-[#2f6f44]/15' : 'border-[#e5ebe5] bg-white hover:border-[#9fc4a6] hover:bg-[#f7fbf7]'}`}>
                         <FileText className={`mt-0.5 h-4 w-4 shrink-0 ${selected ? 'text-[#2f6f44]' : 'text-[#849487]'}`} />
-                        <span className="min-w-0 flex-1"><b className="block whitespace-normal break-words text-xs font-bold text-[#24372a]">{resume.headline || resume.name || '제목 없는 이력서'}</b><small className="mt-1 block break-words text-[10px] leading-4 text-[#718174]">{resume.summary || resume.content || '저장된 이력서 내용으로 분석합니다.'}</small>{resume.skills?.length > 0 && <small className="mt-1 block whitespace-normal break-words text-[10px] text-[#547b5c]">보유 역량 · {resume.skills.join(', ')}</small>}</span>
+                        <span className="min-w-0 flex-1"><b className="block truncate text-xs font-bold text-[#24372a]">{resume.headline || resume.name || '제목 없는 이력서'}</b><small className="mt-1 block line-clamp-2 break-words text-[10px] leading-4 text-[#718174]">{resume.summary || resume.content || '저장된 이력서 내용으로 분석합니다.'}</small>{resume.skills?.length > 0 && <small className="mt-1 block truncate text-[10px] text-[#547b5c]">보유 역량 · {resume.skills.join(', ')}</small>}</span>
                         {selected && <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#2f6f44]" />}
                       </button>;
                     })}
@@ -1016,7 +1046,14 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
 
       {reportData?.analysis && (
         <div ref={reportRef} className="scroll-mt-44">
-
+          {reportData.candidatePreferences && <section className="mb-5 space-y-3 rounded-2xl border border-emerald-100 bg-[#f8fbf8] p-5">
+            <div><h2 className="text-sm font-extrabold text-[#162419]">지원 희망 조건 확인</h2><p className="mt-1 whitespace-pre-line text-xs leading-5 text-[#546657]">{reportData.candidatePreferences}</p></div>
+            {reportData.preferenceReview ? <div className="space-y-3 border-t border-emerald-100 pt-3">
+              <p className="text-sm leading-6 text-[#24372a]">{reportData.preferenceReview.summary}</p>
+              {reportData.preferenceReview.strengths?.length > 0 && <div><h3 className="text-xs font-extrabold text-emerald-800">공고와 맞는 점</h3><ul className="mt-1 space-y-1">{reportData.preferenceReview.strengths.map((item, index) => <li key={`preference-strength-${index}`} className="text-xs leading-5 text-[#546657]">• {item.requirement}: {item.alignment_reason}</li>)}</ul></div>}
+              {reportData.preferenceReview.skill_gaps?.length > 0 && <div><h3 className="text-xs font-extrabold text-amber-800">추가로 확인할 점</h3><ul className="mt-1 space-y-1">{reportData.preferenceReview.skill_gaps.map((item) => <li key={item.gap_id} className="text-xs leading-5 text-[#546657]">• {item.skill_or_requirement}: {item.gap_detail}</li>)}</ul></div>}
+            </div> : reportData.preferenceReviewError ? <p role="status" className="border-t border-emerald-100 pt-3 text-xs leading-5 text-amber-800">{reportData.preferenceReviewError}</p> : null}
+          </section>}
           <ReportPage
             key={reportData.analysis.id}
             reportData={reportData}
@@ -1027,7 +1064,7 @@ export default function FeedbackPage({ user, authLoading, onLogin }) {
       )}
       {reportData?.coverLetterAnalysis && (
         <div ref={coverLetterReportRef} className="scroll-mt-44">
-
+          {!reportData.analysis && reportData.candidatePreferences && <div className="mb-5 rounded-2xl border border-emerald-100 bg-[#f8fbf8] p-5"><h2 className="text-sm font-extrabold text-[#162419]">AI 코칭에 전달한 지원 희망 조건</h2><p className="mt-2 whitespace-pre-line text-xs leading-5 text-[#546657]">{reportData.candidatePreferences}</p></div>}
           <CoverLetterFeedbackReport
             report={reportData.coverLetterAnalysis}
             job={reportData.job}

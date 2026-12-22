@@ -939,9 +939,11 @@ export default function ResumeBuilderPage() {
                 <div className="hidden 2xl:flex items-center justify-between gap-2 px-1.5 py-1 text-xs">
                   <span className="inline-flex items-center gap-1.5 min-w-0 font-extrabold text-[#162419]">
                     <User className="w-3.5 h-3.5 text-[#2f6f44] shrink-0" />
-                    <span className="whitespace-normal break-words">{user ? `${user.name}님` : '회원 전용'}</span>
+                    <span className="truncate">{user ? `${user.name}님` : '회원 전용'}</span>
                   </span>
-                  {!user && <span className="text-[11px] font-bold text-[#2f6f44] shrink-0">비로그인</span>}
+                  <span className="text-[11px] font-bold text-[#2f6f44] shrink-0">
+                    {user ? '연동' : '비로그인'}
+                  </span>
                 </div>
 
                 <button
@@ -1006,7 +1008,7 @@ export default function ResumeBuilderPage() {
 
             {customTemplateFile && (
               <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 bg-white rounded-lg border border-[#b5d9be] text-[11px]">
-                <span className="font-bold text-[#2f6f44] whitespace-normal break-words">
+                <span className="font-bold text-[#2f6f44] truncate">
                   적용 양식: {customTemplateFile.name}
                 </span>
                 <button
@@ -1922,10 +1924,10 @@ export default function ResumeBuilderPage() {
                     className="p-3.5 rounded-2xl bg-white hover:bg-[#f2f8f3] border border-[#d7e2d8] hover:border-[#2f6f44] flex items-center justify-between gap-3 transition cursor-pointer"
                   >
                     <div className="min-w-0">
-                      <p className="text-xs font-extrabold text-[#162419] whitespace-normal break-words">
+                      <p className="text-xs font-extrabold text-[#162419] truncate">
                         {item.title || '제목 없는 이력서'}
                       </p>
-                      <p className="text-[11px] text-[#546657] mt-0.5 whitespace-normal break-words">
+                      <p className="text-[11px] text-[#546657] mt-0.5 truncate">
                         {[item.profile?.name, item.profile?.targetCompany, item.profile?.targetRole]
                           .filter(Boolean)
                           .join(' · ') || '기본 정보 미입력'}

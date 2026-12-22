@@ -1326,32 +1326,6 @@ export default function CoverLetterPage() {
         targetPosition={sharedData?.targetPosition}
       />
 
-      {/* 자소서 파일 분석 중 팝업창 */}
-      {isParsing && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-live="polite"
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 print:hidden"
-        >
-          <div className="bg-[#fbfdfb] w-full max-w-sm rounded-3xl border border-[#d7e2d8] shadow-2xl p-6 text-center space-y-4">
-            <div className="w-12 h-12 mx-auto rounded-2xl bg-[#e3f0e5] text-[#2f6f44] flex items-center justify-center">
-              <Loader2 className="w-6 h-6 animate-spin" />
-            </div>
-            <div className="space-y-1.5">
-              <h3 className="text-base font-black text-[#162419]">자기소개서 파일 분석 중...</h3>
-              <p className="text-xs text-[#546657] leading-relaxed">
-                첨부한 문서를 읽고 지원 동기·직무 경험·성장과정 항목으로 자동 분류하고 있습니다.
-              </p>
-              {uploadedFile && (
-                <p className="text-[11px] font-bold text-[#2f6f44] bg-[#e3f0e5] px-3 py-1.5 rounded-xl whitespace-normal break-words">
-                  {uploadedFile}
-                </p>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
       {isLoadOpen && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 print:hidden">
           <div className="bg-[#fbfdfb] w-full max-w-lg rounded-3xl border border-[#d7e2d8] shadow-2xl overflow-hidden">
@@ -1386,10 +1360,13 @@ export default function CoverLetterPage() {
                       className="p-4 bg-[#f2f6f2] hover:bg-[#e3f0e5] rounded-2xl border border-[#d7e2d8] flex justify-between items-center cursor-pointer transition"
                     >
                       <div className="flex-1 min-w-0">
-<p className="text-sm font-black text-[#162419] whitespace-normal break-words" title={group.title || '제목 없는 자기소개서'}>
-  {group.title || '제목 없는 자기소개서'}
-</p>
-                        <p className="text-xs text-[#546657] mt-0.5 whitespace-normal break-words">
+                        <p
+                          className="text-sm font-black text-[#162419] truncate"
+                          title={group.title || '제목 없는 자기소개서'}
+                        >
+                          {group.title || '제목 없는 자기소개서'}
+                        </p>
+                        <p className="text-xs text-[#546657] mt-0.5 truncate">
                           {group.documents.length}개 문항
                           {group.savedAt
                             ? ` · ${new Date(group.savedAt).toLocaleDateString('ko-KR')}`

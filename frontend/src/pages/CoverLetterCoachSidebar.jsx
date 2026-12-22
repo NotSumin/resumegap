@@ -66,8 +66,10 @@ export default function CoverLetterCoachSidebar({
           <div className="w-9 h-9 bg-[#e3f0e5] text-[#2f6f44] rounded-full flex items-center justify-center mx-auto">
             <PenTool className="w-4 h-4" />
           </div>
-          <h3 className="text-xs font-extrabold text-[#162419]">문항을 선택하고 위 AI 코치를 실행하세요</h3>
-          <p className="text-[11px] font-bold text-[#2f6f44] bg-[#f2f8f3] px-3 py-1 rounded-full inline-block max-w-full whitespace-normal break-words">
+          <h3 className="text-xs font-extrabold text-[#162419]">
+            문항을 선택하고 위 AI 코치를 실행하세요
+          </h3>
+          <p className="text-[11px] font-bold text-[#2f6f44] bg-[#f2f8f3] px-3 py-1 rounded-full inline-block max-w-full truncate">
             선택된 문항: {activeItem?.question}
           </p>
           <p className="text-[11px] text-[#546657] leading-relaxed">

@@ -23,9 +23,6 @@ services:
         VITE_ONLYOFFICE_URL: ${VITE_ONLYOFFICE_URL:-http://localhost:8080}
     depends_on:
       - backend
-    environment:
-      PORT: ${PORT:-80}
-      BACKEND_URL: ${BACKEND_URL:-http://backend:8000}
     ports:
       - "80:80"
 

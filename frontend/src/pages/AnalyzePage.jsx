@@ -370,7 +370,7 @@ export default function AnalyzePage() {
                     {isExtractingResume ? <Loader2 className="w-5 h-5 animate-spin" /> : <UploadCloud className="w-5 h-5" />}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-bold text-stone-800 whitespace-normal break-words">
+                    <p className="text-sm font-bold text-stone-800 truncate">
                       {fileName || 'PDF 이력서 파일을 선택하세요'}
                     </p>
                     <p className="text-xs text-stone-500 mt-0.5">
@@ -753,7 +753,7 @@ export default function AnalyzePage() {
                             const badge = STATUS_BADGE[item.status] || STATUS_BADGE.review;
                             return (
                               <div key={idx} className="flex items-center justify-between gap-2 text-sm py-1 border-b border-stone-100 last:border-b-0">
-                                <span className="text-stone-700 font-medium whitespace-normal break-words">{item.criterion}</span>
+                                <span className="text-stone-700 font-medium truncate">{item.criterion}</span>
                                 <span 
                                   style={badge.style}
                                   className="px-2.5 py-0.5 rounded-lg border text-sm font-bold shrink-0"

@@ -8,7 +8,7 @@ import './App.css';
 import { CareerContext, useCareer } from './CareerContext.js';
 export { useCareer };
 import { apiRequest, clearSession, getAccessToken, saveSession, TOKEN_KEY } from './api.js';
-const MyPage = lazy(() => import('./MyPage.jsx'));
+const MyPage = lazy(() => import('./pages/MyPage.jsx'));
 const LoginModal = lazy(() => import('./components/LoginModal.jsx'));
 const HomePage = lazy(() => import('./pages/HomePage.jsx'));
 const ResumeBuilderPage = lazy(() => import('./pages/ResumeBuilderPage.jsx'));
@@ -169,7 +169,7 @@ function NavLayout({ children, toast, user, onOpenLogin, onLogout }) {
         </div>
       </header>
 
-      <main className={`${isHome ? 'w-full' : 'max-w-7xl mx-auto px-4 md:px-6 pt-40 pb-8'} ${isInterview ? 'interview-viewport' : ''} print:p-0`} style={isInterview ? { paddingTop: 'calc(var(--main-navigation-height, 100px) + 12px)', paddingBottom: 0 } : undefined}>
+      <main className={`${isHome ? 'w-full' : 'max-w-7xl mx-auto px-4 md:px-6 pt-40 pb-8'} print:p-0`} style={isInterview ? { paddingTop: 'calc(var(--main-navigation-height, 100px) + 12px)', paddingBottom: 0 } : undefined}>
         {children}
       </main>
 
@@ -187,7 +187,6 @@ function AppContent() {
   const navigate = useNavigate();
   const location = useLocation();
   const [toast, setToast] = useState('');
-  const toastTimerRef = useRef(null);
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(() => Boolean(getAccessToken()));
   const [authRetryKey, setAuthRetryKey] = useState(0);
@@ -206,9 +205,8 @@ function AppContent() {
   });
 
   const showToast = (msg) => {
-    window.clearTimeout(toastTimerRef.current);
     setToast(msg);
-    toastTimerRef.current = window.setTimeout(() => setToast(''), 5000);
+    setTimeout(() => setToast(''), 2500);
   };
 
   useEffect(() => {

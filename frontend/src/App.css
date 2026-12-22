@@ -1166,365 +1166,7 @@ select:focus {
   .interview-answer-copy, .interview-feedback, .interview-not-answered, .interview-no-questions { margin-left: 0; }
 }
 
-@media (max-height: 2000px) and (min-width: 701px) {
-  .mypage-shell { min-height: 0; padding-top: 10px; padding-bottom: 12px; }
-  .mypage-topline { min-height: 28px; margin-bottom: 8px; }
-  .mypage-sidebar { min-height: 0; padding: 12px; }
-  .sidebar-profile { padding-bottom: 12px; }
-  .sidebar-label { margin: 14px 7px 7px; }
-  .workspace-nav { gap: 3px; }
-  .workspace-nav-item { min-height: 34px; padding: 0 9px; font-size: 11px; }
-  .sidebar-help { margin-bottom: 2px; padding: 10px; }
-  .sidebar-help p { margin-top: 4px; font-size: 9px; }
-  .welcome-card { min-height: 118px; padding: 17px 22px; }
-  .overview-hero-grid { gap: 8px; }
-  .overview-progress-card { min-height: 118px; padding: 14px; border-radius: 15px; }
-  .overview-progress-copy strong { font-size: 16px; }
-  .overview-progress-copy span { font-size: 9px; }
-  .overview-progress-track { height: 6px; }
-  .welcome-card h2 { margin: 8px 0 4px; font-size: 22px; }
-  .welcome-card p { font-size: 11px; }
-  .welcome-illustration { width: 64px; height: 64px; margin-right: 10px; border-radius: 20px; }
-  .welcome-illustration > svg { width: 38px; height: 38px; padding: 10px; }
-  .ring-a { width: 88px; height: 88px; }
-  .ring-b { width: 112px; height: 112px; }
-  .metric-grid { gap: 8px; margin: 10px 0; }
-  .metric-card { min-height: 86px; grid-template-columns: 34px 1fr; grid-template-rows: 20px 1fr 6px; gap: 0 9px; padding: 10px; border-radius: 12px; }
-  .metric-icon { width: 32px; height: 32px; border-radius: 10px; }
-  .metric-label { font-size: 10px; }
-  .metric-card > b { font-size: 21px; }
-  .journey-panel { margin-top: 10px; padding: 14px; }
-  .journey-heading { margin-bottom: 9px; }
-  .journey-heading h3 { font-size: 14px; }
-  .journey-heading p { font-size: 9px; }
-  .journey-progress-label { padding: 5px 9px; }
-  .journey-steps { gap: 7px; }
-  .journey-step { grid-template-columns: 22px 32px minmax(0, 1fr) 12px; gap: 6px; min-height: 52px; padding: 8px 7px; border-radius: 11px; }
-  .journey-step-index { width: 21px; height: 21px; }
-  .journey-step-icon { width: 31px; height: 31px; border-radius: 9px; }
-  .journey-step-copy b { font-size: 10px; }
-  .journey-step-copy span { font-size: 7px; }
-}
-
-@media (min-height: 901px) and (max-height: 2000px) and (min-width: 701px) {
-  .mypage-shell { padding-top: 18px; padding-bottom: 20px; }
-  .mypage-topline { min-height: 34px; margin-bottom: 12px; }
-  .mypage-sidebar { padding: 16px 13px; }
-  .sidebar-profile { padding-bottom: 16px; }
-  .sidebar-label { margin-top: 19px; margin-bottom: 9px; }
-  .workspace-nav { gap: 4px; }
-  .workspace-nav-item { min-height: 40px; padding: 0 10px; font-size: 11px; }
-  .sidebar-help { padding: 13px; }
-  .welcome-card { min-height: 164px; padding: 25px 28px; }
-  .overview-progress-card { min-height: 164px; padding: 19px; }
-  .welcome-card h2 { margin: 11px 0 6px; font-size: 25px; }
-  .welcome-card p { font-size: 12px; }
-  .welcome-illustration { width: 78px; height: 78px; margin-right: 14px; }
-  .welcome-illustration > svg { width: 44px; height: 44px; padding: 12px; }
-  .ring-a { width: 105px; height: 105px; }
-  .ring-b { width: 136px; height: 136px; }
-  .metric-grid { gap: 10px; margin: 13px 0; }
-  .metric-card { min-height: 112px; grid-template-columns: 40px 1fr; grid-template-rows: 21px 1fr 6px; gap: 0 11px; padding: 14px; border-radius: 14px; }
-  .metric-icon { width: 37px; height: 37px; border-radius: 11px; }
-  .metric-label { font-size: 11px; }
-  .metric-card > b { font-size: 23px; }
-  .journey-panel { margin-top: 13px; padding: 18px; }
-  .journey-heading { margin-bottom: 12px; }
-  .journey-heading h3 { font-size: 15px; }
-  .journey-heading p { font-size: 10px; }
-  .journey-progress-label { padding: 7px 10px; }
-  .journey-step { grid-template-columns: 24px 36px minmax(0, 1fr) 12px; gap: 7px; min-height: 62px; padding: 10px 9px; }
-  .journey-step-index { width: 23px; height: 23px; }
-  .journey-step-icon { width: 35px; height: 35px; }
-  .journey-step-copy b { font-size: 10px; }
-  .journey-step-copy span { font-size: 8px; }
-}
-
-@media (max-width: 700px) {
-  .mypage-shell { min-height: 0; padding: 4px 0 8px; }
-  .mypage-container { width: calc(100% - 16px); gap: 6px; }
-  .mypage-sidebar { padding: 5px; }
-  .workspace-nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; overflow: visible; }
-  .workspace-nav-item { min-width: 0; min-height: 30px; justify-content: center; gap: 4px; padding: 0 3px; font-size: 9px; }
-  .workspace-nav-item svg { width: 15px; height: 15px; }
-  .workspace-nav-item span { overflow: hidden; text-overflow: ellipsis; }
-  .mypage-topline { min-height: 22px; margin-bottom: 5px; }
-  .breadcrumb, .topline-right { font-size: 9px; }
-  .icon-button { width: 28px; height: 28px; }
-  .welcome-card { min-height: 88px; padding: 11px 13px; border-radius: 15px; }
-  .overview-hero-grid { grid-template-columns: 1fr; gap: 6px; }
-  .overview-progress-card { min-height: 80px; padding: 9px 12px; border-radius: 13px; }
-  .overview-progress-head > b { font-size: 11px; }
-  .overview-progress-copy { gap: 2px; }
-  .overview-progress-copy strong { font-size: 13px; }
-  .overview-progress-copy span { font-size: 8px; }
-  .overview-progress-foot { font-size: 7px; }
-  .welcome-card::after { right: 5%; bottom: -125px; width: 190px; height: 190px; }
-  .welcome-card .eyebrow { font-size: 7px; }
-  .welcome-card h2 { margin: 5px 0 3px; font-size: 17px; }
-  .welcome-card p { font-size: 9px; }
-  .welcome-illustration { width: 44px; height: 44px; margin-right: 0; border-radius: 14px; }
-  .welcome-illustration > svg { width: 31px; height: 31px; padding: 8px; border-radius: 10px; }
-  .ring-a { width: 60px; height: 60px; }
-  .ring-b { width: 76px; height: 76px; }
-  .metric-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin: 7px 0; }
-  .metric-card { min-height: 65px; grid-template-columns: 25px minmax(0, 1fr); grid-template-rows: 15px 1fr 0; gap: 0 6px; padding: 7px; border-radius: 10px; }
-  .metric-icon { width: 24px; height: 24px; border-radius: 8px; }
-  .metric-label { overflow: hidden; font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
-  .metric-card > b { font-size: 16px; }
-  .metric-card > b small { font-size: 8px; }
-  .journey-panel { margin-top: 7px; padding: 10px; border-radius: 14px; }
-  .journey-heading { gap: 8px; margin-bottom: 7px; }
-  .journey-heading .eyebrow { font-size: 7px; }
-  .journey-heading h3 { margin: 3px 0 2px; font-size: 13px; }
-  .journey-heading p { font-size: 8px; }
-  .journey-progress-label { padding: 5px 7px; font-size: 8px; }
-  .journey-progress-label b { font-size: 11px; }
-  .journey-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
-  .journey-step { grid-template-columns: 18px 27px minmax(0, 1fr) 10px; gap: 4px; min-height: 46px; padding: 6px; border-radius: 9px; }
-  .journey-step-index { width: 18px; height: 18px; font-size: 7px; }
-  .journey-step-icon { width: 27px; height: 27px; border-radius: 8px; }
-  .journey-step-copy { gap: 2px; }
-  .journey-step-copy small { font-size: 6px; }
-  .journey-step-copy b { font-size: 8px; }
-  .journey-step-copy span { font-size: 6px; }
-}
-
-@media (max-width: 559px) {
-  .workspace-nav { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .workspace-nav-item { flex-direction: column; min-height: 42px; gap: 2px; font-size: 7px; }
-  .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .journey-steps { grid-template-columns: 1fr; }
-  .journey-step { min-height: 38px; }
-  .overview-progress-card { min-height: 74px; }
-}
-
-/* MyPage dashboard: horizontal workspace navigation and a split roadmap layout. */
-.mypage-container { display: block; width: min(1600px, calc(100% - 40px)); }
-.mypage-sidebar { position: sticky; top: var(--main-navigation-height, 141px); z-index: 45; min-height: 0; display: grid; grid-template-columns: 190px minmax(0, 1fr); align-items: center; gap: 14px; margin: 0 0 16px; padding: 11px 15px; }
-.mypage-sidebar.is-stuck { border-top-left-radius: 0; border-top-right-radius: 0; }
-.sidebar-profile { min-width: 0; padding: 0 14px 0 2px; border: 0; border-right: 1px solid #e8eee8; }
-.sidebar-label, .sidebar-help { display: none; }
-.workspace-nav { min-width: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
-.workspace-nav-item { min-height: 36px; gap: 7px; padding: 0 9px; font-size: 11px; white-space: nowrap; }
-.mypage-content { min-width: 0; }
-.mypage-topline { min-height: 32px; margin-bottom: 12px; }
-.overview-dashboard-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; margin: 0 0 15px; border: 0 !important; background: transparent !important; }
-.overview-dashboard-heading .eyebrow, .overview-stats-heading .eyebrow { color: #07866a; font-size: 8px; font-weight: 850; letter-spacing: .14em; }
-.overview-dashboard-heading h2 { margin: 5px 0 4px; color: #234336; font-size: clamp(21px, 2vw, 27px); letter-spacing: -.035em; }
-.overview-dashboard-heading p { margin: 0; color: #75887c; font-size: 11px; }
-.overview-updated { display: inline-flex; align-items: center; gap: 7px; padding: 8px 11px; border: 1px solid #dceee5; border-radius: 999px; color: #6d877b; background: #f4faf6; font-size: 9px; white-space: nowrap; }
-.overview-updated i { width: 7px; height: 7px; border-radius: 50%; background: #13a17b; }
-.overview-dashboard-layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(320px, .85fr); align-items: stretch; gap: 14px; }
-.overview-dashboard .journey-panel { min-width: 0; margin-top: 0; padding: 20px; }
-.overview-dashboard .journey-steps { grid-template-columns: 1fr; grid-auto-rows: 1fr; gap: 9px; }
-.overview-dashboard .journey-step { min-height: 62px; }
-.overview-side-column { min-width: 0; display: grid; grid-template-rows: 1fr; align-content: stretch; gap: 12px; }
-.overview-dashboard .overview-progress-card { min-height: 144px; padding: 17px 19px; border-radius: 17px; }
-.overview-progress-copy strong { font-size: 19px; }
-.overview-stats-panel { min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 16px; border: 1px solid #e0ebe5; border-radius: 17px; background: #fff; box-shadow: 0 6px 22px rgba(28, 65, 48, .035); }
-.overview-stats-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.overview-stats-heading h3 { margin: 4px 0 0; color: #234336; font-size: 15px; }
-.overview-stats-heading > span { color: #71867a; font-size: 9px; white-space: nowrap; }
-.overview-stats-panel .metric-grid { flex: 1; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 7px; margin: 12px 0 0; }
-.overview-stats-panel .metric-card { width: 100%; min-height: 68px; grid-template-columns: 32px minmax(0, 1fr); grid-template-rows: 19px 1fr 0; gap: 0 8px; padding: 8px 9px; border-radius: 11px; text-align: left; cursor: pointer; }
-.overview-stats-panel .metric-card:hover { border-color: #a9d7bf; box-shadow: 0 5px 16px rgba(28, 65, 48, .08); transform: translateY(-1px); }
-.overview-stats-panel .metric-icon { width: 29px; height: 29px; grid-row: 1 / 3; border-radius: 9px; }
-.overview-stats-panel .metric-label { overflow: hidden; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
-.overview-stats-panel .metric-card > b { font-size: 18px; }
-.overview-stats-panel .metric-card > b small { font-size: 8px; }
-.overview-stats-panel .metric-card > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mypage-shell .overview-stats-panel .metric-card { grid-template-rows: auto auto 0; row-gap: 2px; align-content: center; }
-
-@media (max-height: 900px) and (min-width: 701px) {
-  .mypage-shell { padding-top: 8px; padding-bottom: 8px; }
-  .mypage-sidebar { margin-bottom: 9px; padding-top: 8px; padding-bottom: 8px; }
-  .workspace-nav-item { min-height: 32px; }
-  .mypage-topline { min-height: 26px; margin-bottom: 6px; }
-  .overview-dashboard-heading { margin-bottom: 8px; }
-  .overview-dashboard-heading h2 { font-size: 21px; }
-  .overview-dashboard-layout { gap: 9px; }
-  .overview-dashboard .journey-panel { padding: 13px; }
-  .overview-dashboard .journey-heading { margin-bottom: 8px; }
-  .overview-dashboard .journey-steps { gap: 6px; }
-  .overview-dashboard .journey-step { min-height: 49px; grid-template-columns: 22px 31px minmax(0, 1fr) 12px; gap: 6px; padding: 7px; }
-  .overview-dashboard .journey-step-index { width: 21px; height: 21px; }
-  .overview-dashboard .journey-step-icon { width: 30px; height: 30px; }
-  .overview-dashboard .overview-progress-card { min-height: 118px; padding: 13px 15px; }
-  .overview-stats-panel { padding: 12px; }
-  .overview-stats-panel .metric-grid { gap: 5px; margin-top: 8px; }
-  .overview-stats-panel .metric-card { min-height: 56px; }
-}
-
-@media (max-width: 1050px) {
-  .mypage-sidebar { grid-template-columns: 150px minmax(0, 1fr); gap: 8px; }
-  .workspace-nav { gap: 3px; }
-  .workspace-nav-item { gap: 5px; padding: 0 6px; font-size: 10px; }
-  .overview-dashboard-layout { grid-template-columns: minmax(0, 1.05fr) minmax(280px, .95fr); }
-}
-
-@media (max-width: 700px) {
-  .mypage-container { width: calc(100% - 20px); }
-  .mypage-sidebar { display: block; margin-bottom: 8px; padding: 7px; }
-  .sidebar-profile { display: none; }
-  .workspace-nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; }
-  .workspace-nav-item { min-width: 0; min-height: 34px; justify-content: center; gap: 4px; padding: 0 3px; font-size: 8px; }
-  .workspace-nav-item svg { width: 15px; height: 15px; }
-  .workspace-nav-item span { overflow: hidden; text-overflow: ellipsis; }
-  .overview-dashboard-heading { align-items: flex-start; margin-bottom: 8px; }
-  .overview-dashboard-heading h2 { font-size: 18px; }
-  .overview-dashboard-heading p { font-size: 9px; }
-  .overview-updated { padding: 6px 8px; font-size: 7px; }
-  .overview-dashboard-layout { grid-template-columns: 1fr; gap: 8px; }
-  .overview-dashboard .journey-panel { padding: 12px; }
-  .overview-dashboard .journey-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .overview-dashboard .journey-step { grid-template-columns: 18px 27px minmax(0, 1fr) 10px; gap: 4px; min-height: 44px; padding: 6px; }
-  .overview-dashboard .journey-step-index { width: 18px; height: 18px; font-size: 7px; }
-  .overview-dashboard .journey-step-icon { width: 26px; height: 26px; }
-  .overview-dashboard .journey-step-copy small { font-size: 6px; }
-  .overview-dashboard .journey-step-copy b { font-size: 8px; }
-  .overview-dashboard .journey-step-copy span { font-size: 6px; }
-  .overview-side-column { grid-template-columns: 1fr 1fr; gap: 7px; }
-  .overview-dashboard .overview-progress-card { min-height: 112px; padding: 10px; }
-  .overview-progress-copy strong { font-size: 14px; }
-  .overview-progress-copy span, .overview-progress-foot { font-size: 7px; }
-  .overview-stats-panel { padding: 9px; }
-  .overview-stats-heading h3 { font-size: 12px; }
-  .overview-stats-panel .metric-grid { gap: 4px; margin-top: 7px; }
-  .overview-stats-panel .metric-card { min-height: 44px; grid-template-columns: 21px minmax(0, 1fr); grid-template-rows: 14px 1fr 0; gap: 0 5px; padding: 5px; }
-  .overview-stats-panel .metric-icon { width: 20px; height: 20px; }
-  .overview-stats-panel .metric-label { font-size: 7px; }
-  .overview-stats-panel .metric-card > b { font-size: 13px; }
-}
-
-@media (max-width: 559px) {
-  .overview-dashboard-heading { display: block; }
-  .overview-updated { margin-top: 7px; }
-  .overview-dashboard .journey-steps { grid-template-columns: 1fr; }
-  .overview-side-column { grid-template-columns: 1fr; }
-}
-
-.mypage-sidebar .workspace-nav-item,
-.mypage-shell .mypage-content :is(p, span, small, time, label, button, a, li, summary, em, b, strong, h4, input, select, textarea) {
-  font-size: 12px;
-}
-.mypage-shell .mypage-content .saved-job-search input:not([type="checkbox"]):not([type="radio"]) { font-size: 12px; }
-.mypage-shell .mypage-content .analysis-score > b { font-size: 30px; }
-.mypage-shell .mypage-content .analysis-score > b small { font-size: 15px; }
-.mypage-shell .mypage-content .metric-card > b { font-size: 25px; }
-.mypage-shell .mypage-content .overview-stats-panel .metric-card > b { font-size: 18px; }
-.mypage-shell .mypage-content .overview-stats-panel .metric-ai-coaching > b { color: #738174; font-size: 9px; font-weight: 600; letter-spacing: normal; line-height: 1.25; }
-.mypage-shell .mypage-content .overview-stats-panel .metric-card > b small { font-size: 13px; }
-.mypage-shell .mypage-content .overview-progress-head > b { font-size: 14px; }
-.mypage-shell .mypage-content .overview-progress-copy strong { font-size: 19px; }
-.mypage-shell .mypage-content .journey-progress-label b { font-size: 13px; }
-
-@media (max-width: 700px) {
-  .mypage-shell .mypage-content .overview-stats-panel .metric-card > b { font-size: 13px; }
-  .mypage-shell .mypage-content .overview-progress-copy strong { font-size: 14px; }
-}
-
-@media (max-width: 620px) {
-  .mypage-shell .mypage-content .analysis-score > b { font-size: 24px; }
-}
-
-.cover-letter-preview-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 12px 0 8px; padding: 10px 13px; border: 1px solid #e2ece6; border-radius: 12px; color: #426151; background: #fff; font-size: 11px; font-weight: 750; }
-.document-preview-header-actions { display: flex; align-items: center; gap: 8px; }
-.cover-letter-group-list { display: grid; gap: 14px; margin: 12px 0; }
-.cover-letter-group { display: grid; gap: 10px; min-width: 0; }
-.cover-letter-group-header { display: flex; align-items: center; gap: 12px; padding: 12px 14px 12px 18px; }
-.cover-letter-group-header .document-title-line b { flex: 1 1 auto; min-width: 0; max-width: 100%; }
-.cover-letter-group-actions { display: flex; flex: 0 0 auto; flex-wrap: wrap; gap: 6px; }
-.card-expand-toggle { display: inline-grid; width: 32px; height: 32px; flex: 0 0 auto; place-items: center; padding: 0; border: 0; border-radius: 8px; color: #718178; background: transparent; cursor: pointer; transition: color .16s ease; }
-.card-expand-toggle:hover { color: #304f3f; }
-.card-expand-chevron { transform: rotate(90deg); transition: transform .18s ease; }
-.card-expand-chevron.expanded { transform: rotate(-90deg); }
-.saved-job-card-footer-right { display: inline-flex; align-items: center; gap: 10px; }
-.analysis-card-footer { display: flex; justify-content: flex-end; padding-top: 11px; border-top: 1px solid #edf2ee; }
-.cover-letter-group-header .record-delete-button, .document-summary-delete { display: inline-grid; width: 32px; height: 32px; flex: 0 0 auto; place-items: center; padding: 0; border: 0; border-radius: 8px; color: #dc2626; background: transparent; cursor: pointer; transition: color .16s ease; }
-.cover-letter-group-header .record-delete-button:hover, .document-summary-delete:hover { color: #991b1b; }
-.document-summary-delete { margin-left: 8px; vertical-align: middle; }
-.interview-page-active { padding-bottom: 0 !important; }
-.interview-viewport { min-height: 0; }
-.interview-page-setup { min-height: 0; }
-.interview-page .setup-reason-copy { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
-.interview-matched-control { box-sizing: border-box; width: 100% !important; height: 50px !important; min-height: 50px; }
-.interview-materials-member { width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
-.interview-material-card { width: 100%; min-width: 0; }
-.interview-selection-card { border-color: #b8d9c4; background: #f2f8f4; }
-.interview-attachment-card { border-color: #cbd5e1; background: #f4f7fa; }
-.interview-selection-card .interview-pair-heading { color: #176b45; }
-.interview-attachment-card .interview-pair-heading { color: #334155; }
-.interview-selection-card .interview-selection-job .interview-pair-heading { color: #14532d; font-size: 1.0625rem; letter-spacing: -0.01em; }
-.interview-selection-card .interview-selection-job select { border-color: #a9cdb6 !important; background: linear-gradient(135deg, #ffffff 0%, #edf6f0 100%) !important; box-shadow: 0 1px 2px rgb(20 83 45 / 8%); font-size: 0.9375rem; font-weight: 600; }
-.interview-selection-card .interview-selection-job select:focus { border-color: #15945b !important; box-shadow: 0 0 0 3px rgb(16 185 129 / 14%); }
-.interview-job-select { color: transparent !important; }
-.interview-job-select option { color: #1f2937; }
-.interview-job-condition-preview { margin-top: 0.5rem; width: 100%; min-width: 0; }
-.interview-selection-card .interview-selection-resume select { border-color: #b8d9c4 !important; background-color: #e8f3eb !important; }
-.interview-attachment-card input[type="url"],
-.interview-attachment-card label { background-color: #fff; }
-.interview-selection-rows,
-.interview-attachment-rows { width: 100%; min-width: 0; }
-.interview-selection-rows { grid-template-columns: minmax(0, 1fr); }
-.interview-selection-rows > label,
-.interview-attachment-rows > div { align-self: stretch; width: 100%; min-width: 0; }
-.interview-selection-rows > label > span.relative,
-.interview-attachment-resume > div { display: block; width: 100%; max-width: 100%; box-sizing: border-box; }
-.interview-attachment-resume label { width: 100%; max-width: 100%; box-sizing: border-box; }
-.interview-page :is(h1, h2, h3, p, dt, dd, small, button, span) {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.interview-page button { white-space: normal; }
-.interview-page :is(.flex, .grid) > * { min-width: 0; }
-.interview-process h3 { font-size: 1.125rem; line-height: 1.5rem; }
-.interview-process li div > p:first-child { font-size: 0.9375rem; line-height: 1.35rem; }
-.interview-process li > p { font-size: 0.8125rem; line-height: 1.2rem; }
-.interview-process li > div > span { font-size: 0.75rem; }
-.interview-process > p { font-size: 0.8125rem; line-height: 1.2rem; }
-@media (min-width: 1024px) and (min-height: 680px) {
-  .interview-viewport { height: 100dvh; overflow: hidden; }
-  .interview-page-setup { display: flex; height: calc(100dvh - var(--main-navigation-height, 100px) - 12px); flex-direction: column; gap: 8px; overflow: hidden; }
-  .interview-page-intro, .interview-process { flex: 0 0 auto; }
-  .interview-process > p { display: none; }
-  .interview-setup-grid { flex: 1 1 0%; grid-template-rows: minmax(0, 1fr); }
-  .interview-setup-panel { overflow: hidden; }
-  .interview-setup-panel > fieldset { flex: 1 1 0%; overflow: hidden; }
-  .interview-materials-member,
-  .interview-materials-guest { width: 100%; height: 100%; grid-template-rows: minmax(0, 1fr) auto; overflow: hidden; }
-  .interview-materials-member { grid-template-rows: minmax(380px, 1fr) minmax(90px, 0.25fr); }
-  .interview-materials-member { width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .interview-material-card { width: 100%; min-width: 0; }
-  .interview-selection-job > span.relative,
-  .interview-selection-resume > span.relative,
-  .interview-attachment-job,
-  .interview-attachment-job form,
-  .interview-attachment-job input[type="url"],
-  .interview-attachment-resume,
-  .interview-attachment-resume label { width: 100%; max-width: 100%; box-sizing: border-box; }
-  .interview-materials-member > section { overflow: visible !important; }
-  .interview-corresponding-rows { grid-template-rows: minmax(0, 1.55fr) minmax(0, 1fr); gap: 0; }
-  .interview-selection-rows { display: grid; }
-  .interview-selection-rows > label { align-self: stretch; width: 100%; }
-  .interview-attachment-rows > div { align-self: stretch; width: 100%; }
-  .interview-selection-job > span.relative { position: relative; top: 18px; }
-  .interview-job-condition-preview { position: relative; top: 18px; }
-  .interview-selection-resume > span.relative { position: relative; top: 58px; }
-  .interview-selection-resume > .interview-pair-heading { position: relative; top: 58px; margin-bottom: 0.5rem; }
-  .interview-pair-heading { font-size: 1rem; font-weight: 700; line-height: 1.5rem; }
-  .interview-materials-guest { grid-template-rows: minmax(0, 1fr) auto minmax(0, 0.75fr); }
-  .interview-question-preview { overflow: hidden; overscroll-behavior: contain; }
-  .interview-question-preview > section { height: 100%; min-height: 0; }
-  .interview-question-preview > section > ol { min-height: 0; flex: 1 1 0%; overflow-y: auto; overscroll-behavior: contain; }
-  .interview-setup-aside { min-height: 0; grid-template-rows: minmax(0, 1fr) auto; }
-}
-.saved-job-company-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
-.saved-job-company-facts > div { min-width: 0; padding: 10px 12px; border: 1px solid #e5ede8; border-radius: 10px; background: #f8faf8; }
-.saved-job-company-facts b { display: block; margin-bottom: 4px; color: #496253; font-size: 10px; }
-.saved-job-company-facts span { display: block; color: #68796f; font-size: 10px; line-height: 1.55; overflow-wrap: anywhere; }
-@media (max-width: 700px) { .saved-job-company-facts { grid-template-columns: 1fr; } }
-@media (max-width: 600px) { .cover-letter-group-header { align-items: flex-start; flex-direction: column; padding: 14px; } }
+/* 인쇄 전용 */
 @media print {
   body * { visibility: hidden !important; }
   .document-preview-body, .document-preview-body * { visibility: visible !important; }
@@ -1590,4 +1232,76 @@ select:focus {
   .overview-card-diagonal-visual {
     display: none;
   }
+}
+
+/* 모의면접 설정 화면 전용 */
+.interview-page-active { padding-bottom: 0 !important; }
+.interview-page-setup { min-height: 0; }
+.interview-page .setup-reason-copy { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.interview-matched-control { box-sizing: border-box; width: 100% !important; height: 50px !important; min-height: 50px; }
+.interview-materials-member { width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+.interview-material-card { width: 100%; min-width: 0; }
+.interview-selection-card { border-color: #b8d9c4; background: #f2f8f4; }
+.interview-attachment-card { border-color: #cbd5e1; background: #f4f7fa; }
+.interview-selection-card .interview-pair-heading { color: #176b45; }
+.interview-attachment-card .interview-pair-heading { color: #334155; }
+.interview-selection-card .interview-selection-job .interview-pair-heading { color: #14532d; font-size: 1.0625rem; letter-spacing: -0.01em; }
+.interview-selection-card .interview-selection-job select { border-color: #a9cdb6 !important; background: linear-gradient(135deg, #ffffff 0%, #edf6f0 100%) !important; box-shadow: 0 1px 2px rgb(20 83 45 / 8%); font-size: 0.9375rem; font-weight: 600; }
+.interview-selection-card .interview-selection-job select:focus { border-color: #15945b !important; box-shadow: 0 0 0 3px rgb(16 185 129 / 14%); }
+.interview-job-select { color: transparent !important; }
+.interview-job-select option { color: #1f2937; }
+.interview-job-condition-preview { margin-top: 0.5rem; width: 100%; min-width: 0; }
+.interview-selection-card .interview-selection-resume select { border-color: #b8d9c4 !important; background-color: #e8f3eb !important; }
+.interview-attachment-card input[type="url"],
+.interview-attachment-card label { background-color: #fff; }
+.interview-selection-rows,
+.interview-attachment-rows { width: 100%; min-width: 0; }
+.interview-selection-rows { grid-template-columns: minmax(0, 1fr); }
+.interview-selection-rows > label,
+.interview-attachment-rows > div { align-self: stretch; width: 100%; min-width: 0; }
+.interview-selection-rows > label > span.relative,
+.interview-attachment-resume > div { display: block; width: 100%; max-width: 100%; box-sizing: border-box; }
+.interview-attachment-resume label { width: 100%; max-width: 100%; box-sizing: border-box; }
+.interview-page :is(h1, h2, h3, p, dt, dd, small, button, span) { min-width: 0; overflow-wrap: anywhere; }
+.interview-page button { white-space: normal; }
+.interview-page :is(.flex, .grid) > * { min-width: 0; }
+.interview-process h3 { font-size: 1.125rem; line-height: 1.5rem; }
+.interview-process li div > p:first-child { font-size: 0.9375rem; line-height: 1.35rem; }
+.interview-process li > p { font-size: 0.8125rem; line-height: 1.2rem; }
+.interview-process li > div > span { font-size: 0.75rem; }
+.interview-process > p { font-size: 0.8125rem; line-height: 1.2rem; }
+@media (min-width: 1024px) and (min-height: 680px) {
+  .interview-page-setup { display: flex; height: calc(100dvh - var(--main-navigation-height, 100px) - 12px); flex-direction: column; gap: 8px; overflow: hidden; }
+  .interview-page-intro, .interview-process { flex: 0 0 auto; }
+  .interview-process > p { display: none; }
+  .interview-setup-grid { flex: 1 1 0%; grid-template-rows: minmax(0, 1fr); }
+  .interview-setup-panel { overflow: hidden; }
+  .interview-setup-panel > fieldset { flex: 1 1 0%; overflow: hidden; }
+  .interview-materials-member,
+  .interview-materials-guest { width: 100%; height: 100%; grid-template-rows: minmax(0, 1fr) auto; overflow: hidden; }
+  .interview-materials-member { grid-template-rows: minmax(380px, 1fr) minmax(90px, 0.25fr); }
+  .interview-materials-member { width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .interview-material-card { width: 100%; min-width: 0; }
+  .interview-selection-job > span.relative,
+  .interview-selection-resume > span.relative,
+  .interview-attachment-job,
+  .interview-attachment-job form,
+  .interview-attachment-job input[type="url"],
+  .interview-attachment-resume,
+  .interview-attachment-resume label { width: 100%; max-width: 100%; box-sizing: border-box; }
+  .interview-materials-member > section { overflow: visible !important; }
+  .interview-corresponding-rows { grid-template-rows: minmax(0, 1.55fr) minmax(0, 1fr); gap: 0; }
+  .interview-selection-rows { display: grid; }
+  .interview-selection-rows > label { align-self: stretch; width: 100%; }
+  .interview-attachment-rows > div { align-self: stretch; width: 100%; }
+  .interview-selection-job > span.relative { position: relative; top: 18px; }
+  .interview-job-condition-preview { position: relative; top: 18px; }
+  .interview-selection-resume > span.relative { position: relative; top: 58px; }
+  .interview-selection-resume > .interview-pair-heading { position: relative; top: 58px; margin-bottom: 0.5rem; }
+  .interview-pair-heading { font-size: 1rem; font-weight: 700; line-height: 1.5rem; }
+  .interview-materials-guest { grid-template-rows: minmax(0, 1fr) auto minmax(0, 0.75fr); }
+  .interview-question-preview { overflow: hidden; overscroll-behavior: contain; }
+  .interview-question-preview > section { height: 100%; min-height: 0; }
+  .interview-question-preview > section > ol { min-height: 0; flex: 1 1 0%; overflow-y: auto; overscroll-behavior: contain; }
+  .interview-setup-aside { min-height: 0; grid-template-rows: minmax(0, 1fr) auto; }
 }
