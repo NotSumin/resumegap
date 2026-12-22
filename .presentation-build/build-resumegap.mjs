@@ -21,20 +21,20 @@ pptx.theme = {
   lang: "ko-KR",
 };
 const C = {
-  navy: "#153E35",
-  ink: "#203831",
-  orange: "#0B8B69",
-  orangePale: "#E4F5EF",
-  bluePale: "#EDF4F4",
-  paper: "#F5F8F6",
-  gray: "#53675F",
-  gray2: "#75857E",
-  line: "#D5E2DC",
+  navy: "#102D2B",
+  ink: "#203A37",
+  orange: "#71851F",
+  orangePale: "#EEF3D8",
+  bluePale: "#EDF3F2",
+  paper: "#FAFBF7",
+  gray: "#53635F",
+  gray2: "#7A8782",
+  line: "#D8E0DB",
   white: "#FFFFFF",
-  green: "#087F5B",
-  greenPale: "#E6F5EE",
-  yellowPale: "#F5F2DE",
-  purplePale: "#EEF0F7",
+  green: "#0A8068",
+  greenPale: "#E5F3ED",
+  yellowPale: "#F3F5E8",
+  purplePale: "#EEF0F4",
 };
 
 const presentation = {
@@ -129,45 +129,45 @@ function flowStep(slide, index, title, detail, left, top, width = 190) {
 // Cover
 {
   const slide = presentation.slides.add();
-  slide._previewBackground = C.paper;
-  slide.background = { color: toHex(C.paper) };
-  addRect(slide, "cover-top-rule", 0, 0, 1280, 10, C.orange);
-  addRect(slide, "cover-side-panel", 700, 0, 580, 720, C.bluePale);
+  slide._previewBackground = C.navy;
+  slide.background = { color: toHex(C.navy) };
+  addRect(slide, "cover-top-rule", 0, 0, 1280, 10, "#C9E548");
+  addRect(slide, "cover-side-panel", 700, 0, 580, 720, "#173E39");
   addText(slide, "cover-kicker", "서비스 기획 발표", 76, 92, 310, 30, {
-    fontSize: "14pt", bold: true, color: C.orange,
+    fontSize: "14pt", bold: true, color: "#D5EB71",
   });
   addText(slide, "cover-title", "goodvibe al", 72, 155, 590, 84, {
-    fontSize: "48pt", bold: true, color: C.navy,
+    fontSize: "48pt", bold: true, color: C.white,
   });
   addText(slide, "cover-subtitle", "커리어 코치", 76, 255, 590, 55, {
-    fontSize: "28pt", bold: true, color: C.ink,
+    fontSize: "28pt", bold: true, color: C.white,
   });
   addText(slide, "cover-description", "이력서와 채용 공고를 연결해 지원 준비를 돕습니다", 78, 326, 560, 52, {
-    fontSize: "17pt", color: C.gray,
+    fontSize: "17pt", color: "#C5D5CE",
   });
-  addRect(slide, "cover-left-accent", 76, 418, 5, 108, C.orange);
+  addRect(slide, "cover-left-accent", 76, 418, 5, 108, "#C9E548");
   addText(slide, "cover-purpose", "공고의 요구와 내 경험을 연결하고\n다음 준비를 구체적으로 안내합니다", 98, 416, 500, 116, {
-    fontSize: "21pt", color: C.navy, bold: true,
+    fontSize: "21pt", color: C.white, bold: true,
   });
 
   addRect(slide, "cover-experience-box", 740, 155, 190, 76, C.white, C.line, 1);
   addText(slide, "cover-experience", "내 경험", 750, 155, 170, 76, { fontSize: "19pt", bold: true, color: C.navy, alignment: "center" });
-  addRect(slide, "cover-plus-box", 947, 155, 42, 76, C.orangePale);
-  addText(slide, "cover-plus", "+", 947, 155, 42, 76, { fontSize: "26pt", bold: true, color: C.orange, alignment: "center" });
+  addRect(slide, "cover-plus-box", 947, 155, 42, 76, "#D5EB71");
+  addText(slide, "cover-plus", "+", 947, 155, 42, 76, { fontSize: "26pt", bold: true, color: C.navy, alignment: "center" });
   addRect(slide, "cover-job-box", 1006, 155, 190, 76, C.white, C.line, 1);
   addText(slide, "cover-job", "채용 공고", 1016, 155, 170, 76, { fontSize: "19pt", bold: true, color: C.navy, alignment: "center" });
-  addRect(slide, "cover-left-line", 835, 231, 2, 57, C.orange);
-  addRect(slide, "cover-right-line", 1101, 231, 2, 57, C.orange);
-  addRect(slide, "cover-join-line", 835, 286, 268, 2, C.orange);
-  addRect(slide, "cover-down-line", 968, 288, 2, 40, C.orange);
-  addRect(slide, "cover-match-box", 842, 328, 254, 78, C.navy);
-  addText(slide, "cover-match", "요구 조건별 매칭", 856, 328, 226, 78, { fontSize: "19pt", bold: true, color: C.white, alignment: "center" });
-  addRect(slide, "cover-output-rule", 968, 406, 2, 49, C.orange);
+  addRect(slide, "cover-left-line", 835, 231, 2, 57, "#C9E548");
+  addRect(slide, "cover-right-line", 1101, 231, 2, 57, "#C9E548");
+  addRect(slide, "cover-join-line", 835, 286, 268, 2, "#C9E548");
+  addRect(slide, "cover-down-line", 968, 288, 2, 40, "#C9E548");
+  addRect(slide, "cover-match-box", 842, 328, 254, 78, "#C9E548");
+  addText(slide, "cover-match", "요구 조건별 매칭", 856, 328, 226, 78, { fontSize: "19pt", bold: true, color: C.navy, alignment: "center" });
+  addRect(slide, "cover-output-rule", 968, 406, 2, 49, "#C9E548");
   addText(slide, "cover-output", "문서 수정   지원 관리   면접 연습", 754, 462, 430, 44, {
-    fontSize: "16pt", bold: true, color: C.orange, alignment: "center",
+    fontSize: "16pt", bold: true, color: "#D5EB71", alignment: "center",
   });
   addText(slide, "cover-access", "모든 사용자가 이용하고, 회원은 저장해 이어서 작업합니다", 741, 548, 454, 42, {
-    fontSize: "12pt", color: C.gray, alignment: "center",
+    fontSize: "12pt", color: "#C5D5CE", alignment: "center",
   });
   addNotes(slide, [
     "안녕하세요. 저희 4인 팀이 만든 goodvibe al 커리어 코치를 소개하겠습니다. 취업 준비를 하다 보면 이력서와 채용 공고, 자기소개서, 지원 일정, 면접 준비가 서로 다른 곳에 흩어집니다. 이 서비스는 준비 과정을 한곳에서 이어가도록 만들었습니다. 특히 공고가 요구하는 조건과 지원자의 실제 경험을 연결해서, 무엇이 맞고 무엇을 더 준비해야 하는지 살펴볼 수 있게 했습니다. 오늘은 서비스 흐름과 주요 기능, 팀원별 작업과 프로젝트를 하며 느낀 점을 차례로 말씀드리겠습니다.",
