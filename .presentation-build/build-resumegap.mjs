@@ -7,7 +7,7 @@ import sharp from "sharp";
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const presentationDir = path.resolve(scriptDir, "..");
 const buildDir = path.join(presentationDir, ".presentation-build");
-const finalPath = path.join(presentationDir, "goodvibe_al_커리어코치_프로젝트발표.pptx");
+const finalPath = path.join(presentationDir, "goodvibe_al_커리어코치_프로젝트발표_웹시연.pptx");
 const pptx = new PptxGenJS();
 pptx.layout = "LAYOUT_WIDE";
 pptx.author = "goodvibe al 팀";
@@ -443,33 +443,29 @@ function flowStep(slide, index, title, detail, left, top, width = 190) {
   ]);
 }
 
-// Slide 13: run the project locally
+// Slide 13: open the deployed project
 {
-  const slide = bodySlide("프로젝트 직접 실행 방법", "서버를 켠 뒤 링크를 누르면 발표 중인 컴퓨터에서 앱이 열립니다");
-  addRect(slide, "run-first-panel", 72, 205, 548, 376, C.white, C.line, 1);
-  addRect(slide, "run-first-header", 72, 205, 548, 58, C.navy);
-  addText(slide, "run-first-title", "처음 한 번 설치", 96, 205, 500, 58, { fontSize: "18pt", bold: true, color: C.white });
-  addText(slide, "run-first-intro", "resumegap 폴더에서 PowerShell을 열고 순서대로 실행", 96, 284, 500, 30, { fontSize: "13pt", color: C.gray });
-  addText(slide, "run-backend-label", "01  백엔드 패키지", 96, 330, 500, 28, { fontSize: "13pt", bold: true, color: C.green });
-  addRect(slide, "run-backend-command-bg", 96, 364, 500, 56, C.bluePale);
-  addText(slide, "run-backend-command", "py -3.12 -m pip install -r backend/requirements.txt", 110, 364, 472, 56, { fontSize: "12pt", bold: true, color: C.navy });
-  addText(slide, "run-frontend-label", "02  프런트엔드 패키지", 96, 444, 500, 28, { fontSize: "13pt", bold: true, color: C.green });
-  addRect(slide, "run-frontend-command-bg", 96, 478, 500, 56, C.bluePale);
-  addText(slide, "run-frontend-command", "npm.cmd --prefix frontend ci", 110, 478, 472, 56, { fontSize: "14pt", bold: true, color: C.navy });
-
-  addRect(slide, "run-next-panel", 660, 205, 548, 376, C.white, C.line, 1);
-  addRect(slide, "run-next-header", 660, 205, 548, 58, C.green);
-  addText(slide, "run-next-title", "실행하고 앱 열기", 684, 205, 500, 58, { fontSize: "18pt", bold: true, color: C.white });
-  addText(slide, "run-command", "03  앱 실행", 684, 284, 500, 30, { fontSize: "13pt", bold: true, color: C.green });
-  addRect(slide, "run-command-bg", 684, 322, 500, 56, C.bluePale);
-  addText(slide, "run-command-text", "npm.cmd run dev", 700, 322, 468, 56, { fontSize: "16pt", bold: true, color: C.navy });
-  addText(slide, "run-link-label", "04  브라우저에서 앱 열기", 684, 405, 500, 30, { fontSize: "13pt", bold: true, color: C.green });
-  addRect(slide, "run-link-bg", 684, 443, 500, 66, C.greenPale);
-  addText(slide, "run-link", "http://localhost:5173  ↗", 700, 443, 468, 66, { fontSize: "18pt", bold: true, color: C.green, hyperlink: { url: "http://localhost:5173" } });
-  addText(slide, "run-api-docs", "API 문서  ·  http://localhost:8000/docs", 684, 530, 500, 26, { fontSize: "11.5pt", color: C.gray });
-  addText(slide, "run-local-note", "AI 기능은 backend/.env에 OPENAI_API_KEY 설정이 필요합니다. Python 3.12와 Node.js가 설치되어 있어야 합니다.", 112, 602, 1056, 34, { fontSize: "11.5pt", color: C.gray, alignment: "center" });
+  const serviceUrl = "https://goodvibe-frontend.vercel.app/resume-builder";
+  const slide = bodySlide("웹에서 프로젝트 바로 체험하기", "아래 서비스 링크를 누르면 goodvibe al 커리어 코치가 열립니다");
+  addRect(slide, "demo-panel", 72, 205, 1136, 376, C.white, C.line, 1);
+  addRect(slide, "demo-panel-accent", 72, 205, 14, 376, C.green);
+  addText(slide, "demo-eyebrow", "GOODVIBE AL  ·  CAREER COACH", 124, 246, 1032, 28, { fontSize: "12pt", bold: true, color: C.green });
+  addText(slide, "demo-title", "지원 준비를 한곳에서 이어가세요", 124, 288, 1032, 56, { fontSize: "26pt", bold: true, color: C.navy });
+  addText(slide, "demo-description", "이력서 작성부터 공고 분석, 면접 연습까지 웹에서 직접 확인할 수 있습니다.", 124, 356, 1032, 34, { fontSize: "15pt", color: C.gray });
+  addRect(slide, "demo-link-bg", 124, 414, 1032, 74, C.greenPale, C.green, 1);
+  addText(slide, "demo-link-label", "서비스 열기  ↗", 148, 414, 984, 28, { fontSize: "14pt", bold: true, color: C.green, hyperlink: { url: serviceUrl } });
+  addText(slide, "demo-link", serviceUrl, 148, 448, 984, 28, { fontSize: "13pt", color: C.navy, hyperlink: { url: serviceUrl } });
+  const demoSteps = [
+    { x: 124, n: "01", title: "이력서 정리" },
+    { x: 476, n: "02", title: "공고 분석" },
+    { x: 828, n: "03", title: "면접 연습" },
+  ];
+  demoSteps.forEach((step) => {
+    addText(slide, `demo-step-${step.n}-number`, step.n, step.x, 522, 40, 24, { fontSize: "11pt", bold: true, color: C.green });
+    addText(slide, `demo-step-${step.n}-title`, step.title, step.x + 48, 520, 260, 30, { fontSize: "14pt", bold: true, color: C.ink });
+  });
   addNotes(slide, [
-    "발표 후 앱을 직접 확인하려면 이 장의 순서대로 실행하면 됩니다. 처음 한 번만 프로젝트 루트에서 예시 환경 파일을 복사하고, Python 3.12 백엔드 패키지와 프런트엔드 패키지를 설치합니다. 이후에는 프로젝트 루트에서 npm.cmd run dev를 실행하면 개발 스크립트가 백엔드와 프런트엔드를 차례로 시작합니다. 준비가 끝나면 화면의 localhost 링크를 누르면 됩니다. AI 기능을 확인하려면 backend/.env에 본인 API 키가 설정돼 있어야 합니다. 이 주소는 발표자의 컴퓨터에서 실행한 앱을 여는 링크라서 다른 사람이 자기 컴퓨터에서 열려면 각자 로컬 실행이 필요합니다.",
+    "마지막으로 배포된 서비스에서 goodvibe al 커리어 코치를 직접 확인할 수 있습니다. 화면의 서비스 열기 링크를 누르면 이력서 작성 페이지가 열립니다. 이력서 정리, 채용 공고 분석, 면접 연습으로 이어지는 주요 흐름을 살펴보시면 됩니다. 이상으로 발표를 마치겠습니다. 감사합니다.",
   ]);
 }
 
