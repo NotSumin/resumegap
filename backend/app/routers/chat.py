@@ -1,4 +1,5 @@
 from typing import Literal
+import logging
 
 from fastapi import APIRouter
 from openai import OpenAI
@@ -6,6 +7,7 @@ from pydantic import BaseModel, Field
 from app.config import get_openai_api_key
 
 router = APIRouter(prefix="/chat", tags=["chat"])
+logger = logging.getLogger(__name__)
 
 
 class ChatMessage(BaseModel):
@@ -61,6 +63,6 @@ def chat(payload: ChatRequest) -> ChatResponse:
         reply = (response.output_text or "").strip()
         if reply:
             return ChatResponse(reply=reply[:4_000], mode="ai")
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.exception("Chat AI error, falling back to rules: %s", exc)
     return ChatResponse(reply=_basic_reply(payload.message), mode="rules")

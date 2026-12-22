@@ -11,14 +11,19 @@ from openpyxl import load_workbook
 from pydantic import BaseModel
 
 from app.config import get_openai_api_key
-from app.schemas import CoverLetterParseResponse, CoverLetterProofreadResponse
+from app.schemas import (
+    CompetencyScore,
+    CoverLetterParseResponse,
+    CoverLetterProofreadResponse,
+    QuestionCheckItem,
+)
 
 ALLOWED_EXTENSIONS = (".xlsx", ".docx", ".txt")
 MAX_FILE_BYTES = 10 * 1024 * 1024  # 10MB
 
 
 class ProofreadCorrection(BaseModel):
-    category: Literal["맞춤법", "띄어쓰기", "문장 표현"]
+    category: Literal["맞춤법", "띄어쓰기", "문장 표현", "추상적 표현 개선", "부정적 표현 개선"]
     original: str
     suggestion: str
     reason: str
@@ -27,6 +32,201 @@ class ProofreadCorrection(BaseModel):
 class LLMProofreadPayload(BaseModel):
     corrections: list[ProofreadCorrection]
     polished_text: str
+
+
+# =========================================================
+# 슬라이드 20장 기반 자소서 평가 프레임워크 상수
+# =========================================================
+ATTITUDE_KEYWORDS = [
+    "신뢰", "책임", "적극", "도전", "배려", "긍정", "성실", "원칙", "주도", "끈기",
+]
+INDIRECT_KEYWORDS = [
+    "소통", "커뮤니케이션", "협업", "절충", "우선순위", "역할", "분배",
+    "구조화", "분석", "계획", "대안", "아이디어", "관점", "적용", "응용", "활용", "확장",
+]
+DIRECT_KEYWORDS = [
+    "코드", "구현", "프로그래밍", "알고리즘", "자료구조", "데이터베이스", "DB",
+    "설계", "API", "Python", "Java", "JavaScript", "TypeScript", "SQL", "React",
+    "FastAPI", "Spring", "프로젝트", "배포", "최적화", "모델", "데이터",
+]
+
+QUESTION_CRITERIA_MAP: dict[str, list[tuple[str, list[str], str]]] = {
+    "지원동기": [
+        (
+            "우리 기업을 선택한 이유와 실제 접점이 명확한가?",
+            ["기업", "비전", "서비스", "제품", "인턴", "공모전", "서포터즈", "박람회", "블로그", "이용", "사용"],
+            "단순 인터넷 기업 분석을 넘어 제품 사용, 인턴, 공모전, 박람회, 블로그 방문 등 실제 접점 스토리를 반영하세요.",
+        ),
+        (
+            "기업에 대한 관심도·이해도가 높고 입사 의지가 뚜렷한가?",
+            ["관심", "이해", "가치", "방향", "기여", "목표", "함께"],
+            "기업의 핵심 가치·사업 방향에 대한 이해와 입사 후 기여 의지를 명확히 드러내세요.",
+        ),
+        (
+            "기업의 요구사항과 지원동기가 직무 역량으로 연결되는가?",
+            ["역량", "직무", "연결", "개발", "기술", "경험"],
+            "미사여구 대신 기업이 요구하는 직무 역량과 본인의 경험을 직접 연결하세요.",
+        ),
+    ],
+    "입사 후 포부": [
+        (
+            "직업적 목표와 그 목표의 근거가 명확한가?",
+            ["목표", "전문가", "리더", "엔지니어", "개발자", "근거", "경험"],
+            "입사 후 이루고자 하는 직무 목표와 그 목표를 세운 객관적 근거를 제시하세요.",
+        ),
+        (
+            "목표 달성 방법과 계획이 현실적인가?",
+            ["단계", "계획", "프로젝트", "학습", "구축", "개선", "방법"],
+            "추상적 다짐을 피하고 단기·중장기 실행 계획과 구체적 방법을 제시하세요.",
+        ),
+        (
+            "기업과의 상생을 추구하는가?",
+            ["상생", "함께", "성장", "기여", "효율", "혁신", "성과"],
+            "개인의 역량 향상이 기업의 실질적 성과와 어떻게 상생하는지 연결하세요.",
+        ),
+    ],
+    "직무 적합성": [
+        (
+            "지원 직무에 대한 이해도가 높고 구체적으로 노력한 사항이 있는가?",
+            ["구현", "개발", "설계", "분석", "알고리즘", "자료구조", "데이터베이스", "언어", "교육", "수료", "실습"],
+            "현재 학습 중인 프로그래밍 언어, 국비 교육, 프로젝트, 실습 등 구체적 직무 노력을 추가하세요.",
+        ),
+        (
+            "그 노력이 실효성이 있으며 종합적으로 업무를 수행할 가능성이 있는가?",
+            ["성과", "해결", "개선", "적용", "결과", "효율", "완료", "%"],
+            "노력이 어떤 실질적 성과나 문제 해결로 이어졌는지 구체적 사실과 수치로 증명하세요.",
+        ),
+    ],
+    "성장과정": [
+        (
+            "주도적인 삶의 모습과 자신만의 기준이 보이는가?",
+            ["주도", "선택", "기준", "원칙", "목표", "결정", "스스로"],
+            "타의가 아닌 자신만의 판단 기준을 바탕으로 주도적으로 행동한 이유(Why)를 제시하세요.",
+        ),
+        (
+            "성장 과정에 일관성이 있으며 기업의 인재상과 부합하는가?",
+            ["꾸준히", "지속", "책임", "신뢰", "도전", "적극", "배려", "긍정"],
+            "성장 과정의 일관된 태도역량(책임성, 도전성 등)이 기업 인재상과 맞닿아 있는지 연결하세요.",
+        ),
+    ],
+    "목표 달성·경험": [
+        (
+            "요구 항목과 부합하며 경험에 대한 의도(Why)가 분명한가?",
+            ["위해", "목적", "의도", "이유", "배경", "문제", "목표"],
+            "단순 경험 나열을 피하고 '왜' 그 목표를 선택했는지 분명한 의도와 이유를 밝히세요.",
+        ),
+        (
+            "특별한 노력(How)이 있었고 경험의 결과가 명확한가?",
+            ["방법", "전략", "우선순위", "역할", "대안", "아이디어", "결과", "달성", "개선"],
+            "'어떻게' 해결했는지 구체적 실행 방법과 명확한 결과(수치 등)를 디테일하게 작성하세요.",
+        ),
+        (
+            "경험을 통해 배운 점을 직무에 활용할 수 있는가?",
+            ["배운", "깨달은", "느낀", "성장", "적용", "활용"],
+            "경험을 통해 얻은 것·배운 것·깨달은 점을 지원 직무에 어떻게 활용할지 연결하세요.",
+        ),
+    ],
+    "성격의 장단점": [
+        (
+            "장점이 명확하게 드러나며 객관적인 근거를 갖추었는가?",
+            ["장점", "강점", "소통", "분석", "책임", "계획", "사례", "결과"],
+            "성격의 장점이 추상적 표현에 그치지 않도록 객관적 행동 사례와 근거를 제시하세요.",
+        ),
+        (
+            "단점을 솔직하게 설명하고 극복하려는 노력이 보이는가?",
+            ["단점", "보완", "극복", "개선", "노력", "습관"],
+            "부정적 표현이나 지나친 겸손을 피하고, 단점을 극복한 과정과 성장 가능성에 집중하세요.",
+        ),
+    ],
+}
+
+QUESTION_TIPS_MAP: dict[str, list[str]] = {
+    "지원동기": [
+        "단순 인터넷 기업 분석을 넘어 제품·시설 이용, 공모전, 인턴, 기업 블로그 등 실제 접점 스토리를 활용하세요.",
+        "미사여구보다는 직무 역량 키워드와 현재 학습 중인 개발/직무 공부 경험을 연결하면 설득력이 높아집니다.",
+    ],
+    "입사 후 포부": [
+        "막연한 태도('열심히 하겠습니다') 대신 단계별 직무 목표와 현실적인 실행 계획을 제시하세요.",
+        "본인의 강점이 기업 비즈니스에 기여하는 상생 시나리오를 강조하세요.",
+    ],
+    "직무 적합성": [
+        "직무 직접 경험이 적다면 국비 교육, 현장실습, 아르바이트 경험을 재구성해 직무 연관성 시나리오를 만드세요.",
+        "코드 이해·구현, 프로그래밍 언어 활용, 자료구조/알고리즘, DB 설계 등 직접역량 키워드를 구체화하세요.",
+    ],
+    "성장과정": [
+        "행동하고 결정한 것에 대해 '왜(Why)?'와 '어떻게(How)?'가 모두 드러나도록 작성하세요.",
+        "신뢰성·책임성·적극성·도전성 등 기업의 인재상과 연결되는 태도역량을 강조하세요.",
+    ],
+    "목표 달성·경험": [
+        "보통의 경험이라도 단순 나열하지 말고 얻은 것·배운 것·느낀 것·깨달은 점을 중심으로 차별화하세요.",
+        "수치와 구체적 사실로 디테일을 살려 실제 역량을 증명하세요.",
+    ],
+    "성격의 장단점": [
+        "실패 경험이나 단점은 숨기지 말되, 극복 과정과 성장 가능성에 중점을 두어 긍정적으로 표현하세요.",
+    ],
+}
+
+
+def detect_question_type(section_title: str) -> str:
+    title = section_title.replace(" ", "")
+    if "지원동기" in title or "지원한이유" in title:
+        return "지원동기"
+    if "포부" in title or "입사후" in title:
+        return "입사 후 포부"
+    if "장단점" in title or "장점" in title or "단점" in title:
+        return "성격의 장단점"
+    if "성장과정" in title or "성장배경" in title:
+        return "성장과정"
+    if "직무" in title or "역량" in title or "전문성" in title:
+        return "직무 적합성"
+    return "목표 달성·경험"
+
+
+def _analyze_competencies(text: str) -> CompetencyScore:
+    lower_text = text.lower()
+
+    def match_keywords(keywords: list[str]) -> list[str]:
+        return [kw for kw in keywords if kw.lower() in lower_text]
+
+    att_hits = match_keywords(ATTITUDE_KEYWORDS)
+    ind_hits = match_keywords(INDIRECT_KEYWORDS)
+    dir_hits = match_keywords(DIRECT_KEYWORDS)
+
+    def to_score(hits: list[str]) -> int:
+        return min(100, 35 + len(hits) * 15) if hits else 30
+
+    return CompetencyScore(
+        attitude=to_score(att_hits),
+        indirect=to_score(ind_hits),
+        direct=to_score(dir_hits),
+    )
+
+
+def _evaluate_question_checklist(q_type: str, text: str) -> list[QuestionCheckItem]:
+    items: list[QuestionCheckItem] = []
+    for criterion, keywords, guide in QUESTION_CRITERIA_MAP.get(q_type, []):
+        passed = any(kw in text for kw in keywords)
+        items.append(
+            QuestionCheckItem(
+                question_type=q_type,
+                criterion=criterion,
+                passed=passed,
+                feedback="핵심 평가 기준이 문맥에 잘 반영되어 있습니다." if passed else guide,
+            )
+        )
+
+    has_detail = bool(re.search(r"\d+(?:%|명|개|건|배|시간|일|주|개월|년|회)", text))
+    items.append(
+        QuestionCheckItem(
+            question_type=q_type,
+            criterion="추상적 표현을 피하고 구체적 사실·수치 디테일을 포함했는가?",
+            passed=has_detail,
+            feedback="구체적 수치와 사실 디테일이 포함되어 설득력이 높습니다."
+            if has_detail
+            else "막연한 표현 대신 기간, 규모, 개선 수치 등 구체적 사실과 명확한 결과를 보강하세요.",
+        )
+    )
+    return items
 
 
 def extract_text_from_file(filename: str, raw_bytes: bytes) -> str:
@@ -335,14 +535,34 @@ def proofread_cover_letter_section(
     content: str,
     max_length: int | None = None,
 ) -> CoverLetterProofreadResponse:
-    limit_note = f"목표 글자 수 제한(공백 포함): {max_length}자 이내" if max_length else "별도 글자 수 제한 없음"
-    prompt = f"""
-당신은 한국어 자기소개서 교정 전문가입니다.
-문항 [{section_title}]의 본문을 분석하여 '맞춤법', '띄어쓰기', '문장 표현' 관점에서 수정할 항목을 찾고,
-원문의 경험·수치·사실관계를 유지하면서 자연스럽게 다듬은 polished_text를 작성하세요.
-({limit_note})
+    q_type = detect_question_type(section_title)
+    criteria_lines = "\n".join(
+        f"- {criterion}" for criterion, _, _ in QUESTION_CRITERIA_MAP.get(q_type, [])
+    )
+    limit_note = (
+        f"목표 글자 수 제한(공백 포함): {max_length}자 이내로 최대한 가깝게 조절"
+        if max_length
+        else "별도 글자 수 제한 없음"
+    )
 
-각 correction 항목에는 category("맞춤법" | "띄어쓰기" | "문장 표현"), original, suggestion, reason을 포함하세요.
+    prompt = f"""
+당신은 한국어 자기소개서 전문 코치입니다.
+문항 [{section_title}] (분류: {q_type})의 본문을 다음 전략과 평가 기준에 따라 분석하고 교정하세요.
+
+[핵심 작성 전략 및 코칭 원칙]
+1. 근거 명확성: 행동·결정에 대한 분명한 이유('왜?')와 실행 방법('어떻게?')이 드러나야 합니다.
+2. 역량 중심: 단순 태도보다 직무 역량 키워드(직접역량·간접역량·태도역량)를 어필하세요.
+3. 차별성과 성장: 경험을 단순 나열하지 말고 얻은 것·배운 것·느낀 것·깨달은 점을 강조하세요.
+4. 디테일과 사실성: '최선을 다하겠다' 같은 추상적·막연한 표현을 구체적 사실과 결과 중심으로 다듬으세요.
+5. 긍정적 표현: 자신의 가치를 지나치게 낮추는 겸손·부정적 표현('부족하지만' 등)은 극복 과정과 성장 가능성 중심으로 바꾸세요.
+6. 분량 준수: {limit_note}
+
+[{q_type} 문항 핵심 평가 기준]
+{criteria_lines}
+
+원문의 경험·수치·사실관계를 절대 왜곡하거나 창작하지 말고 유지하면서,
+수정할 항목을 찾아 corrections 배열에 담고 전체를 자연스럽게 다듬은 polished_text를 작성하세요.
+각 correction 항목에는 category("맞춤법" | "띄어쓰기" | "문장 표현" | "추상적 표현 개선" | "부정적 표현 개선"), original, suggestion, reason을 포함하세요.
 
 [원문]
 {content}
@@ -354,6 +574,10 @@ def proofread_cover_letter_section(
     without_spaces = len("".join(polished.split()))
     within_limit = (with_spaces <= max_length) if max_length is not None else None
 
+    competency_scores = _analyze_competencies(polished)
+    checklist = _evaluate_question_checklist(q_type, polished)
+    writing_tips = QUESTION_TIPS_MAP.get(q_type, [])
+
     return CoverLetterProofreadResponse(
         section_key=section_key,
         section_title=section_title,
@@ -362,4 +586,8 @@ def proofread_cover_letter_section(
         char_count_with_spaces=with_spaces,
         char_count_without_spaces=without_spaces,
         is_within_limit=within_limit,
+        detected_question_type=q_type,
+        competency_scores=competency_scores,
+        checklist=checklist,
+        writing_tips=writing_tips,
     )

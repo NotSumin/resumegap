@@ -1,13 +1,20 @@
 """SQLite persistence for resumes and job postings."""
 
 import json
+import logging
 import os
+import re
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 from uuid import uuid4
+
+import libsql
+
+
+logger = logging.getLogger(__name__)
 
 
 _TABLE_FIELDS = {
@@ -135,8 +142,102 @@ def _database_path() -> Path:
     return Path(__file__).resolve().parents[1] / "resumegap.sqlite3"
 
 
+def _libsq_url() -> str | None:
+    return os.getenv("DATABASE_URL") or os.getenv("TURSO_DATABASE_URL")
+
+
+def _libsq_auth_token() -> str | None:
+    token = os.getenv("TURSO_AUTH_TOKEN") or os.getenv("LIBSQL_AUTH_TOKEN")
+    return token.strip() if token else ""
+
+
+class _LibsqlRow:
+    """Tuple-like row with dict-style column access, mirroring sqlite3.Row."""
+
+    def __init__(self, columns, values):
+        self._columns = list(columns)
+        self._values = list(values)
+
+    def __getitem__(self, key):
+        if isinstance(key, int):
+            return self._values[key]
+        return self._values[self._columns.index(key)]
+
+    def __len__(self):
+        return len(self._values)
+
+    def keys(self):
+        return list(self._columns)
+
+    def asdict(self):
+        return dict(zip(self._columns, self._values))
+
+    def __iter__(self):
+        return iter(self._values)
+
+    def __repr__(self):
+        return f"_LibsqlRow({self.asdict()!r})"
+
+
+class _LibsqlCursor:
+    def __init__(self, cursor):
+        self._cursor = cursor
+        self.columns = [d[0] for d in (cursor.description or [])]
+        self.rowcount = cursor.rowcount
+
+    def fetchone(self):
+        row = self._cursor.fetchone()
+        if row is None:
+            return None
+        return _LibsqlRow(self.columns, row)
+
+    def fetchall(self):
+        return [_LibsqlRow(self.columns, row) for row in self._cursor.fetchall()]
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        row = self.fetchone()
+        if row is None:
+            raise StopIteration
+        return row
+
+
+class _LibsqlConnection:
+    def __init__(self, connection):
+        self._connection = connection
+
+    def execute(self, sql, params=()):
+        cursor = self._connection.execute(sql, list(params) if params else None)
+        return _LibsqlCursor(cursor)
+
+    def commit(self):
+        self._connection.commit()
+
+    def rollback(self):
+        self._connection.rollback()
+
+    def close(self):
+        self._connection.close()
+
+
 @contextmanager
-def _connect() -> Iterator[sqlite3.Connection]:
+def _connect() -> Iterator[Any]:
+    url = _libsq_url()
+    if url and url.startswith("libsql://"):
+        connection = libsql.connect(url, auth_token=_libsq_auth_token())
+        connection = _LibsqlConnection(connection)
+        try:
+            yield connection
+            connection.commit()
+        except Exception:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()
+        return
+
     path = _database_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(path, timeout=10)
@@ -151,243 +252,292 @@ def _connect() -> Iterator[sqlite3.Connection]:
         connection.close()
 
 
-def initialize_database() -> None:
-    """Create the tables if this is the first time the API is started."""
+_TABLE_DDL = (
+    """
+    CREATE TABLE IF NOT EXISTS resumes (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        headline TEXT NOT NULL DEFAULT '',
+        summary TEXT NOT NULL,
+        content TEXT NOT NULL DEFAULT '',
+        skills TEXT NOT NULL,
+        sections TEXT NOT NULL DEFAULT '{}',
+        owner_id TEXT
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS jobs (
+        id TEXT PRIMARY KEY,
+        company TEXT NOT NULL,
+        title TEXT NOT NULL,
+        description TEXT NOT NULL,
+        content TEXT NOT NULL DEFAULT '',
+        required_skills TEXT NOT NULL,
+        required_qualifications TEXT NOT NULL DEFAULT '[]',
+        preferred_qualifications TEXT NOT NULL DEFAULT '[]',
+        source_url TEXT,
+        source_checked_at TEXT,
+        company_info TEXT NOT NULL DEFAULT '',
+        company_info_source_url TEXT,
+        company_info_checked_at TEXT,
+        company_info_status TEXT NOT NULL DEFAULT 'unknown',
+        owner_id TEXT
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS analyses (
+        id TEXT PRIMARY KEY,
+        resume_id TEXT NOT NULL,
+        job_id TEXT NOT NULL,
+        match_score INTEGER NOT NULL,
+        matched_skills TEXT NOT NULL,
+        missing_skills TEXT NOT NULL,
+        evidence TEXT NOT NULL DEFAULT '[]',
+        requirement_matches TEXT NOT NULL DEFAULT '[]',
+        recommendations TEXT NOT NULL,
+        owner_id TEXT
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS users (
+        id TEXT PRIMARY KEY,
+        email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        name TEXT NOT NULL,
+        username TEXT COLLATE NOCASE,
+        phone TEXT,
+        location TEXT,
+        birth_date TEXT,
+        photo_url TEXT,
+        password_hash TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS recovery_tokens (
+        token_hash TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        purpose TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        used_at TEXT
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS recovery_attempts (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        purpose TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS sessions (
+        token_hash TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        expires_at TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS applications (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        job_id TEXT,
+        company TEXT NOT NULL,
+        title TEXT NOT NULL,
+        source_url TEXT,
+        source_checked_at TEXT,
+        company_info_status TEXT NOT NULL DEFAULT 'unknown',
+        stage TEXT NOT NULL DEFAULT 'saved',
+        applied_at TEXT,
+        deadline_at TEXT,
+        next_action TEXT,
+        next_action_at TEXT,
+        notes TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS documents (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        cover_letter_title TEXT NOT NULL DEFAULT '',
+        cover_letter_group_id TEXT NOT NULL DEFAULT '',
+        original_content TEXT NOT NULL,
+        content TEXT NOT NULL,
+        revision_reason TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS document_revisions (
+        id TEXT PRIMARY KEY,
+        document_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        previous_content TEXT NOT NULL,
+        content TEXT NOT NULL,
+        reason TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS interviews (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        job_id TEXT,
+        resume_id TEXT,
+        application_id TEXT,
+        mode TEXT NOT NULL,
+        questions TEXT NOT NULL,
+        answers TEXT NOT NULL,
+        completed INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS trash (
+        id TEXT PRIMARY KEY,
+        owner_id TEXT NOT NULL,
+        resource TEXT NOT NULL,
+        record_id TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        deleted_at TEXT NOT NULL
+    )
+    """,
+)
+
+
+def _split_column_defs(definition: str) -> list[str]:
+    start = definition.index("(")
+    depth = 0
+    end = None
+    for index in range(start, len(definition)):
+        char = definition[index]
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+            if depth == 0:
+                end = index
+                break
+    body = definition[start + 1 : end]
+    parts: list[str] = []
+    current: list[str] = []
+    depth = 0
+    for char in body:
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+        if char == "," and depth == 0:
+            parts.append("".join(current))
+            current = []
+        else:
+            current.append(char)
+    if current:
+        parts.append("".join(current))
+    return [part.strip() for part in parts if part.strip()]
+
+
+_TABLE_CONSTRAINT = re.compile(
+    r"^(PRIMARY\s+KEY|UNIQUE|CHECK|FOREIGN\s+KEY|CONSTRAINT)\b", re.IGNORECASE
+)
+
+
+def _ddl_columns(definition: str) -> list[tuple[str, str]]:
+    columns: list[tuple[str, str]] = []
+    for part in _split_column_defs(definition):
+        if _TABLE_CONSTRAINT.match(part):
+            continue
+        match = re.match(r"([^\s]+)\s+(.*)", part, re.DOTALL)
+        if match:
+            columns.append((match.group(1), match.group(2).strip()))
+    return columns
+
+
+def _add_column_declaration(declaration: str) -> str:
+    cleaned = re.sub(r"\bPRIMARY\s+KEY\b", "", declaration, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\bUNIQUE\b", "", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"COLLATE\s+\S+", "", cleaned, flags=re.IGNORECASE)
+    cleaned = " ".join(cleaned.split())
+    if (
+        re.search(r"\bNOT\s+NULL\b", cleaned, re.IGNORECASE)
+        and not re.search(r"\bDEFAULT\b", cleaned, re.IGNORECASE)
+    ):
+        # SQLite cannot add a NOT NULL column without a default; backfill a
+        # type-appropriate neutral value on legacy databases that lack it.
+        cleaned += " DEFAULT 0" if re.search(r"\bINTEGER\b", cleaned, re.IGNORECASE) else " DEFAULT ''"
+    return cleaned
+
+
+def _ensure_table_columns(connection: sqlite3.Connection, definition: str) -> list[str]:
+    table_match = re.search(
+        r"CREATE TABLE IF NOT EXISTS\s+(\w+)", definition, re.IGNORECASE
+    )
+    if table_match is None:
+        return []
+    table = table_match.group(1)
+    existing = {row["name"] for row in connection.execute(f"PRAGMA table_info({table})")}
+    added: list[str] = []
+    for name, declaration in _ddl_columns(definition):
+        if name in existing:
+            continue
+        try:
+            connection.execute(
+                f"ALTER TABLE {table} ADD COLUMN {name} {_add_column_declaration(declaration)}"
+            )
+            added.append(f"{table}.{name}")
+        except sqlite3.OperationalError as exc:
+            if "duplicate column" in str(exc).lower():
+                continue
+            raise
+    return added
+
+
+def _verify_schema() -> None:
+    missing: list[str] = []
     with _connect() as connection:
-        connection.execute(
-            """
-            CREATE TABLE IF NOT EXISTS resumes (
-                id TEXT PRIMARY KEY,
-                name TEXT NOT NULL,
-                headline TEXT NOT NULL DEFAULT '',
-                summary TEXT NOT NULL,
-                content TEXT NOT NULL DEFAULT '',
-                skills TEXT NOT NULL,
-                sections TEXT NOT NULL DEFAULT '{}',
-                owner_id TEXT
-            )
-            """
-        )
-        connection.execute(
-            """
-            CREATE TABLE IF NOT EXISTS jobs (
-                id TEXT PRIMARY KEY,
-                company TEXT NOT NULL,
-                title TEXT NOT NULL,
-                description TEXT NOT NULL,
-                content TEXT NOT NULL DEFAULT '',
-                required_skills TEXT NOT NULL,
-                required_qualifications TEXT NOT NULL DEFAULT '[]',
-                preferred_qualifications TEXT NOT NULL DEFAULT '[]',
-                source_url TEXT,
-                source_checked_at TEXT,
-                company_info TEXT NOT NULL DEFAULT '',
-                company_info_source_url TEXT,
-                company_info_checked_at TEXT,
-                company_info_status TEXT NOT NULL DEFAULT 'unknown',
-                owner_id TEXT
-            )
-            """
-        )
-        connection.execute(
-            """
-            CREATE TABLE IF NOT EXISTS analyses (
-                id TEXT PRIMARY KEY,
-                resume_id TEXT NOT NULL,
-                job_id TEXT NOT NULL,
-                match_score INTEGER NOT NULL,
-                matched_skills TEXT NOT NULL,
-                missing_skills TEXT NOT NULL,
-                evidence TEXT NOT NULL DEFAULT '[]',
-                requirement_matches TEXT NOT NULL DEFAULT '[]',
-                recommendations TEXT NOT NULL,
-                owner_id TEXT
-            )
-            """
-        )
-        _ensure_column(connection, "resumes", "owner_id", "TEXT")
-        _ensure_column(connection, "resumes", "headline", "TEXT NOT NULL DEFAULT ''")
-        _ensure_column(
-            connection, "resumes", "content", "TEXT NOT NULL DEFAULT ''"
-        )
-        _ensure_column(
-            connection, "resumes", "sections", "TEXT NOT NULL DEFAULT '{}'"
-        )
-        _ensure_column(connection, "jobs", "source_url", "TEXT")
-        _ensure_column(connection, "jobs", "content", "TEXT NOT NULL DEFAULT ''")
-        _ensure_column(
-            connection,
-            "jobs",
-            "required_qualifications",
-            "TEXT NOT NULL DEFAULT '[]'",
-        )
-        _ensure_column(
-            connection,
-            "jobs",
-            "preferred_qualifications",
-            "TEXT NOT NULL DEFAULT '[]'",
-        )
-        _ensure_column(connection, "jobs", "source_checked_at", "TEXT")
-        _ensure_column(
-            connection, "jobs", "company_info", "TEXT NOT NULL DEFAULT ''"
-        )
-        _ensure_column(connection, "jobs", "company_info_source_url", "TEXT")
-        _ensure_column(connection, "jobs", "company_info_checked_at", "TEXT")
-        _ensure_column(
-            connection,
-            "jobs",
-            "company_info_status",
-            "TEXT NOT NULL DEFAULT 'unknown'",
-        )
-        _ensure_column(connection, "jobs", "owner_id", "TEXT")
-        _ensure_column(connection, "analyses", "owner_id", "TEXT")
-        _ensure_column(
-            connection, "analyses", "evidence", "TEXT NOT NULL DEFAULT '[]'"
-        )
-        _ensure_column(
-            connection,
-            "analyses",
-            "requirement_matches",
-            "TEXT NOT NULL DEFAULT '[]'",
-        )
-        connection.execute(
-            """
-            CREATE TABLE IF NOT EXISTS users (
-                id TEXT PRIMARY KEY,
-                email TEXT NOT NULL UNIQUE COLLATE NOCASE,
-                name TEXT NOT NULL,
-                username TEXT COLLATE NOCASE,
-                phone TEXT,
-                location TEXT,
-                birth_date TEXT,
-                photo_url TEXT,
-                password_hash TEXT NOT NULL,
-                created_at TEXT NOT NULL
-            )
-            """
-        )
-        _ensure_column(connection, "users", "username", "TEXT")
+        for table, fields in _TABLE_FIELDS.items():
+            existing = {
+                row["name"] for row in connection.execute(f"PRAGMA table_info({table})")
+            }
+            for field in fields:
+                if field not in existing:
+                    missing.append(f"{table}.{field}")
+    if missing:
+        logger.error("Database schema is missing expected columns: %s", ", ".join(missing))
+
+
+def initialize_database() -> None:
+    """Create missing tables/columns on every startup (idempotent and additive).
+
+    Safe to run on every deploy: existing rows are preserved because schema
+    changes only add new tables/columns, never rewrite data. Any column added
+    to a table in _TABLE_DDL is applied to existing databases on the next
+    start, and anything still missing is logged as an error. Logs what was
+    migrated so deployments are easy to audit.
+    """
+    added: list[str] = []
+    with _connect() as connection:
+        for definition in _TABLE_DDL:
+            connection.execute(definition)
+        for definition in _TABLE_DDL:
+            added.extend(_ensure_table_columns(connection, definition))
         connection.execute(
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username ON users(username) WHERE username IS NOT NULL"
         )
-        _ensure_column(connection, "users", "phone", "TEXT")
-        _ensure_column(connection, "users", "location", "TEXT")
-        _ensure_column(connection, "users", "birth_date", "TEXT")
-        _ensure_column(connection, "users", "photo_url", "TEXT")
-        connection.execute(
-            """
-            CREATE TABLE IF NOT EXISTS recovery_tokens (
-                token_hash TEXT PRIMARY KEY,
-                user_id TEXT NOT NULL,
-                purpose TEXT NOT NULL,
-                expires_at TEXT NOT NULL,
-                created_at TEXT NOT NULL,
-                used_at TEXT
-            )
-            """
+    if added:
+        logger.warning(
+            "Database schema migrated: added %d column(s): %s",
+            len(added),
+            ", ".join(added),
         )
-        connection.execute(
-            """
-            CREATE TABLE IF NOT EXISTS recovery_attempts (
-                id TEXT PRIMARY KEY,
-                user_id TEXT NOT NULL,
-                purpose TEXT NOT NULL,
-                created_at TEXT NOT NULL
-            )
-            """
-        )
-        connection.execute(
-            """
-            CREATE TABLE IF NOT EXISTS sessions (
-                token_hash TEXT PRIMARY KEY,
-                user_id TEXT NOT NULL,
-                expires_at TEXT NOT NULL
-            )
-            """
-        )
-        connection.execute(
-            """
-            CREATE TABLE IF NOT EXISTS applications (
-                id TEXT PRIMARY KEY,
-                user_id TEXT NOT NULL,
-                job_id TEXT,
-                company TEXT NOT NULL,
-                title TEXT NOT NULL,
-                source_url TEXT,
-                source_checked_at TEXT,
-                company_info_status TEXT NOT NULL DEFAULT 'unknown',
-                stage TEXT NOT NULL DEFAULT 'saved',
-                applied_at TEXT,
-                deadline_at TEXT,
-                next_action TEXT,
-                next_action_at TEXT,
-                notes TEXT NOT NULL DEFAULT '',
-                created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL
-            )
-            """
-        )
-        connection.execute(
-            """
-            CREATE TABLE IF NOT EXISTS documents (
-                id TEXT PRIMARY KEY,
-                user_id TEXT NOT NULL,
-                title TEXT NOT NULL,
-                cover_letter_title TEXT NOT NULL DEFAULT '',
-                cover_letter_group_id TEXT NOT NULL DEFAULT '',
-                original_content TEXT NOT NULL,
-                content TEXT NOT NULL,
-                revision_reason TEXT NOT NULL DEFAULT '',
-                created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL
-            )
-            """
-        )
-        _ensure_column(connection, "documents", "cover_letter_title", "TEXT NOT NULL DEFAULT ''")
-        _ensure_column(connection, "documents", "cover_letter_group_id", "TEXT NOT NULL DEFAULT ''")
-        connection.execute(
-            """
-            CREATE TABLE IF NOT EXISTS document_revisions (
-                id TEXT PRIMARY KEY,
-                document_id TEXT NOT NULL,
-                user_id TEXT NOT NULL,
-                previous_content TEXT NOT NULL,
-                content TEXT NOT NULL,
-                reason TEXT NOT NULL DEFAULT '',
-                created_at TEXT NOT NULL
-            )
-            """
-        )
-        connection.execute(
-            """
-            CREATE TABLE IF NOT EXISTS interviews (
-                id TEXT PRIMARY KEY,
-                user_id TEXT NOT NULL,
-                job_id TEXT,
-                resume_id TEXT,
-                application_id TEXT,
-                mode TEXT NOT NULL,
-                questions TEXT NOT NULL,
-                answers TEXT NOT NULL,
-                completed INTEGER NOT NULL DEFAULT 0,
-                created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL
-            )
-            """
-        )
-        _ensure_column(connection, "interviews", "completed", "INTEGER NOT NULL DEFAULT 0")
-        connection.execute(
-            """
-            CREATE TABLE IF NOT EXISTS trash (
-                id TEXT PRIMARY KEY,
-                owner_id TEXT NOT NULL,
-                resource TEXT NOT NULL,
-                record_id TEXT NOT NULL,
-                payload_json TEXT NOT NULL,
-                deleted_at TEXT NOT NULL
-            )
-            """
-        )
+    else:
+        logger.info("Database schema already up to date: %s", _database_path())
+    _verify_schema()
 
 
 def move_to_trash(resource: str, record_id: str, owner_id: str) -> bool:
@@ -619,14 +769,6 @@ def get_analysis(
 
 def delete_analysis(analysis_id: str, owner_id: str) -> bool:
     return move_to_trash("analyses", analysis_id, owner_id)
-
-
-def _ensure_column(
-    connection: sqlite3.Connection, table: str, column: str, declaration: str
-) -> None:
-    columns = {row["name"] for row in connection.execute(f"PRAGMA table_info({table})")}
-    if column not in columns:
-        connection.execute(f"ALTER TABLE {table} ADD COLUMN {column} {declaration}")
 
 
 def create_user(record: dict[str, Any]) -> None:

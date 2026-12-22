@@ -30,9 +30,11 @@ import httpx
 from openai import OpenAI
 from dotenv import load_dotenv
 from openpyxl.drawing.image import Image as XLImage
+import logging
 
 
 router = APIRouter(prefix="/api/resume", tags=["Resume Template"])
+logger = logging.getLogger(__name__)
 
 TEMP_DIR = Path("temp_templates")
 TEMP_DIR.mkdir(parents=True, exist_ok=True)
@@ -132,6 +134,7 @@ def call_gemini_json(prompt: str) -> dict:
         except Exception as oa_exc:
             last_err = f"Gemini 실패({last_err}) / OpenAI 실패({oa_exc})"
 
+    logger.error("AI template mapping failed: %s", last_err)
     raise HTTPException(status_code=500, detail=f"AI 양식 매핑 호출 실패: {last_err}")
 
 
@@ -550,6 +553,7 @@ async def fill_native_template(
     try:
         parsed_data = json.loads(resume_data)
     except json.JSONDecodeError:
+        logger.warning("Invalid resume data in fill-native-template request")
         raise HTTPException(status_code=400, detail="유효하지 않은 이력서 데이터입니다.")
 
     raw_bytes = await file.read()
@@ -576,6 +580,7 @@ async def parse_custom_template(
     try:
         parsed_data = json.loads(resume_data)
     except json.JSONDecodeError:
+        logger.warning("Invalid resume data in fill-native-template request")
         raise HTTPException(status_code=400, detail="유효하지 않은 이력서 데이터입니다.")
 
     raw_bytes = await file.read()
@@ -611,6 +616,7 @@ async def parse_custom_template(
         return {"pages": pages_b64}
     except Exception as e:
         print(f">>> [템플릿 에러] {e}", flush=True)
+        logger.exception("Template preview failed: %s", e)
         raise HTTPException(status_code=500, detail=f"실제 양식 미리보기 생성 중 오류 발생: {str(e)}")
 
 
@@ -998,6 +1004,7 @@ async def prepare_onlyoffice_session(
     try:
         parsed_data = json.loads(resume_data)
     except json.JSONDecodeError:
+        logger.warning("Invalid resume data in fill-native-template request")
         raise HTTPException(status_code=400, detail="유효하지 않은 이력서 데이터입니다.")
 
     raw_bytes = await file.read()
