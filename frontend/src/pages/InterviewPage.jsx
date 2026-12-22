@@ -51,7 +51,7 @@ function QuestionListChatbot({ expanded, onToggle, mode, job, resume, questions,
     };
   };
 
-  if (!expanded) return <section className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"><button type="button" onClick={onToggle} aria-expanded={false} className="flex w-full items-center gap-3 p-3.5 text-left transition hover:bg-emerald-50/60">
+  if (!expanded) return <section className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"><button type="button" onClick={onToggle} aria-expanded={false} className="flex w-full items-center gap-3 px-3.5 py-2 text-left transition hover:bg-emerald-50/60">
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-700 text-white"><ListOrdered className="h-5 w-5" /></span>
       <span className="min-w-0 flex-1"><b className="block text-sm font-extrabold text-slate-900">질문 목록</b><small className="mt-1 block text-xs text-slate-500">면접 질문을 확인하기</small></span>
       <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-800">크게보기</span>
