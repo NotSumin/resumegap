@@ -1279,7 +1279,7 @@ select:focus {
   .interview-setup-panel > fieldset { flex: 1 1 0%; overflow: hidden; }
   .interview-materials-member,
   .interview-materials-guest { width: 100%; height: 100%; grid-template-rows: minmax(0, 1fr) auto; overflow: hidden; }
-  .interview-materials-member { grid-template-rows: minmax(380px, 1fr) minmax(90px, 0.25fr); }
+  .interview-materials-member { grid-template-rows: minmax(300px, 1fr) minmax(150px, 0.55fr); }
   .interview-materials-member { width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .interview-material-card { width: 100%; min-width: 0; }
   .interview-selection-job > span.relative,
@@ -1301,6 +1301,7 @@ select:focus {
   .interview-pair-heading { font-size: 1rem; font-weight: 700; line-height: 1.5rem; }
   .interview-materials-guest { grid-template-rows: minmax(0, 1.4fr) auto minmax(150px, 0.55fr); }
   .interview-materials-guest > .interview-question-preview { grid-column: 1 / -1; grid-row: 3; }
+  .interview-materials-member > .interview-question-preview { grid-column: 1 / -1; grid-row: 2; }
   .interview-question-preview { overflow: hidden; overscroll-behavior: contain; }
   .interview-question-preview > section { align-self: stretch; height: 100%; }
   .interview-setup-aside { min-height: 0; grid-template-rows: minmax(0, 1fr) auto; }
