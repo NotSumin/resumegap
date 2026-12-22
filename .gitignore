@@ -36,6 +36,8 @@ __pycache__/
 .env
 output/
 tmp/
+.presentation-build/node_modules/
+.presentation-build/preview/
 ~$*.pptx
 발표자료/node_modules/
 temp_templates/
