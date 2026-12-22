@@ -11,6 +11,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
 from dotenv import load_dotenv
 import httpx
+import libsql
 
 from app import database
 from app.auth import require_user, token_hash
@@ -132,12 +133,21 @@ def register(payload: UserCreate) -> TokenResponse:
     }
     try:
         database.create_user(user)
-    except sqlite3.IntegrityError as exc:
+    except (sqlite3.IntegrityError, libsql.Error) as exc:
         _logger.warning("Registration failed - duplicate email/username: %s", user["email"])
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="이메일 또는 아이디가 이미 사용 중입니다.",
         ) from exc
+    except ValueError as exc:
+        message = str(exc).lower()
+        if "unique constraint" in message or "sqlite_constraint" in message:
+            _logger.warning("Registration failed - duplicate email/username: %s", user["email"])
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="이메일 또는 아이디가 이미 사용 중입니다.",
+            ) from exc
+        raise
     return _issue_session(user)
 
 
