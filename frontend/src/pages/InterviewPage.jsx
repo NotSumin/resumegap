@@ -869,25 +869,25 @@ export default function InterviewPage({ user, onLogin }) {
         </div>
 
         <aside className="interview-setup-aside grid w-full min-w-0 gap-2 lg:grid-rows-[minmax(0,1fr)_auto]">
-        {jobInfoFetched && <section className="flex min-h-0 w-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white p-3 shadow-sm lg:row-start-1">
+        <section className="flex min-h-0 w-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white p-3 shadow-sm lg:row-start-1">
           <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900"><BriefcaseBusiness className="h-4 w-4 text-emerald-700" />회사 정보</h2>
           <div className="mt-2 flex min-h-0 flex-1 flex-col pr-1">
             <dl className="shrink-0 space-y-3">
-              <div className="min-w-0"><dt className="text-sm font-semibold text-slate-500">회사명</dt><dd className="mt-1 min-h-6 break-words text-base font-bold leading-6 text-slate-800">{jobParsingBusy ? '불러오는 중…' : jobCompany || job?.company || '기업 정보 불러오기 후 표시됩니다.'}</dd></div>
-              <div className="min-w-0"><dt className="text-sm font-semibold text-slate-500">모집 직무</dt><dd className="mt-1 min-h-6 break-words text-base font-bold leading-6 text-slate-800">{jobParsingBusy ? '불러오는 중…' : jobTitle || job?.title || '기업 정보 불러오기 후 표시됩니다.'}</dd></div>
+              <div className="min-w-0"><dt className="text-sm font-semibold text-slate-500">회사명</dt><dd className="mt-1 min-h-6 break-words text-base font-bold leading-6 text-slate-800">{jobParsingBusy ? '불러오는 중…' : jobInfoFetched ? jobCompany || '회사명이 확인되지 않았습니다.' : 'URL 입력 후 기업 정보를 불러오세요.'}</dd></div>
+              <div className="min-w-0"><dt className="text-sm font-semibold text-slate-500">모집 직무</dt><dd className="mt-1 min-h-6 break-words text-base font-bold leading-6 text-slate-800">{jobParsingBusy ? '불러오는 중…' : jobInfoFetched ? jobTitle || '모집 직무가 확인되지 않았습니다.' : 'URL 입력 후 기업 정보를 불러오세요.'}</dd></div>
             </dl>
             <div className="mt-3 grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
               <p className="text-sm font-semibold leading-5 text-slate-500">공고 내용</p>
               <div className="min-h-0 overflow-y-auto overscroll-contain break-words rounded-lg border border-slate-100 bg-slate-50 p-3">
                 {jobParsingBusy
                   ? <p className="text-sm leading-6 text-slate-500">공고 내용을 불러오고 있어요…</p>
-                  : jobDescription || job?.description
-                    ? <JobDescriptionText text={jobDescription || job.description} />
-                    : <p className="text-sm leading-6 text-slate-500">기업 정보 불러오기를 누르면 공고 내용이 여기에 표시됩니다.</p>}
+                  : jobInfoFetched && jobDescription
+                    ? <JobDescriptionText text={jobDescription} />
+                    : <p className="text-sm leading-6 text-slate-500">URL 입력 후 기업 정보 불러오기를 누르면 공고 내용이 여기에 표시됩니다.</p>}
               </div>
             </div>
           </div>
-        </section>}
+        </section>
         <div className="w-full lg:row-start-2">
           <button type="button" onClick={() => void startInterview()} disabled={!canStartInterview} className="inline-flex min-h-20 w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-6 py-5 text-xl font-extrabold text-white shadow-md shadow-emerald-900/15 transition hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-300 disabled:cursor-not-allowed disabled:opacity-50">
             {loading ? '질문 준비 중…' : '면접 시작'}<ArrowRight className="h-5 w-5" />
