@@ -10,8 +10,10 @@ from app.schemas import InterviewCreate, InterviewQuestion, InterviewResponse, I
 from app.services.interview import generate_next_question, generate_questions
 from app.services.interview_feedback import evaluate_answer_with_source
 from app.services.interview_followup import generate_follow_up
+import logging
 
 router = APIRouter(prefix="/interviews", tags=["interviews"])
+logger = logging.getLogger(__name__)
 
 
 class InterviewFeedbackRequest(BaseModel):
@@ -104,6 +106,7 @@ def create_interview(
     if payload.application_id:
         application = _get_owned_application(payload.application_id, user_id, guest_id)
         if application is None:
+            logger.warning("Application not found for interview: job_id=%s resume_id=%s", job_id, resume_id)
             raise HTTPException(status_code=404, detail="지원 현황을 찾을 수 없습니다.")
         application_job_id = application.get("job_id")
         if job_id and application_job_id and job_id != application_job_id:
@@ -112,10 +115,12 @@ def create_interview(
 
     job = _get_owned_job(job_id, user_id, guest_id)
     if job is None:
+        logger.warning("Job not found for interview: job_id=%s", job_id)
         raise HTTPException(status_code=404, detail="채용 공고를 찾을 수 없습니다.")
 
     resume = _get_owned_resume(payload.resume_id, user_id, guest_id)
     if resume is None:
+        logger.warning("Resume not found for interview: resume_id=%s", resume_id)
         raise HTTPException(status_code=404, detail="이력서를 찾을 수 없습니다.")
 
     now = datetime.now(timezone.utc).isoformat()
@@ -154,8 +159,10 @@ def preview_interview_questions(
     job = _get_owned_job(payload.job_id, user_id, guest_id)
     resume = _get_owned_resume(payload.resume_id, user_id, guest_id)
     if job is None:
+        logger.warning("Job not found for interview start: job_id=%s", job_id)
         raise HTTPException(status_code=404, detail="선택한 채용 공고를 찾을 수 없습니다.")
     if resume is None:
+        logger.warning("Resume not found for interview start: resume_id=%s", resume_id)
         raise HTTPException(status_code=404, detail="선택한 이력서를 찾을 수 없습니다.")
     questions, source = generate_questions(payload.mode, job, resume)
     notice = (
@@ -188,6 +195,12 @@ def interview_next_question(
         else guest_store.get("interviews", guest_id, interview_id)
     )
     if record is None:
+        logger.warning("Interview not found: interview_id=%s user=%s", interview_id, user["id"] if user else "guest")
+        logger.warning("Interview not found for feedback: interview_id=%s user=%s", interview_id, user["id"] if user else "guest")
+        logger.warning("Interview not found for follow-up: interview_id=%s user=%s", interview_id, user["id"] if user else "guest")
+        logger.warning("Interview not found for next question: interview_id=%s user=%s", interview_id, user["id"] if user else "guest")
+        logger.warning("Interview not found for list: interview_id=%s user=%s", interview_id, user["id"] if user else "guest")
+        logger.warning("Interview not found for delete: interview_id=%s user=%s", interview_id, user["id"] if user else "guest")
         raise HTTPException(status_code=404, detail="면접 연습 기록을 찾을 수 없습니다.")
     job = _get_owned_job(record.get("job_id"), user_id, guest_id)
     resume = _get_owned_resume(record.get("resume_id"), user_id, guest_id)
@@ -246,6 +259,12 @@ def get_interview(
         else guest_store.get("interviews", request.state.guest_id, interview_id)
     )
     if record is None:
+        logger.warning("Interview not found: interview_id=%s user=%s", interview_id, user["id"] if user else "guest")
+        logger.warning("Interview not found for feedback: interview_id=%s user=%s", interview_id, user["id"] if user else "guest")
+        logger.warning("Interview not found for follow-up: interview_id=%s user=%s", interview_id, user["id"] if user else "guest")
+        logger.warning("Interview not found for next question: interview_id=%s user=%s", interview_id, user["id"] if user else "guest")
+        logger.warning("Interview not found for list: interview_id=%s user=%s", interview_id, user["id"] if user else "guest")
+        logger.warning("Interview not found for delete: interview_id=%s user=%s", interview_id, user["id"] if user else "guest")
         raise HTTPException(status_code=404, detail="면접 연습 기록을 찾을 수 없습니다.")
     return InterviewResponse.model_validate(record)
 
@@ -267,12 +286,20 @@ def interview_follow_up(
         else guest_store.get("interviews", request.state.guest_id, interview_id)
     )
     if record is None:
+        logger.warning("Interview not found: interview_id=%s user=%s", interview_id, user["id"] if user else "guest")
+        logger.warning("Interview not found for feedback: interview_id=%s user=%s", interview_id, user["id"] if user else "guest")
+        logger.warning("Interview not found for follow-up: interview_id=%s user=%s", interview_id, user["id"] if user else "guest")
+        logger.warning("Interview not found for next question: interview_id=%s user=%s", interview_id, user["id"] if user else "guest")
+        logger.warning("Interview not found for list: interview_id=%s user=%s", interview_id, user["id"] if user else "guest")
+        logger.warning("Interview not found for delete: interview_id=%s user=%s", interview_id, user["id"] if user else "guest")
         raise HTTPException(status_code=404, detail="면접 연습 기록을 찾을 수 없습니다.")
     question = next(
         (item for item in record["questions"] if item["id"] == payload.question_id),
         None,
     )
     if question is None:
+        logger.warning("Interview question not found: interview_id=%s question_id=%s", interview_id, question_id)
+        logger.warning("Interview question not found for next: interview_id=%s question_id=%s", interview_id, question_id)
         raise HTTPException(status_code=404, detail="면접 질문을 찾을 수 없습니다.")
     prompt, source = generate_follow_up(record["mode"], question, payload.answer)
     notice = (
@@ -300,9 +327,17 @@ def interview_feedback(
         else guest_store.get("interviews", request.state.guest_id, interview_id)
     )
     if record is None:
+        logger.warning("Interview not found: interview_id=%s user=%s", interview_id, user["id"] if user else "guest")
+        logger.warning("Interview not found for feedback: interview_id=%s user=%s", interview_id, user["id"] if user else "guest")
+        logger.warning("Interview not found for follow-up: interview_id=%s user=%s", interview_id, user["id"] if user else "guest")
+        logger.warning("Interview not found for next question: interview_id=%s user=%s", interview_id, user["id"] if user else "guest")
+        logger.warning("Interview not found for list: interview_id=%s user=%s", interview_id, user["id"] if user else "guest")
+        logger.warning("Interview not found for delete: interview_id=%s user=%s", interview_id, user["id"] if user else "guest")
         raise HTTPException(status_code=404, detail="면접 연습 기록을 찾을 수 없습니다.")
     question = next((item for item in record["questions"] if item["id"] == payload.question_id), None)
     if question is None:
+        logger.warning("Interview question not found: interview_id=%s question_id=%s", interview_id, question_id)
+        logger.warning("Interview question not found for next: interview_id=%s question_id=%s", interview_id, question_id)
         raise HTTPException(status_code=404, detail="면접 질문을 찾을 수 없습니다.")
     result, used_ai = evaluate_answer_with_source(payload.answer, payload.follow_up_answer, question)
     notice = (
@@ -331,6 +366,12 @@ def update_interview(
         else guest_store.get("interviews", guest_id, interview_id)
     )
     if record is None:
+        logger.warning("Interview not found: interview_id=%s user=%s", interview_id, user["id"] if user else "guest")
+        logger.warning("Interview not found for feedback: interview_id=%s user=%s", interview_id, user["id"] if user else "guest")
+        logger.warning("Interview not found for follow-up: interview_id=%s user=%s", interview_id, user["id"] if user else "guest")
+        logger.warning("Interview not found for next question: interview_id=%s user=%s", interview_id, user["id"] if user else "guest")
+        logger.warning("Interview not found for list: interview_id=%s user=%s", interview_id, user["id"] if user else "guest")
+        logger.warning("Interview not found for delete: interview_id=%s user=%s", interview_id, user["id"] if user else "guest")
         raise HTTPException(status_code=404, detail="면접 연습 기록을 찾을 수 없습니다.")
     changes = {"updated_at": datetime.now(timezone.utc).isoformat()}
     if payload.answers is not None:
@@ -372,5 +413,11 @@ def delete_interview(
         else guest_store.delete("interviews", request.state.guest_id, interview_id)
     )
     if not deleted:
+        logger.warning("Interview not found: interview_id=%s user=%s", interview_id, user["id"] if user else "guest")
+        logger.warning("Interview not found for feedback: interview_id=%s user=%s", interview_id, user["id"] if user else "guest")
+        logger.warning("Interview not found for follow-up: interview_id=%s user=%s", interview_id, user["id"] if user else "guest")
+        logger.warning("Interview not found for next question: interview_id=%s user=%s", interview_id, user["id"] if user else "guest")
+        logger.warning("Interview not found for list: interview_id=%s user=%s", interview_id, user["id"] if user else "guest")
+        logger.warning("Interview not found for delete: interview_id=%s user=%s", interview_id, user["id"] if user else "guest")
         raise HTTPException(status_code=404, detail="면접 연습 기록을 찾을 수 없습니다.")
     return Response(status_code=status.HTTP_204_NO_CONTENT)

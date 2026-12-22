@@ -29,6 +29,7 @@ backend/.env
 backend/uploads/
 tmp/pdfs/
 backend/*.sqlite3
+backend/*.sqlite3*
 __pycache__/
 *.py[cod]
 .pytest_cache/
@@ -38,3 +39,4 @@ tmp/
 ~$*.pptx
 발표자료/node_modules/
 temp_templates/
+.kilo/

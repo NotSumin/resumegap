@@ -7,8 +7,10 @@ from app import database
 from app import guest_store
 from app.auth import get_optional_user
 from app.schemas import ApplicationCreate, ApplicationResponse, ApplicationUpdate
+import logging
 
 router = APIRouter(prefix="/applications", tags=["applications"])
+logger = logging.getLogger(__name__)
 
 
 @router.post(
@@ -82,6 +84,7 @@ def get_application(
         else guest_store.get("applications", request.state.guest_id, application_id)
     )
     if record is None:
+        logger.warning("Application not found: id=%s user=%s", application_id, user["id"] if user else "guest")
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="지원 현황을 찾을 수 없습니다.",
@@ -107,6 +110,7 @@ def update_application(
         else guest_store.get("applications", guest_id, application_id)
     )
     if current_record is None:
+        logger.warning("Application not found for update: id=%s user=%s", application_id, user["id"] if user else "guest")
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="지원 현황을 찾을 수 없습니다.",
@@ -120,6 +124,7 @@ def update_application(
             else guest_store.get("jobs", guest_id, changes["job_id"])
         )
     if changes.get("job_id") and changed_job is None:
+        logger.warning("Job not found for application update: job_id=%s application_id=%s", changes["job_id"], application_id)
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="연결할 채용 공고를 찾을 수 없습니다.",
@@ -131,6 +136,7 @@ def update_application(
         else guest_store.update("applications", guest_id, application_id, changes)
     )
     if record is None:
+        logger.warning("Application not found for update: id=%s user=%s", application_id, user["id"] if user else "guest")
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="지원 현황을 찾을 수 없습니다.",
@@ -154,6 +160,7 @@ def delete_application(
         else guest_store.delete("applications", request.state.guest_id, application_id)
     )
     if not deleted:
+        logger.warning("Application not found for delete: id=%s user=%s", application_id, user["id"] if user else "guest")
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="지원 현황을 찾을 수 없습니다.",

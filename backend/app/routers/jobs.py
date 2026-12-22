@@ -26,8 +26,10 @@ from app import database, guest_store
 from app.auth import get_optional_user
 from app.config import get_jina_api_key, get_openai_api_key
 from app.schemas import JobCreate, JobResponse
+import logging
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
+logger = logging.getLogger(__name__)
 _JOB_PARSE_CACHE: OrderedDict[str, dict[str, object]] = OrderedDict()
 _JOB_URL_PARSE_CACHE: OrderedDict[str, tuple[float, dict[str, object]]] = OrderedDict()
 _JOB_PARSE_CACHE_LOCK = Lock()
@@ -105,6 +107,7 @@ async def _fetch_saramin_job_html(url: str) -> tuple[str, str]:
         async with httpx.AsyncClient(timeout=httpx.Timeout(7.0), follow_redirects=False) as client:
             response = await client.post(endpoint, data={"rec_idx": rec_idx}, headers=headers)
             if response.is_redirect:
+                logger.warning("Saramin job fetch redirect: %s", url)
                 raise HTTPException(status_code=502, detail="사람인 공고 본문 요청이 다른 페이지로 이동했습니다. 상세 공고 URL을 확인해 주세요.")
             response.raise_for_status()
             if len(response.content) > 5 * 1024 * 1024:
@@ -135,8 +138,10 @@ async def _fetch_saramin_job_html(url: str) -> tuple[str, str]:
     except HTTPException:
         raise
     except httpx.HTTPStatusError as exc:
+        logger.exception("Saramin job fetch HTTP error: %s", exc)
         raise HTTPException(status_code=502, detail=f"사람인에서 공고 본문 요청을 거절했습니다. (HTTP {exc.response.status_code})") from exc
     except httpx.RequestError as exc:
+        logger.exception("Saramin job fetch connection error: %s", exc)
         raise HTTPException(status_code=502, detail="사람인 공고 서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.") from exc
 
 
@@ -157,26 +162,32 @@ async def _fetch_public_job_page(url: str) -> tuple[str, str]:
                     if response.is_redirect:
                         location = response.headers.get("location")
                         if not location:
+                            logger.warning("Job page invalid redirect: %s", current_url)
                             raise HTTPException(status_code=422, detail="공고 페이지가 올바르지 않은 이동 주소를 반환했습니다.")
                         current_url = urljoin(current_url, location)
                         continue
                     response.raise_for_status()
                     content_type = response.headers.get("content-type", "").lower()
                     if "html" not in content_type and "xhtml" not in content_type:
+                        logger.warning("Job page non-HTML content: %s content-type=%s", current_url, content_type)
                         raise HTTPException(status_code=415, detail="현재는 웹페이지 형식의 공고 URL만 가져올 수 있습니다. PDF는 파일로 첨부해 주세요.")
                     chunks = bytearray()
                     async for chunk in response.aiter_bytes():
                         chunks.extend(chunk)
                         if len(chunks) > 5 * 1024 * 1024:
+                            logger.warning("Job page too large: %s", current_url)
                             raise HTTPException(status_code=413, detail="공고 페이지 크기가 너무 커서 읽을 수 없습니다.")
                     charset = response.encoding or "utf-8"
                     return bytes(chunks).decode(charset, errors="replace"), str(response.url)
+        logger.warning("Job page too many redirects: %s", current_url)
         raise HTTPException(status_code=422, detail="공고 페이지의 이동 횟수가 너무 많습니다.")
     except HTTPException:
         raise
     except httpx.HTTPStatusError as exc:
+        logger.exception("Job page fetch HTTP error: %s", exc)
         raise HTTPException(status_code=502, detail=f"공고 사이트가 페이지 요청을 거절했습니다. (HTTP {exc.response.status_code})") from exc
     except httpx.RequestError as exc:
+        logger.exception("Job page fetch connection error: %s", exc)
         raise HTTPException(status_code=502, detail="공고 페이지에 연결하지 못했습니다. URL과 사이트 접근 가능 여부를 확인해 주세요.") from exc
 
 

@@ -102,24 +102,24 @@ def get_coaching_overview(
             )
             conn.commit()
 
-        member_count = _count_existing_tables(conn, ["users", "members", "accounts"])
         today_visits = int(
             conn.execute(
                 "SELECT COUNT(*) FROM page_visits WHERE visit_date = ?",
                 (today_str,),
             ).fetchone()[0]
         )
-        extra_coaching = _count_existing_tables(
-            conn,
-            ["coaching_logs", "ai_coaching", "chat_messages", "chats"],
-        )
+
+    # Get member count from main database (uses DATABASE_URL if set, else local SQLite)
+    with database._connect() as conn:
+        cursor = conn.execute("SELECT COUNT(*) FROM users")
+        row = cursor.fetchone()
+        member_count = int(row[0]) if row else 0
 
     usage = database.public_usage_stats()
     total_ai_coaching = (
         int(usage.get("analyses", 0))
         + int(usage.get("cover_letters", 0))
         + int(usage.get("interviews", 0))
-        + extra_coaching
     )
 
     return CoachingOverviewStats(

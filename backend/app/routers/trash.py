@@ -2,8 +2,10 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from app import database
 from app.auth import get_optional_user
+import logging
 
 router = APIRouter(prefix="/trash", tags=["trash"])
+logger = logging.getLogger(__name__)
 
 
 def _require_member(user: dict[str, str] | None) -> dict[str, str]:
@@ -25,6 +27,7 @@ def restore_trash_item(
 ) -> Response:
     member = _require_member(user)
     if not database.restore_from_trash(trash_id, member["id"]):
+        logger.warning("Trash restore not found: trash_id=%s user=%s", trash_id, member["id"])
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="복구할 항목을 찾을 수 없습니다.")
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -36,5 +39,6 @@ def permanently_delete_trash_item(
 ) -> Response:
     member = _require_member(user)
     if not database.permanently_delete_from_trash(trash_id, member["id"]):
+        logger.warning("Trash delete not found: trash_id=%s user=%s", trash_id, member["id"])
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="삭제할 항목을 찾을 수 없습니다.")
     return Response(status_code=status.HTTP_204_NO_CONTENT)

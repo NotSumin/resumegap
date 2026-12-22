@@ -20,11 +20,13 @@ from app.auth import get_optional_user
 from app.config import get_openai_api_key
 from app.schemas import ResumeCreate, ResumeResponse, ResumeUpdate
 from app.routers.template import build_filled_native_file, convert_file_via_soffice
+import logging
 
 
 load_dotenv()
 
 router = APIRouter(prefix="/resumes", tags=["resumes"])
+logger = logging.getLogger(__name__)
 
 UPLOAD_DIR = Path(__file__).resolve().parents[2] / "uploads"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
@@ -785,6 +787,7 @@ def get_uploaded_pdf(file_id: str) -> FileResponse:
         safe_id = f"{safe_id}.pdf"
     file_path = UPLOAD_DIR / safe_id
     if not file_path.is_file():
+        logger.warning("Resume PDF not found: file_id=%s", file_id)
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="PDF 파일을 찾을 수 없습니다.")
     return FileResponse(path=file_path, media_type="application/pdf", filename=safe_id)
 
@@ -1017,6 +1020,7 @@ def get_resume(
         else guest_store.get("resumes", request.state.guest_id, resume_id)
     )
     if record is None:
+        logger.warning("Resume not found: id=%s user=%s", resume_id, user["id"] if user else "guest")
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="이력서를 찾을 수 없습니다.")
     return _resume_response(record)
 
@@ -1035,6 +1039,7 @@ def update_resume(
         else guest_store.update("resumes", request.state.guest_id, resume_id, changes)
     )
     if record is None:
+        logger.warning("Resume not found for update: id=%s user=%s", resume_id, user["id"] if user else "guest")
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="이력서를 찾을 수 없습니다.")
     return _resume_response(record)
 
@@ -1051,5 +1056,6 @@ def delete_resume(
         else guest_store.delete("resumes", request.state.guest_id, resume_id)
     )
     if not deleted:
+        logger.warning("Resume not found for deletion: id=%s user=%s", resume_id, user["id"] if user else "guest")
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="이력서를 찾을 수 없습니다.")
     return Response(status_code=status.HTTP_204_NO_CONTENT)
