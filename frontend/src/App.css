@@ -1716,6 +1716,7 @@ select:focus {
 .interview-selection-card .interview-selection-job select:focus { border-color: #15945b !important; box-shadow: 0 0 0 3px rgb(16 185 129 / 14%); }
 .interview-job-select { color: transparent !important; }
 .interview-job-select option { color: #1f2937; }
+.interview-job-condition-preview { margin-top: 0.5rem; width: 100%; min-width: 0; }
 .interview-selection-card .interview-selection-resume select { border-color: #b8d9c4 !important; background-color: #e8f3eb !important; }
 .interview-attachment-card input[type="url"],
 .interview-attachment-card label { background-color: #fff; }
@@ -1764,6 +1765,7 @@ select:focus {
   .interview-selection-rows > label { align-self: stretch; width: 100%; }
   .interview-attachment-rows > div { align-self: stretch; width: 100%; }
   .interview-selection-job > span.relative { position: relative; top: 18px; }
+  .interview-job-condition-preview { position: relative; top: 18px; }
   .interview-selection-resume > span.relative { position: relative; top: 58px; }
   .interview-selection-resume > .interview-pair-heading { position: relative; top: 58px; margin-bottom: 0.5rem; }
   .interview-pair-heading { font-size: 1rem; font-weight: 700; line-height: 1.5rem; }

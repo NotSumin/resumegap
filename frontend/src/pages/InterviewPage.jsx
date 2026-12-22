@@ -155,6 +155,30 @@ function JobDescriptionText({ text }) {
   </div>;
 }
 
+function getJobConditionHighlights(text) {
+  const lines = String(text || '').replace(/\r/g, '').split('\n').map((line) => line.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const fields = [
+    { label: '경력', aliases: ['경력사항', '경력'] },
+    { label: '학력', aliases: ['최종학력', '학력'] },
+    { label: '근무형태', aliases: ['근무 형태', '근무형태', '고용형태'] },
+  ];
+
+  return fields.flatMap(({ label, aliases }) => {
+    const sortedAliases = [...aliases].sort((left, right) => right.length - left.length);
+    const exactIndex = lines.findIndex((line) => sortedAliases.some((alias) => line === alias || line === `${alias}:` || line === `${alias}：`));
+    let value = exactIndex >= 0 ? lines[exactIndex + 1] || '' : '';
+    if (!value) {
+      for (const line of lines) {
+        const alias = sortedAliases.find((candidate) => line.startsWith(candidate));
+        if (!alias || line.length <= alias.length) continue;
+        value = line.slice(alias.length).replace(/^\s*[:：]?\s*/, '').trim();
+        if (value) break;
+      }
+    }
+    return value ? [{ label, value: value.slice(0, 48) }] : [];
+  });
+}
+
 async function extractJobFileText(file) {
   const extension = file.name.split('.').pop()?.toLowerCase();
   if (extension === 'pdf') {
@@ -767,7 +791,25 @@ export default function InterviewPage({ user, onLogin }) {
     return <section className="interview-materials-member relative top-1 mt-2 grid min-h-0 min-w-0 grid-cols-2 items-stretch gap-2">
       <section className="interview-material-card interview-selection-card flex min-h-0 min-w-0 flex-col overflow-y-auto rounded-2xl border p-3 shadow-sm">
         <div className="interview-corresponding-rows interview-selection-rows mt-3 flex min-h-0 flex-1 flex-col justify-between gap-3">
-          <label className="interview-selection-job block min-w-0"><span className="interview-pair-heading mb-2 block text-base font-bold text-slate-700">채용 공고</span><span className="relative block"><select value={jobId} onChange={(event) => setJobId(event.target.value)} disabled={listsLoading} aria-label="채용 공고 선택" className="interview-job-select interview-matched-control h-12 min-h-12 w-full appearance-none rounded-xl border border-[#d7e2d8] bg-[#f2f6f2] px-3 py-3 pr-10 text-base text-slate-800 outline-none transition focus:border-emerald-500"><option value="">채용 공고 선택</option>{jobs.map((item) => <option key={item.id} value={item.id}>{item.company} · {item.title}</option>)}</select><span className="interview-job-selected-value pointer-events-none absolute inset-y-0 left-3 right-10 flex min-w-0 flex-col justify-center overflow-hidden text-left" aria-hidden="true" title={job ? `${job.company} · ${job.title}` : '채용 공고 선택'}>{job ? <><span className="truncate text-[11px] font-medium leading-4 text-[#6b7c91]">{job.company}</span><span className="truncate text-sm font-extrabold leading-4 text-[#173c35]">{job.title}</span></> : <span className="text-sm font-medium text-slate-600">채용 공고 선택</span>}</span><span className="pointer-events-none absolute inset-y-0 right-3 flex items-center"><ChevronDown className="h-4 w-4 text-slate-500" /></span></span></label>
+          <div className="interview-selection-job block min-w-0">
+            <label htmlFor="interview-job-selector" className="interview-pair-heading mb-2 block text-base font-bold text-slate-700">채용 공고</label>
+            <span className="relative block">
+              <select id="interview-job-selector" value={jobId} onChange={(event) => setJobId(event.target.value)} disabled={listsLoading} aria-label="채용 공고 선택" className="interview-job-select interview-matched-control h-12 min-h-12 w-full appearance-none rounded-xl border border-[#d7e2d8] bg-[#f2f6f2] px-3 py-3 pr-10 text-base text-slate-800 outline-none transition focus:border-emerald-500">
+                <option value="">채용 공고 선택</option>
+                {jobs.map((item) => <option key={item.id} value={item.id}>{item.company} · {item.title}</option>)}
+              </select>
+              <span className="interview-job-selected-value pointer-events-none absolute inset-y-0 left-3 right-10 flex min-w-0 flex-col justify-center overflow-hidden text-left" aria-hidden="true" title={job ? `${job.company} · ${job.title}` : '채용 공고 선택'}>
+                {job ? <><span className="truncate text-[11px] font-medium leading-4 text-[#6b7c91]">{job.company}</span><span className="truncate text-sm font-extrabold leading-4 text-[#173c35]">{job.title}</span></> : <span className="text-sm font-medium text-slate-600">채용 공고 선택</span>}
+              </span>
+              <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center"><ChevronDown className="h-4 w-4 text-slate-500" /></span>
+            </span>
+            {job && getJobConditionHighlights(job.description).length > 0 && <div className="interview-job-condition-preview" aria-label="선택한 공고 핵심 조건">
+              <p className="mb-1.5 text-xs font-bold text-emerald-800">공고 핵심 조건</p>
+              <div className="grid grid-cols-3 gap-1.5">
+                {getJobConditionHighlights(job.description).map((fact) => <div key={fact.label} className="min-w-0 rounded-lg border border-emerald-100 bg-white px-2 py-1.5"><span className="block text-[10px] font-semibold text-slate-500">{fact.label}</span><span className="mt-0.5 block break-words text-xs font-bold leading-4 text-slate-800">{fact.value}</span></div>)}
+              </div>
+            </div>}
+          </div>
           <label className="interview-selection-resume block min-w-0"><span className="interview-pair-heading mb-2 block text-base font-bold text-slate-700">내 이력서</span><span className="relative block"><select value={resumeId} onChange={(event) => setResumeId(event.target.value)} disabled={listsLoading} className="interview-matched-control h-12 min-h-12 w-full appearance-none rounded-xl border border-[#d7e2d8] bg-[#f2f6f2] px-3 py-3 pr-10 text-sm font-bold text-slate-800 outline-none transition focus:border-emerald-500"><option value="">이력서 선택</option>{resumes.map((item) => <option key={item.id} value={item.id}>{item.headline || item.name}</option>)}</select><span className="pointer-events-none absolute inset-y-0 right-3 flex items-center"><ChevronDown className="h-4 w-4 text-slate-500" /></span></span></label>
         </div>
       </section>
