@@ -11,7 +11,13 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
 from dotenv import load_dotenv
 import httpx
-import libsql
+try:
+    import libsql
+except ModuleNotFoundError:
+    # libsql is optional for local SQLite development.  The database layer
+    # already falls back to SQLite when Turso is not configured, so importing
+    # the API must not fail just because the optional driver is absent.
+    libsql = None
 
 from app import database
 from app.auth import require_user, token_hash
@@ -34,6 +40,9 @@ _SESSION_DAYS = 30
 _RECOVERY_TOKEN_MINUTES = 30
 _RECOVERY_LIMIT_PER_HOUR = 3
 _logger = logging.getLogger(__name__)
+_INTEGRITY_ERRORS = (sqlite3.IntegrityError,)
+if libsql is not None and hasattr(libsql, "Error"):
+    _INTEGRITY_ERRORS = (sqlite3.IntegrityError, libsql.Error)
 
 
 def _hash_password(password: str) -> str:
@@ -133,7 +142,7 @@ def register(payload: UserCreate) -> TokenResponse:
     }
     try:
         database.create_user(user)
-    except (sqlite3.IntegrityError, libsql.Error) as exc:
+    except _INTEGRITY_ERRORS as exc:
         _logger.warning("Registration failed - duplicate email/username: %s", user["email"])
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,

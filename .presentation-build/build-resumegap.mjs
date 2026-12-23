@@ -136,7 +136,7 @@ function flowStep(slide, index, title, detail, left, top, width = 190) {
   addText(slide, "cover-kicker", "서비스 기획 발표", 76, 92, 310, 30, {
     fontSize: "14pt", bold: true, color: "#D5EB71",
   });
-  addText(slide, "cover-title", "goodvibe AI", 72, 155, 590, 84, {
+  addText(slide, "cover-title", "goodvibe AI 커리어 코치", 72, 155, 590, 84, {
     fontSize: "48pt", bold: true, color: C.white,
   });
   addText(slide, "cover-subtitle", "커리어 코치", 76, 255, 590, 55, {
@@ -174,30 +174,50 @@ function flowStep(slide, index, title, detail, left, top, width = 190) {
   ]);
 }
 
+// Slide 2: contents following the reference PDF structure
+{
+  const slide = bodySlide("목차", "PDF의 발표 흐름을 따라 프로젝트를 단계별로 소개합니다");
+  const sections = [
+    { x: 72, n: "PART 1", title: "TEAM", lines: "팀 소개\n프로젝트 개요\n기술 스택" },
+    { x: 360, n: "PART 2", title: "FRONT / BACK", lines: "화면 흐름\nAPI와 서비스\n데이터 연결" },
+    { x: 648, n: "PART 3", title: "SYSTEM", lines: "핵심 기능\n저장·분석·면접\n배포와 웹 시연" },
+    { x: 936, n: "PART 4", title: "TEAM WORK", lines: "담당 작업\n어려움과 배움\n발표 마무리" },
+  ];
+  sections.forEach((section, i) => {
+    const fill = i === 0 ? C.navy : C.white;
+    addRect(slide, `contents-${i}-panel`, section.x, 260, 248, 250, fill, i === 0 ? C.navy : C.line, 1);
+    addText(slide, `contents-${i}-number`, section.n, section.x + 18, 284, 210, 28, { fontSize: "11pt", bold: true, color: C.orange });
+    addText(slide, `contents-${i}-title`, section.title, section.x + 18, 326, 210, 40, { fontSize: "18pt", bold: true, color: i === 0 ? C.white : C.navy });
+    addText(slide, `contents-${i}-lines`, section.lines, section.x + 18, 394, 210, 100, { fontSize: "13pt", color: i === 0 ? C.white : C.ink });
+  });
+  addNotes(slide, [
+    "참고한 발표 자료처럼 팀 소개와 프로젝트 개요를 먼저 설명하고, 프론트엔드와 백엔드 구조를 이어서 보여드리겠습니다. 그 다음 핵심 기능과 시스템 흐름, 마지막으로 팀원별 작업과 웹 시연 순서로 진행하겠습니다.",
+  ]);
+}
+
 // Slide 2: service flow
 {
-  const slide = bodySlide("지원 준비는 공고 분석에서 면접까지 이어집니다", "goodvibe AI는 문서 작성과 지원 관리를 같은 준비 과정 안에 둡니다");
+  const slide = bodySlide("지원 준비는 공고 분석에서 면접까지 이어집니다", "goodvibe AI는 문서 작성과 면접 준비를 같은 흐름 안에 둡니다");
   const steps = [
     [1, "이력서", "내 경험 정리"],
-    [2, "공고 분석", "요구 조건 파악"],
-    [3, "문서 다듬기", "직무에 맞춰 수정"],
-    [4, "지원 관리", "마감과 다음 할 일"],
-    [5, "면접 연습", "답변 연습과 기록"],
+    [2, "자기소개서", "경험을 문장으로 정리"],
+    [3, "공고 분석", "요구 조건 파악"],
+    [4, "AI 코칭·면접", "답변을 점검하고 연습"],
   ];
-  const xs = [72, 306, 540, 774, 1008];
-  steps.forEach((step, i) => flowStep(slide, step[0], step[1], step[2], xs[i], 248, 190));
-  [262, 496, 730, 964].forEach((x, i) => {
+  const xs = [72, 364, 656, 948];
+  steps.forEach((step, i) => flowStep(slide, step[0], step[1], step[2], xs[i], 248, 220));
+  [292, 584, 876].forEach((x, i) => {
     addRect(slide, `flow-link-${i}`, x, 301, 35, 3, C.orange);
     addText(slide, `flow-arrow-${i}`, "›", x + 10, 278, 24, 44, { fontSize: "24pt", bold: true, color: C.orange, alignment: "center" });
   });
   addText(slide, "flow-bottom-label", "한 공고에 맞춘 준비 과정을 기록으로 이어갑니다", 190, 430, 900, 60, {
     fontSize: "23pt", bold: true, color: C.navy, alignment: "center",
   });
-  addText(slide, "flow-bottom-note", "이력서 입력 → 조건별 분석 → 문서 수정 → 지원 일정 → 면접 답변", 215, 502, 850, 32, {
+  addText(slide, "flow-bottom-note", "이력서 → 자기소개서 → 공고 분석 → AI 코칭·모의 면접", 215, 502, 850, 32, {
     fontSize: "14pt", color: C.gray, alignment: "center",
   });
   addNotes(slide, [
-    "먼저 서비스가 다루는 흐름을 보겠습니다. 지원자는 이력서를 정리한 다음 채용 공고의 조건을 확인하고, 자기소개서 같은 제출 문서를 직무에 맞게 다듬습니다. 지원을 마치면 단계와 마감일을 기록하고, 마지막으로 면접 답변을 연습합니다. 중요한 점은 이 과정이 공고 하나를 중심으로 이어진다는 것입니다. 앞에서 정리한 이력서와 공고 정보가 뒤의 문서 작성과 면접 준비에도 다시 쓰이도록 구성했습니다.",
+    "먼저 서비스가 다루는 흐름을 보겠습니다. 지원자는 이력서를 정리하고 자기소개서를 다듬은 뒤 채용 공고의 요구 조건을 확인합니다. 이후 AI 코칭과 모의 면접으로 답변을 점검합니다. 중요한 점은 이 과정이 공고 하나를 중심으로 이어진다는 것입니다. 앞에서 정리한 이력서와 공고 정보가 뒤의 분석과 면접 준비에도 다시 쓰이도록 구성했습니다.",
   ]);
 }
 
@@ -207,22 +227,22 @@ function flowStep(slide, index, title, detail, left, top, width = 190) {
   addRect(slide, "guest-panel", 72, 215, 536, 340, C.white, C.line, 1);
   addRect(slide, "guest-header", 72, 215, 536, 58, C.bluePale);
   addText(slide, "guest-title", "비회원", 98, 215, 470, 58, { fontSize: "21pt", bold: true, color: C.navy });
-  addText(slide, "guest-all", "전체 기능 이용", 100, 302, 450, 38, { fontSize: "18pt", bold: true, color: C.ink });
-  addText(slide, "guest-detail", "이력서 분석, 자소서 다듬기,\n기업 정보 확인, 면접 연습", 100, 350, 440, 72, { fontSize: "16pt", color: C.gray });
-  addText(slide, "guest-save", "저장과 이전 기록 조회는 제공하지 않음", 100, 460, 450, 40, { fontSize: "14pt", color: C.gray });
+  addText(slide, "guest-all", "기본 기능 이용", 100, 302, 450, 38, { fontSize: "18pt", bold: true, color: C.ink });
+  addText(slide, "guest-detail", "이력서·자소서 입력, 기업 정보 확인,\n모의 면접 연습", 100, 350, 440, 72, { fontSize: "16pt", color: C.gray });
+  addText(slide, "guest-save", "AI 분석과 저장은 회원만 이용 가능", 100, 460, 450, 40, { fontSize: "14pt", color: C.gray });
 
   addRect(slide, "member-panel", 672, 215, 536, 340, C.white, C.line, 1);
   addRect(slide, "member-header", 672, 215, 536, 58, C.orangePale);
   addText(slide, "member-title", "회원", 698, 215, 470, 58, { fontSize: "21pt", bold: true, color: C.orange });
-  addText(slide, "member-all", "비회원과 같은 기능 + 임시저장", 700, 302, 450, 38, { fontSize: "18pt", bold: true, color: C.ink });
-  addText(slide, "member-detail", "이력서·자소서 초안, 분석 결과,\n지원 현황과 면접 연습 기록 이어보기", 700, 350, 450, 72, { fontSize: "16pt", color: C.gray });
+  addText(slide, "member-all", "전체 AI 분석 + 임시저장", 700, 302, 450, 38, { fontSize: "18pt", bold: true, color: C.ink });
+  addText(slide, "member-detail", "이력서·자소서 분석, 기업 분석,\nAI 코칭과 면접 기록 이어보기", 700, 350, 450, 72, { fontSize: "16pt", color: C.gray });
   addText(slide, "member-security", "저장 자료는 회원 계정별로 분리", 700, 460, 450, 40, { fontSize: "14pt", color: C.gray });
 
   addText(slide, "save-prompt", "비회원이 저장을 누르면 로그인·회원가입을 안내합니다", 170, 594, 940, 30, {
     fontSize: "14pt", bold: true, color: C.navy, alignment: "center",
   });
   addNotes(slide, [
-    "사용 방식은 회원과 비회원으로 나뉩니다. 비회원도 이력서와 공고를 입력해 주요 분석과 면접 연습을 이용할 수 있어서, 가입 전에 서비스 흐름을 확인할 수 있습니다. 다만 비회원 자료는 작업 중에만 사용하고 계정 기록으로 저장하지 않습니다. 회원은 같은 기능을 사용하면서 자료와 이전 기록을 계정에 저장해 다음 방문에도 이어서 볼 수 있습니다. 저장이 필요한 시점에 로그인과 회원가입을 안내하는 구조입니다.",
+    "사용 방식은 회원과 비회원으로 나뉩니다. 비회원은 이력서와 공고를 입력하고 기업 정보 확인과 모의 면접을 이용할 수 있지만, AI 분석과 자료 저장은 제공하지 않습니다. 회원은 이력서·자소서 분석과 기업 분석, AI 코칭을 이용하면서 자료와 이전 기록을 계정에 저장할 수 있습니다. 회원 전용 기능이 필요한 시점에 로그인과 회원가입을 안내하는 구조입니다.",
   ]);
 }
 
@@ -282,7 +302,7 @@ function flowStep(slide, index, title, detail, left, top, width = 190) {
 
 // Slide 6: company facts and source
 {
-  const slide = bodySlide("공고 원문과 기업 정보를 출처별로 나눕니다", "연봉·복지·재무·근속 정보는 확인 날짜와 함께 보여줍니다");
+  const slide = bodySlide("공고 원문을 기준으로 기업 정보를 구분합니다", "공고에 직접 적힌 직무·조건을 우선하고 외부 정보는 참고용으로 표시합니다");
   addRect(slide, "job-posting-panel", 72, 220, 520, 278, C.white, C.line, 1);
   addRect(slide, "job-posting-head", 72, 220, 520, 56, C.navy);
   addText(slide, "job-posting-title", "채용 공고 원문", 96, 220, 470, 56, { fontSize: "18pt", bold: true, color: C.white });
@@ -290,10 +310,10 @@ function flowStep(slide, index, title, detail, left, top, width = 190) {
 
   addRect(slide, "company-info-panel", 688, 220, 520, 278, C.white, C.line, 1);
   addRect(slide, "company-info-head", 688, 220, 520, 56, C.orange);
-  addText(slide, "company-info-title", "외부 기업 정보", 712, 220, 470, 56, { fontSize: "18pt", bold: true, color: C.white });
-  addText(slide, "company-info-body", "연봉·복지·재무·근속 정보\n\n정보마다 출처 URL과 확인 날짜\n자료 없음은 ‘정보 없음’\n서로 다르면 ‘출처 간 불일치’", 714, 298, 448, 168, { fontSize: "15pt", color: C.ink });
+  addText(slide, "company-info-title", "외부 기업 정보 (참고용)", 712, 220, 470, 56, { fontSize: "18pt", bold: true, color: C.white });
+  addText(slide, "company-info-body", "공고에서 확인한 회사 소개·연봉·복지\n\n출처 URL과 확인 날짜를 표시\n자료가 없거나 다르면 ‘정보 없음’ 안내", 714, 298, 448, 168, { fontSize: "15pt", color: C.ink });
 
-  addText(slide, "company-info-rule", "외부 정보가 공고 원문에 포함된 것처럼 보이지 않게 구분합니다", 130, 553, 1020, 42, {
+  addText(slide, "company-info-rule", "공고 원문을 우선 표시하고 외부 정보는 별도 참고 영역으로 구분합니다", 130, 553, 1020, 42, {
     fontSize: "16pt", bold: true, color: C.navy, alignment: "center",
   });
   addNotes(slide, [
@@ -301,24 +321,26 @@ function flowStep(slide, index, title, detail, left, top, width = 190) {
   ]);
 }
 
-// Slide 7: applications and dashboard
+// Slide 7: my-page saved materials
 {
-  const slide = bodySlide("지원 현황과 마감일을 한곳에서 확인합니다", "마이페이지에서 제출 문서와 다음 할 일까지 이어서 관리합니다");
-  const statuses = ["관심 공고", "지원 완료", "면접 예정", "결과 대기"];
-  const statusXs = [72, 360, 648, 936];
-  statuses.forEach((status, i) => {
-    addRect(slide, `app-stage-${i}`, statusXs[i], 218, 248, 64, i === 1 ? C.orange : C.navy);
-    addText(slide, `app-stage-name-${i}`, status, statusXs[i] + 10, 218, 228, 64, { fontSize: "17pt", bold: true, color: C.white, alignment: "center" });
+  const slide = bodySlide("마이페이지에서 저장 자료를 한곳에 관리합니다", "이력서·자기소개서·공고·면접 기록을 다시 확인하고 정리합니다");
+  const materialCards = [
+    { x: 72, y: 218, title: "이력서", detail: "작성하거나 첨부한 이력서를\n확인하고 내용을 수정합니다." },
+    { x: 660, y: 218, title: "자기소개서", detail: "기업별 초안과 문항별 작성 기록을\n저장하고 다시 확인합니다." },
+    { x: 72, y: 378, title: "채용공고", detail: "보관한 공고와 핵심 자격 요건을\n다시 살펴봅니다." },
+    { x: 660, y: 378, title: "면접 기록", detail: "직무 질문과 STAR 답변·피드백을\n이전 기록과 함께 확인합니다." },
+  ];
+  materialCards.forEach((card, index) => {
+    addRect(slide, `mypage-material-${index}`, card.x, card.y, 548, 136, C.white, C.line, 1);
+    addRect(slide, `mypage-material-${index}-accent`, card.x, card.y, 7, 136, index % 2 === 0 ? C.green : C.orange);
+    addText(slide, `mypage-material-${index}-title`, card.title, card.x + 28, card.y + 20, 492, 32, { fontSize: "17pt", bold: true, color: C.navy });
+    addText(slide, `mypage-material-${index}-detail`, card.detail, card.x + 28, card.y + 62, 492, 58, { fontSize: "13pt", color: C.gray, verticalAlignment: "top" });
   });
-  addText(slide, "app-fields-title", "지원 건마다 확인할 정보", 72, 329, 490, 36, { fontSize: "16pt", bold: true, color: C.navy });
-  addText(slide, "app-fields", "기업명     지원일     마감일     다음 할 일\n제출한 이력서·자소서 버전", 72, 374, 590, 94, { fontSize: "16pt", color: C.ink });
-  addRect(slide, "mypage-panel", 730, 326, 478, 176, C.white, C.line, 1);
-  addText(slide, "mypage-title", "마이페이지", 756, 346, 410, 36, { fontSize: "18pt", bold: true, color: C.navy });
-  addText(slide, "mypage-body", "내 이력서와 문서 버전\n지원 단계와 일정\nPDF·워드 내보내기", 756, 391, 410, 90, { fontSize: "14pt", color: C.gray });
-  addRect(slide, "deadline-callout", 72, 546, 1136, 62, C.orangePale);
-  addText(slide, "deadline-callout-text", "회원 로그인 후 마감 임박 공고와 다음 할 일을 먼저 보여줍니다", 94, 546, 1092, 62, { fontSize: "16pt", bold: true, color: C.navy, alignment: "center" });
+  addRect(slide, "mypage-trash-band", 72, 546, 1136, 64, C.orangePale);
+  addText(slide, "mypage-trash-title", "휴지통", 96, 546, 130, 64, { fontSize: "15pt", bold: true, color: C.navy });
+  addText(slide, "mypage-trash-detail", "삭제한 자료는 복구하거나 영구 삭제할 수 있습니다.", 230, 546, 940, 64, { fontSize: "14pt", color: C.ink });
   addNotes(slide, [
-    "공고를 분석하고 문서를 준비한 뒤에는 지원 상태를 놓치지 않게 관리해야 합니다. 지원 건을 관심 공고, 지원 완료, 면접 예정, 결과 대기처럼 현재 단계에 따라 정리하고, 지원일과 마감일도 함께 기록합니다. 제출한 이력서와 자기소개서 버전을 연결해 두면 어떤 자료로 지원했는지도 확인할 수 있습니다. 마이페이지에서는 다음 할 일을 중심으로 다시 살펴볼 수 있습니다.",
+    "마이페이지는 회원 계정에 저장된 자료를 다시 확인하고 관리하는 공간입니다. 이력서, 자기소개서, 채용공고, 면접 기록을 각각 보관함에서 열어 내용을 확인할 수 있습니다. 면접 기록에는 직무별 질문과 STAR 답변, 피드백이 남고, 휴지통에서는 삭제 자료를 복구하거나 영구 삭제할 수 있습니다. 작성한 자료가 한곳에 모여 있어 다음 준비를 이어가기 쉽도록 구성했습니다.",
   ]);
 }
 
@@ -343,15 +365,15 @@ function flowStep(slide, index, title, detail, left, top, width = 190) {
   addText(slide, "interview-feedback-detail", "직무와 답변의 연결\n핵심을 먼저 말하는 구조\n성과와 내 기여 범위\n부족한 부분에 후속 질문", 96, 416, 470, 126, { fontSize: "14pt", color: C.ink });
   addRect(slide, "interview-history-panel", 656, 370, 552, 186, C.bluePale);
   addText(slide, "interview-history-title", "연습 기록", 682, 392, 480, 34, { fontSize: "16pt", bold: true, color: C.navy });
-  addText(slide, "interview-history-body", "질문과 답변을 저장하고\n이전 답변과 비교합니다\n\n영상·음성 피드백은 동의를 받은 뒤 확장", 682, 436, 488, 98, { fontSize: "14pt", color: C.ink });
+  addText(slide, "interview-history-body", "질문과 답변을 저장하고\n이전 답변과 비교합니다\n\n텍스트 답변 중심으로 연습 기록을 관리합니다", 682, 436, 488, 98, { fontSize: "14pt", color: C.ink });
   addNotes(slide, [
-    "면접 연습은 답변을 외우는 것보다 실제 경험을 분명하게 말하는 데 초점을 둡니다. STAR 방식으로 상황과 과제, 행동, 결과를 정리하고, 지원 직무와 답변이 어떻게 연결되는지 확인합니다. 답변이 짧거나 내 역할이 잘 드러나지 않을 때는 후속 질문을 통해 내용을 더 구체적으로 만들 수 있습니다. 회원은 연습 기록과 피드백을 저장해 이전 답변과 비교할 수 있습니다. 영상과 음성 분석은 개인정보 처리와 동의 절차를 마련한 뒤 확장하는 항목으로 두었습니다.",
+    "면접 연습은 답변을 외우는 것보다 실제 경험을 분명하게 말하는 데 초점을 둡니다. STAR 방식으로 상황과 과제, 행동, 결과를 정리하고, 지원 직무와 답변이 어떻게 연결되는지 확인합니다. 답변이 짧거나 내 역할이 잘 드러나지 않을 때는 후속 질문을 통해 내용을 더 구체적으로 만들 수 있습니다. 회원은 연습 기록과 피드백을 저장해 이전 답변과 비교할 수 있습니다.",
   ]);
 }
 
 // Slide 9: architecture and split
 {
-  const slide = bodySlide("4인 팀이 기능을 나눠 goodvibe AI를 만들었습니다", "화면과 API를 연결하고, 공통 데이터 형식을 맞춰 작업했습니다");
+  const slide = bodySlide("TEAM · 기술 스택", "4인 팀이 React/Vite 프론트엔드와 FastAPI 백엔드를 연결했습니다");
   addRect(slide, "frontend-panel", 72, 216, 530, 280, C.white, C.line, 1);
   addRect(slide, "frontend-head", 72, 216, 530, 54, C.navy);
   addText(slide, "frontend-title", "프론트엔드  React / Vite", 96, 216, 470, 54, { fontSize: "17pt", bold: true, color: C.white });
@@ -374,100 +396,283 @@ function flowStep(slide, index, title, detail, left, top, width = 190) {
   ]);
 }
 
-// Slide 10: team contributions
-{
-  const slide = bodySlide("팀원별 맡은 작업과 기여를 정리합니다", "이름 아래 칸을 눌러 실제 담당 업무와 결과를 입력하세요");
-  const members = ["권일구", "조수민", "박성현", "황용현"];
-  members.forEach((name, i) => {
-    const left = 72 + i * 284;
-    addRect(slide, `contribution-${i}-panel`, left, 208, 264, 390, C.white, C.line, 1);
-    addRect(slide, `contribution-${i}-head`, left, 208, 264, 56, i % 2 === 0 ? C.navy : C.green);
-    addText(slide, `contribution-${i}-name`, name, left + 16, 208, 232, 56, { fontSize: "17pt", bold: true, color: C.white });
-    addText(slide, `contribution-${i}-task-label`, "맡은 작업", left + 16, 286, 232, 24, { fontSize: "12pt", bold: true, color: C.gray });
-    addRect(slide, `contribution-${i}-task-box`, left + 16, 314, 232, 112, C.bluePale);
-    addText(slide, `contribution-${i}-task-placeholder`, "담당 기능과 구체적으로 한 일을 입력하세요", left + 28, 326, 208, 88, { fontSize: "13pt", color: C.gray, verticalAlignment: "top" });
-    addText(slide, `contribution-${i}-result-label`, "기여한 결과", left + 16, 444, 232, 24, { fontSize: "12pt", bold: true, color: C.gray });
-    addRect(slide, `contribution-${i}-result-box`, left + 16, 472, 232, 100, C.orangePale);
-    addText(slide, `contribution-${i}-result-placeholder`, "완성한 기능이나 팀에 보탠 점을 입력하세요", left + 28, 484, 208, 76, { fontSize: "13pt", color: C.gray, verticalAlignment: "top" });
-  });
-  addNotes(slide, [
-    "이 장은 네 명이 맡은 실제 작업을 정리하는 자리입니다. 권일구, 조수민, 박성현, 황용현 각자의 칸에 담당 기능과 구체적으로 진행한 일, 그리고 완성한 결과를 적으면 됩니다. 아직 역할을 여기에 채우지 않았기 때문에, 발표 전에 각 팀원이 본인 작업을 확인해 직접 입력해 주세요. 화면이나 API 이름만 적기보다 어떤 문제를 해결했고 어떤 결과가 남았는지 짧게 설명하면 좋습니다.",
-  ]);
-}
-
-// Slide 11: team reflections
-{
-  const slide = bodySlide("프로젝트를 하며 배운 점과 느낀 점", "각자 기억에 남는 경험을 짧고 구체적으로 남겨보세요");
-  const members = ["권일구", "조수민", "박성현", "황용현"];
-  members.forEach((name, i) => {
-    const left = 72 + i * 284;
-    addRect(slide, `reflection-${i}-panel`, left, 208, 264, 390, C.white, C.line, 1);
-    addRect(slide, `reflection-${i}-head`, left, 208, 264, 56, i % 2 === 0 ? C.green : C.navy);
-    addText(slide, `reflection-${i}-name`, name, left + 16, 208, 232, 56, { fontSize: "17pt", bold: true, color: C.white });
-    addText(slide, `reflection-${i}-challenge-label`, "기억에 남는 어려움", left + 16, 286, 232, 24, { fontSize: "12pt", bold: true, color: C.gray });
-    addRect(slide, `reflection-${i}-challenge-box`, left + 16, 314, 232, 86, C.bluePale);
-    addText(slide, `reflection-${i}-challenge-placeholder`, "어려웠던 점을 입력하세요", left + 28, 326, 208, 62, { fontSize: "13pt", color: C.gray, verticalAlignment: "top" });
-    addText(slide, `reflection-${i}-lesson-label`, "배운 점과 느낀 점", left + 16, 420, 232, 24, { fontSize: "12pt", bold: true, color: C.gray });
-    addRect(slide, `reflection-${i}-lesson-box`, left + 16, 448, 232, 124, C.greenPale);
-    addText(slide, `reflection-${i}-lesson-placeholder`, "해결 과정에서 배운 점과 팀 프로젝트를 하며 느낀 점을 입력하세요", left + 28, 460, 208, 100, { fontSize: "13pt", color: C.gray, verticalAlignment: "top" });
-  });
-  addNotes(slide, [
-    "마지막으로 개인별로 느낀 점을 나눌 수 있는 장입니다. 각자 기억에 남는 어려움 하나와 해결 과정에서 배운 점을 적고, 팀 프로젝트를 하며 느낀 점을 덧붙이면 됩니다. 예를 들어 역할을 나눌 때 생긴 문제, API를 연결하며 배운 점, 의견을 맞추는 과정에서 달라진 생각처럼 본인이 직접 경험한 내용을 쓰면 발표가 더 구체적이고 자연스러워집니다.",
-  ]);
-}
-
-// Slide 12: roadmap
+// Slide 10: roadmap (placed directly after the architecture slide)
 {
   const slide = bodySlide("핵심 흐름을 다지고 다음 기능으로 넓힙니다", "자료 저장과 조건별 분석을 연결한 뒤 확장 기능을 더합니다");
   const phases = [
     { x: 72, n: "01", title: "기반", lines: "회원 인증\nDB 저장\n비회원 이용" },
     { x: 360, n: "02", title: "핵심 분석", lines: "조건별 매칭\n근거와 보완 방법\n기업 정보 출처" },
-    { x: 648, n: "03", title: "준비 기록", lines: "문서 수정 이력\n지원 현황\n면접 연습 기록" },
-    { x: 936, n: "04", title: "확장", lines: "PDF·워드 내보내기\n일정 알림·공고 비교\n예상 질문·영상 연습" },
+    { x: 648, n: "03", title: "준비 기록", lines: "문서 수정 이력\n면접 질문과 답변\nAI 코칭 기록" },
+    { x: 936, n: "04", title: "확장", lines: "PDF·워드 내보내기\n공고 원문 비교\n예상 질문 고도화" },
   ];
   phases.forEach((phase, i) => {
     const fill = i === 0 ? C.navy : C.white;
     addRect(slide, `roadmap-${i}-panel`, phase.x, 232, 248, 244, fill, i === 0 ? C.navy : C.line, 1);
-    addText(slide, `roadmap-${i}-number`, phase.n, phase.x + 18, 250, 65, 36, { fontSize: "16pt", bold: true, color: i === 0 ? C.orange : C.orange });
+    addText(slide, `roadmap-${i}-number`, phase.n, phase.x + 18, 250, 65, 36, { fontSize: "16pt", bold: true, color: C.orange });
     addText(slide, `roadmap-${i}-title`, phase.title, phase.x + 18, 294, 210, 38, { fontSize: "18pt", bold: true, color: i === 0 ? C.white : C.navy });
     addText(slide, `roadmap-${i}-lines`, phase.lines, phase.x + 18, 354, 210, 100, { fontSize: "14pt", color: i === 0 ? C.white : C.ink });
-    if (i < phases.length - 1) {
-      addRect(slide, `roadmap-link-${i}`, phase.x + 248, 350, 40, 3, C.orange);
-    }
+    if (i < phases.length - 1) addRect(slide, `roadmap-link-${i}`, phase.x + 248, 350, 40, 3, C.orange);
   });
-  addText(slide, "roadmap-close", "먼저 저장·분석·지원 관리가 이어지는 흐름을 구현합니다", 132, 536, 1016, 44, {
+  addText(slide, "roadmap-close", "먼저 저장·분석·면접 연습이 이어지는 흐름을 구현합니다", 132, 536, 1016, 44, {
     fontSize: "18pt", bold: true, color: C.navy, alignment: "center",
   });
   addNotes(slide, [
-    "마지막으로 개발 우선순위를 말씀드리겠습니다. 먼저 회원 인증과 자료 저장, 비회원 이용 흐름을 안정화하고, 그 위에 조건별 매칭과 근거 안내를 둡니다. 이후 문서 수정 이력과 지원 현황, 면접 기록을 연결하면 한 공고에 대한 준비를 이어갈 수 있습니다. PDF와 워드 내보내기, 일정 알림, 공고 비교와 영상 연습은 핵심 흐름을 확인한 뒤 확장할 기능입니다. 이상으로 goodvibe AI 커리어 코치 소개를 마치겠습니다. 감사합니다.",
+    "마지막으로 개발 우선순위를 말씀드리겠습니다. 먼저 회원 인증과 자료 저장, 비회원 이용 흐름을 안정화하고, 그 위에 조건별 매칭과 근거 안내를 둡니다. 이후 문서 수정 이력과 면접 기록, AI 코칭을 연결하면 한 공고에 대한 준비를 이어갈 수 있습니다. PDF와 워드 내보내기, 공고 원문 비교와 예상 질문 고도화는 핵심 흐름을 확인한 뒤 확장할 기능입니다. 이상으로 goodvibe AI 커리어 코치 소개를 마치겠습니다. 감사합니다.",
   ]);
 }
 
-// Slide 13: open the deployed project
+// Slide 11: four equal member cards; only the user's card is filled
 {
-  const serviceUrl = "https://goodvibe-frontend.vercel.app/resume-builder";
-  const slide = bodySlide("웹에서 프로젝트 바로 체험하기", "아래 서비스 링크를 누르면 goodvibe AI 커리어 코치가 열립니다");
-  addRect(slide, "demo-panel", 72, 205, 1136, 376, C.white, C.line, 1);
-  addRect(slide, "demo-panel-accent", 72, 205, 14, 376, C.green);
-  addText(slide, "demo-eyebrow", "GOODVIBE AI  ·  CAREER COACH", 124, 246, 1032, 28, { fontSize: "12pt", bold: true, color: C.green });
-  addText(slide, "demo-title", "지원 준비를 한곳에서 이어가세요", 124, 288, 1032, 56, { fontSize: "26pt", bold: true, color: C.navy });
-  addText(slide, "demo-description", "이력서 작성부터 공고 분석, 면접 연습까지 웹에서 직접 확인할 수 있습니다.", 124, 356, 1032, 34, { fontSize: "15pt", color: C.gray });
-  addRect(slide, "demo-link-bg", 124, 414, 1032, 74, C.greenPale, C.green, 1);
-  addText(slide, "demo-link-label", "서비스 열기  ↗", 148, 414, 984, 28, { fontSize: "14pt", bold: true, color: C.green, hyperlink: { url: serviceUrl } });
-  addText(slide, "demo-link", serviceUrl, 148, 448, 984, 28, { fontSize: "13pt", color: C.navy, hyperlink: { url: serviceUrl } });
-  const demoSteps = [
-    { x: 124, n: "01", title: "이력서 정리" },
-    { x: 476, n: "02", title: "공고 분석" },
-    { x: 828, n: "03", title: "면접 연습" },
-  ];
-  demoSteps.forEach((step) => {
-    addText(slide, `demo-step-${step.n}-number`, step.n, step.x, 522, 40, 24, { fontSize: "11pt", bold: true, color: C.green });
-    addText(slide, `demo-step-${step.n}-title`, step.title, step.x + 48, 520, 260, 30, { fontSize: "14pt", bold: true, color: C.ink });
+  const slide = bodySlide("프로젝트 기여", "각자 맡은 작업을 정리하는 공간입니다");
+  const members = ["권일구", "조수민", "황용현", "박성현"];
+  const contributionCards = {
+    "권일구": {
+      leftLabel: "백엔드 작업",
+      left: "메인 통계 API\n이력서 저장·인쇄·양식 덮어쓰기\n이력서 AI 코칭\n자소서 3대 역량 분석",
+      rightLabel: "프론트엔드·Docker",
+      right: "홈·이력서·자소서·마이페이지 UI\n미리보기·애니메이션 효과\n외부 서버 기반 이력서 편집\n화면과 API 연결",
+    },
+    "조수민": {
+      leftLabel: "맡은 작업",
+      left: "기업 분석 기능\nAI 코칭 기능\n이메일 자동 발송 설정\nONLYOFFICE 서버 구성\n데이터베이스 호스팅\n웹사이트 배포\n저장소 관리",
+      rightLabel: "기여한 결과",
+      right: "기업 분석 UI·AI 프롬프트 엔지니어링\nAI 코칭 설계·점수 산정·피드백 적용\n신규 이메일 계정·Brevo 권한·코드 반영\nONLYOFFICE Docker Railway 서버·외부 연동\nTurso URL·외부 DB 호환 코드 업데이트\nRender 백엔드·Vercel 프론트 배포·환경 변수\n기타 디자인 작업",
+    },
+    "황용현": {
+      leftLabel: "프론트엔드",
+      left: "모의면접 준비 화면과 자료 흐름\n회원·비회원 공고·이력서 첨부·선택\nURL 기업정보와 질문 목록\n면접 시작 배치·카드·반응형 개선",
+      rightLabel: "백엔드",
+      right: "기능별 라우터·서비스 연결\nSQLite/libsql(Turso) CRUD\nPBKDF2 세션 인증·Pydantic 모델\nRender PORT·API·Docker 설정",
+    },
+  };
+  const positions = [{ x: 72, y: 208 }, { x: 660, y: 208 }, { x: 72, y: 414 }, { x: 660, y: 414 }];
+  members.forEach((name, i) => {
+    const { x, y } = positions[i];
+    const content = contributionCards[name];
+    const active = Boolean(content);
+    addRect(slide, `contribution-${i}-panel`, x, y, 548, 190, active ? C.greenPale : C.white, active ? C.green : C.line, active ? 2 : 1);
+    addRect(slide, `contribution-${i}-header`, x, y, 548, 42, active ? C.green : C.navy);
+    addText(slide, `contribution-${i}-name`, name, x + 20, y, 508, 42, { fontSize: "16pt", bold: true, color: C.white });
+    if (active) {
+      addText(slide, `contribution-${i}-left-label`, content.leftLabel, x + 20, y + 52, 242, 22, { fontSize: "10pt", bold: true, color: C.green });
+      addText(slide, `contribution-${i}-left-detail`, content.left, x + 20, y + 76, 242, 104, { fontSize: name === "조수민" ? "8pt" : "8.8pt", color: C.ink, verticalAlignment: "top" });
+      addText(slide, `contribution-${i}-right-label`, content.rightLabel, x + 284, y + 52, 242, 22, { fontSize: "10pt", bold: true, color: C.green });
+      addText(slide, `contribution-${i}-right-detail`, content.right, x + 284, y + 76, 242, 104, { fontSize: name === "조수민" ? "7.5pt" : "8.8pt", color: C.ink, verticalAlignment: "top" });
+    } else if (name !== "박성현") {
+      addRect(slide, `contribution-${i}-future-rule-1`, x + 20, y + 92, 508, 1, C.line);
+      addRect(slide, `contribution-${i}-future-rule-2`, x + 20, y + 126, 508, 1, C.line);
+      addRect(slide, `contribution-${i}-future-rule-3`, x + 20, y + 160, 508, 1, C.line);
+    }
   });
   addNotes(slide, [
-    "마지막으로 배포된 서비스에서 goodvibe AI 커리어 코치를 직접 확인할 수 있습니다. 화면의 서비스 열기 링크를 누르면 이력서 작성 페이지가 열립니다. 이력서 정리, 채용 공고 분석, 면접 연습으로 이어지는 주요 흐름을 살펴보시면 됩니다. 이상으로 발표를 마치겠습니다. 감사합니다.",
+    "네 명의 카드 자리를 두고, 작업 내용은 권일구·조수민·황용현 세 명의 담당 내용을 정리했습니다. 권일구님은 통계·이력서·자소서 API와 주요 화면 UI, 외부 문서 편집 연동을 맡았습니다. 조수민님은 기업 분석·AI 코칭과 Brevo, ONLYOFFICE, Turso, Render/Vercel 배포 인프라를 구성했습니다. 황용현님은 모의면접의 회원·비회원 자료 흐름, 기업정보·질문목록·면접 시작 화면과 관련 API를 연결했습니다.",
   ]);
 }
+
+// Slide 11: same 2x2 card structure as slide 10, with a different color palette
+{
+  const slide = bodySlide("프로젝트를 하며 겪은 어려움과 배움", "기억에 남는 경험과 배운 점을 나누어 정리합니다");
+  const members = ["권일구", "조수민", "황용현", "박성현"];
+  const reflectionCards = {
+    "권일구": {
+      challenge: "팀원 참여율이 낮아 의사소통과 진행 속도에 어려움이 있었습니다. 역할과 일정을 맞추기 위해 계속 진행 상황을 확인해야 했습니다.",
+      lesson: "회의하며 진행하는 것보다 AI를 활용하는 편이 빠르고 쉽다는 점을 체감했습니다. 동시에 AI를 제대로 활용하지 않으면 뒤처질 수 있는 시대라는 생각도 들었습니다.",
+    },
+    "조수민": {
+      challenge: "개발 과정에서 AI를 활용하고 프로젝트에 직접 도입하는 과정에서 이메일 발송, ONLYOFFICE, Turso DB, 배포 환경의 인증과 환경 변수를 함께 맞추는 일이 어려웠습니다.",
+      lesson: "개발 과정에서 AI를 활용하고 프로젝트에 직접 도입해 보면서 그 장점과 한계를 모두 체감했습니다. 빠른 시도에는 도움이 되지만 결과를 그대로 믿지 않고 사람이 데이터·보안·배포 상태를 직접 검증해야 한다는 점을 배웠습니다.",
+    },
+    "황용현": {
+      challenge: "회원·비회원 자료 흐름, URL 기업정보, 질문 목록이 한 화면에서 자연스럽게 이어지도록 배치하는 일이 어려웠습니다. 요구가 달라질 때마다 카드와 글자 배치를 다시 점검했습니다.",
+      lesson: "화면·API·DB를 함께 확인해야 문제를 정확히 찾을 수 있음을 배웠습니다. 작은 여백과 줄바꿈도 사용성에 영향을 줘 실제 화면에서 반복 확인하는 과정이 중요하다고 느꼈습니다.",
+    },
+  };
+  const positions = [{ x: 72, y: 208 }, { x: 660, y: 208 }, { x: 72, y: 414 }, { x: 660, y: 414 }];
+  members.forEach((name, i) => {
+    const { x, y } = positions[i];
+    const content = reflectionCards[name];
+    const active = Boolean(content);
+    addRect(slide, `reflection-${i}-panel`, x, y, 548, 190, active ? C.orangePale : C.white, active ? C.orange : C.line, active ? 2 : 1);
+    addRect(slide, `reflection-${i}-header`, x, y, 548, 42, active ? C.orange : C.green);
+    addText(slide, `reflection-${i}-name`, name, x + 20, y, 508, 42, { fontSize: "16pt", bold: true, color: C.white });
+    if (active) {
+      addText(slide, `reflection-${i}-challenge-label`, "기억에 남는 어려움", x + 20, y + 52, 242, 22, { fontSize: "10pt", bold: true, color: C.orange });
+      addText(slide, `reflection-${i}-challenge`, content.challenge, x + 20, y + 78, 242, 102, { fontSize: name === "조수민" ? "8pt" : "8.8pt", color: C.ink, verticalAlignment: "top" });
+      addText(slide, `reflection-${i}-lesson-label`, "배운 점과 느낀 점", x + 284, y + 52, 242, 22, { fontSize: "10pt", bold: true, color: C.orange });
+      addText(slide, `reflection-${i}-lesson`, content.lesson, x + 284, y + 78, 242, 102, { fontSize: name === "조수민" ? "7.8pt" : "8.8pt", color: C.ink, verticalAlignment: "top" });
+    } else if (name !== "박성현") {
+      addRect(slide, `reflection-${i}-future-rule-1`, x + 20, y + 92, 508, 1, C.line);
+      addRect(slide, `reflection-${i}-future-rule-2`, x + 20, y + 126, 508, 1, C.line);
+      addRect(slide, `reflection-${i}-future-rule-3`, x + 20, y + 160, 508, 1, C.line);
+    }
+  });
+  addNotes(slide, [
+    "작업 내용이 채워진 세 팀원은 구현 과정에서 각자의 어려움과 배움을 얻었습니다. 권일구님은 낮은 참여율 속에서 의사소통과 일정 조율을 경험했고 AI 활용의 속도를 체감했습니다. 조수민님은 AI와 외부 인프라를 연결하며 인증·데이터·보안 상태를 직접 검증해야 함을 배웠습니다. 황용현님은 화면·API·DB를 함께 확인하고 실제 화면에서 반복 검증하는 과정의 중요성을 배웠습니다.",
+  ]);
+}
+
+// Slide 13: close with a guided web demo
+{
+  const serviceUrl = "https://goodvibe-frontend.vercel.app/resume-builder";
+  const slide = bodySlide("이제 웹에서 직접 이어서 확인해보세요", "이력서 작성 페이지에서 시작해 공고 분석과 AI 코칭·모의 면접까지 살펴보세요");
+  addRect(slide, "demo-flow-panel", 72, 208, 730, 390, C.white, C.line, 1);
+  addText(slide, "demo-flow-heading", "한 공고를 기준으로 준비를 이어갑니다", 100, 232, 674, 38, { fontSize: "17pt", bold: true, color: C.navy });
+  const demoSteps = [
+    { x: 100, n: "01", title: "이력서 작성", detail: "내 경험과 역량을\n정리합니다" },
+    { x: 326, n: "02", title: "공고 분석", detail: "직무 조건에 맞춰\n준비할 내용을 봅니다" },
+    { x: 552, n: "03", title: "AI 코칭·면접", detail: "질문에 답하고\n답변을 점검합니다" },
+  ];
+  demoSteps.forEach((step, i) => {
+    addRect(slide, `demo-step-${step.n}-panel`, step.x, 300, 198, 202, i === 0 ? C.greenPale : C.bluePale, C.line, 1);
+    addText(slide, `demo-step-${step.n}-number`, step.n, step.x + 18, 320, 46, 28, { fontSize: "12pt", bold: true, color: C.green });
+    addText(slide, `demo-step-${step.n}-title`, step.title, step.x + 18, 365, 162, 34, { fontSize: "16pt", bold: true, color: C.navy });
+    addText(slide, `demo-step-${step.n}-detail`, step.detail, step.x + 18, 412, 162, 62, { fontSize: "12pt", color: C.gray });
+    if (i < demoSteps.length - 1) {
+      addText(slide, `demo-step-${step.n}-arrow`, "→", step.x + 198, 378, 28, 32, { fontSize: "17pt", bold: true, color: C.orange, alignment: "center" });
+    }
+  });
+  addText(slide, "demo-flow-caption", "준비한 자료와 기록을 다음 단계에서 다시 활용합니다", 100, 532, 674, 30, { fontSize: "12pt", color: C.gray, alignment: "center" });
+
+  addRect(slide, "demo-action-panel", 830, 208, 378, 390, C.navy);
+  addRect(slide, "demo-action-accent", 830, 208, 378, 8, C.orange);
+  addText(slide, "demo-action-eyebrow", "WEB DEMO", 862, 246, 314, 26, { fontSize: "11pt", bold: true, color: "#C9E548" });
+  addText(slide, "demo-action-title", "직접 열어\n확인해보세요", 862, 286, 314, 92, { fontSize: "25pt", bold: true, color: C.white });
+  addText(slide, "demo-action-description", "서비스 열기를 누르면\n이력서 작성 페이지가 열립니다.", 862, 394, 314, 58, { fontSize: "13pt", color: "#D2DFD9" });
+  addRect(slide, "demo-link-bg", 862, 476, 314, 58, C.orange);
+  addText(slide, "demo-link-label", "서비스 열기  ↗", 878, 476, 282, 58, { fontSize: "16pt", bold: true, color: C.navy, alignment: "center", hyperlink: { url: serviceUrl } });
+  addText(slide, "demo-link-domain", "goodvibe-frontend.vercel.app", 862, 546, 314, 22, { fontSize: "9.5pt", color: C.white, hyperlink: { url: serviceUrl } });
+  addText(slide, "demo-link-path", "/resume-builder", 862, 568, 314, 20, { fontSize: "9.5pt", color: C.white, hyperlink: { url: serviceUrl } });
+  addNotes(slide, [
+    "마지막으로 웹에서 서비스를 직접 확인해보겠습니다. 서비스 열기를 누르면 이력서 작성 페이지로 이동합니다. 여기서 이력서를 정리하고 채용 공고 분석을 확인한 뒤, 면접 연습까지 이어지는 흐름을 살펴보시면 됩니다. 한 공고를 기준으로 준비한 자료와 기록을 다음 단계에서 다시 활용하는 것이 goodvibe AI 커리어 코치의 핵심입니다. 이상으로 발표를 마치겠습니다. 감사합니다.",
+  ]);
+}
+
+// Reference-PDF sections: FRONT/BACK, DB, API, deployment, security, and PWA/local run
+{
+  const slide = bodySlide("FRONT / BACK 연결", "화면에서 입력한 자료가 API와 서비스 로직을 거쳐 결과로 돌아옵니다");
+  addRect(slide, "fb-front", 72, 230, 350, 300, C.navy, C.navy, 1);
+  addText(slide, "fb-front-title", "FRONTEND", 98, 252, 300, 34, { fontSize: "18pt", bold: true, color: C.white });
+  addText(slide, "fb-front-detail", "React · Vite\n이력서 · 공고 분석 · AI 코칭\n모의면접 · 마이페이지\n사용자 입력과 화면 상태 관리", 98, 316, 290, 150, { fontSize: "15pt", color: C.white, verticalAlignment: "top" });
+  addRect(slide, "fb-back", 858, 230, 350, 300, C.orange, C.orange, 1);
+  addText(slide, "fb-back-title", "BACKEND", 884, 252, 300, 34, { fontSize: "18pt", bold: true, color: C.white });
+  addText(slide, "fb-back-detail", "FastAPI · Uvicorn\nrouters · services · schemas\nSQLite/libsql(Turso) CRUD\nPBKDF2 세션 인증과 문서 처리", 884, 316, 290, 150, { fontSize: "15pt", color: C.white, verticalAlignment: "top" });
+  addRect(slide, "fb-link", 422, 370, 436, 4, C.green);
+  addText(slide, "fb-link-label", "공통 데이터 형식으로 연결", 500, 330, 280, 34, { fontSize: "16pt", bold: true, color: C.navy, alignment: "center" });
+  addNotes(slide, ["프론트엔드는 사용자가 이력서와 공고를 입력하고 분석 결과와 면접 질문을 확인하는 화면을 담당합니다. 백엔드는 기능별 라우터와 서비스 로직으로 요청을 처리하고 DB와 인증을 연결합니다. 두 영역은 공통 요청·응답 모델을 통해 연결했습니다."]);
+}
+
+{
+  const slide = bodySlide("SYSTEM · DB 구조", "회원 자료와 분석·면접 기록을 안정적으로 보관하는 저장 계층입니다");
+  const cards = [
+    [72, "사용자·인증", "users\n세션 토큰\n회원·비회원 구분"],
+    [360, "문서 자료", "resumes\ncover letters\n채용 공고·첨부 파일"],
+    [648, "분석·코칭", "matching results\nAI 코칭 점수\n보완 피드백"],
+    [936, "면접 기록", "questions\nanswers\n면접 피드백"],
+  ];
+  cards.forEach(([x, title, detail], i) => {
+    addRect(slide, `db-${i}-panel`, x, 250, 248, 230, i === 0 ? C.navy : C.white, i === 0 ? C.navy : C.line, 1);
+    addText(slide, `db-${i}-title`, title, x + 18, 274, 212, 34, { fontSize: "16pt", bold: true, color: i === 0 ? C.white : C.navy });
+    addText(slide, `db-${i}-detail`, detail, x + 18, 338, 212, 110, { fontSize: "14pt", color: i === 0 ? C.white : C.ink, verticalAlignment: "top" });
+  });
+  addText(slide, "db-note", "SQLite로 로컬 실행을 지원하고, libsql/Turso 외부 DB와 호환되도록 CRUD 계층을 분리했습니다.", 120, 540, 1040, 34, { fontSize: "14pt", color: C.gray, alignment: "center" });
+  addNotes(slide, ["DB 계층은 사용자와 문서, 분석 결과, 면접 기록을 기능별로 나눠 저장합니다. 로컬에서는 SQLite를 사용하고, 배포 환경에서는 libsql과 Turso 연결을 사용할 수 있도록 연결 계층과 CRUD 도우미를 분리했습니다."]);
+}
+
+{
+  const slide = bodySlide("SYSTEM · REST API", "기능별 라우터가 서비스 로직과 DB 계층을 호출합니다");
+  const groups = [
+    [72, "auth", "회원가입·로그인\n세션·내 정보"],
+    [360, "resume / document", "이력서·자소서\n저장·내보내기"],
+    [648, "analysis / job", "공고·기업 정보\n조건 매칭·AI 코칭"],
+    [936, "interview", "질문 목록\n답변·피드백 기록"],
+  ];
+  groups.forEach(([x, title, detail], i) => {
+    addRect(slide, `api-${i}-panel`, x, 250, 248, 230, i === 2 ? C.greenPale : C.white, i === 2 ? C.green : C.line, 1);
+    addText(slide, `api-${i}-title`, title, x + 18, 278, 212, 34, { fontSize: "16pt", bold: true, color: C.navy });
+    addText(slide, `api-${i}-detail`, detail, x + 18, 350, 212, 86, { fontSize: "14pt", color: C.ink, verticalAlignment: "top" });
+  });
+  addText(slide, "api-flow", "router → service → database → response", 190, 540, 900, 34, { fontSize: "16pt", bold: true, color: C.orange, alignment: "center" });
+  addNotes(slide, ["API는 인증, 문서, 분석, 공고, 모의면접처럼 기능별로 나눴습니다. 라우터는 요청과 응답을 정리하고, 실제 판단과 저장은 서비스 로직과 DB 계층에서 처리하도록 분리했습니다."]);
+}
+
+{
+  const slide = bodySlide("SYSTEM · 배포 아키텍처", "프론트엔드와 백엔드를 각각 배포하고 외부 서비스와 연결했습니다");
+  const nodes = [
+    [72, "사용자", "브라우저"],
+    [360, "Vercel", "React / Vite\n프론트엔드"],
+    [648, "Render", "FastAPI\nPORT 환경변수"],
+    [936, "외부 인프라", "Turso · Railway\n문서 편집 서버"],
+  ];
+  nodes.forEach(([x, title, detail], i) => {
+    addRect(slide, `deploy-${i}-panel`, x, 260, 248, 190, i === 2 ? C.navy : C.white, i === 2 ? C.navy : C.line, 1);
+    addText(slide, `deploy-${i}-title`, title, x + 18, 286, 212, 34, { fontSize: "17pt", bold: true, color: i === 2 ? C.white : C.navy, alignment: "center" });
+    addText(slide, `deploy-${i}-detail`, detail, x + 18, 354, 212, 60, { fontSize: "13pt", color: i === 2 ? C.white : C.gray, alignment: "center" });
+    if (i < nodes.length - 1) addText(slide, `deploy-${i}-arrow`, "→", x + 252, 330, 34, 34, { fontSize: "20pt", bold: true, color: C.orange, alignment: "center" });
+  });
+  addText(slide, "deploy-note", "Dockerfile과 환경 변수로 로컬·Render·Vercel 환경 차이를 관리했습니다.", 160, 520, 960, 34, { fontSize: "14pt", color: C.gray, alignment: "center" });
+  addNotes(slide, ["프론트엔드는 Vercel, 백엔드는 Render에 배포하고, 데이터베이스는 Turso를 사용할 수 있게 구성했습니다. ONLYOFFICE 문서 편집은 Railway 외부 서버와 연동할 수 있도록 환경을 나눴습니다. Render에서는 PORT 환경변수를 받아 Uvicorn으로 실행합니다."]);
+}
+
+{
+  const slide = bodySlide("SYSTEM · 인증과 보안", "회원 자료는 보호하고 비회원은 저장 없이 기능을 체험할 수 있습니다");
+  const items = [
+    [72, "비밀번호", "PBKDF2 해싱\n평문 저장 없음"],
+    [360, "세션", "토큰 생성·검증\n인증 의존성"],
+    [648, "권한", "회원 API 보호\n비회원 임시 사용"],
+    [936, "검증", "환경 변수\nCORS·배포 상태 점검"],
+  ];
+  items.forEach(([x, title, detail], i) => {
+    addRect(slide, `security-${i}-panel`, x, 260, 248, 210, i === 0 ? C.orangePale : C.white, i === 0 ? C.orange : C.line, 1);
+    addText(slide, `security-${i}-title`, title, x + 18, 286, 212, 34, { fontSize: "16pt", bold: true, color: C.navy, alignment: "center" });
+    addText(slide, `security-${i}-detail`, detail, x + 18, 356, 212, 70, { fontSize: "14pt", color: C.ink, alignment: "center" });
+  });
+  addNotes(slide, ["auth.py에서 PBKDF2 기반 비밀번호 해싱과 세션 토큰 생성을 담당합니다. 회원 전용 API는 인증 의존성으로 보호하고, 비회원은 임시 자료만 사용하도록 저장 범위를 나눴습니다. 배포 과정에서는 CORS와 환경 변수도 함께 검증했습니다."]);
+}
+
+{
+  const slide = bodySlide("PWA · 로컬 실행 가이드", "웹과 배포 환경에서 같은 기능을 재현할 수 있도록 실행 기준을 정리했습니다");
+  addRect(slide, "run-install", 72, 250, 350, 230, C.navy, C.navy, 1);
+  addText(slide, "run-install-title", "1. 설치", 98, 278, 300, 34, { fontSize: "18pt", bold: true, color: C.white });
+  addText(slide, "run-install-detail", "npm install\npip install -r requirements.txt\n환경 변수 준비", 98, 350, 290, 90, { fontSize: "14pt", color: C.white, verticalAlignment: "top" });
+  addRect(slide, "run-start", 465, 250, 350, 230, C.white, C.line, 1);
+  addText(slide, "run-start-title", "2. 실행", 491, 278, 300, 34, { fontSize: "18pt", bold: true, color: C.navy });
+  addText(slide, "run-start-detail", "uvicorn app.main:app\nnpm run dev\nhttp://localhost:5173", 491, 350, 290, 90, { fontSize: "14pt", color: C.ink, verticalAlignment: "top" });
+  addRect(slide, "run-deploy", 858, 250, 350, 230, C.greenPale, C.green, 1);
+  addText(slide, "run-deploy-title", "3. 배포 확인", 884, 278, 300, 34, { fontSize: "18pt", bold: true, color: C.navy });
+  addText(slide, "run-deploy-detail", "Render 백엔드\nVercel 프론트엔드\n실제 URL에서 기능 확인", 884, 350, 290, 90, { fontSize: "14pt", color: C.ink, verticalAlignment: "top" });
+  addNotes(slide, ["로컬에서는 백엔드와 프론트엔드를 각각 실행하고, 배포 환경에서는 Render와 Vercel URL로 같은 흐름을 확인합니다. 발표에서는 웹 시연 링크를 통해 이력서 작성부터 공고 분석과 면접 연습까지 직접 보여드리겠습니다."]);
+}
+
+// Reorder the generated slides to mirror the reference PDF's section flow.
+presentation.slides.items = [
+  presentation.slides.items[0],
+  presentation.slides.items[1],
+  presentation.slides.items[9],
+  presentation.slides.items[2],
+  presentation.slides.items[14],
+  presentation.slides.items[3],
+  presentation.slides.items[4],
+  presentation.slides.items[5],
+  presentation.slides.items[6],
+  presentation.slides.items[7],
+  presentation.slides.items[8],
+  presentation.slides.items[15],
+  presentation.slides.items[16],
+  presentation.slides.items[17],
+  presentation.slides.items[18],
+  presentation.slides.items[19],
+  presentation.slides.items[10],
+  presentation.slides.items[11],
+  presentation.slides.items[12],
+  presentation.slides.items[13],
+];
+presentation.slides.items.forEach((slide, index) => {
+  const label = String(index + 1).padStart(2, "0");
+  const previewNumber = slide._previewElements?.find((element) => element.name === "slide-number");
+  if (previewNumber) previewNumber.text = label;
+  const numberObject = slide._slideObjects?.find((object) => object.options?.objectName === "slide-number");
+  if (numberObject) numberObject.text = [{ text: label, options: numberObject.text?.[0]?.options || {} }];
+});
 
 await fs.mkdir(buildDir, { recursive: true });
 await pptx.writeFile({ fileName: finalPath, compression: true });

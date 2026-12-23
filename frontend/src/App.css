@@ -1271,7 +1271,7 @@ select:focus {
 .interview-process li > div > span { font-size: 0.75rem; }
 .interview-process > p { font-size: 0.8125rem; line-height: 1.2rem; }
 @media (min-width: 1024px) and (min-height: 680px) {
-  .interview-page-setup { display: flex; height: calc(100dvh - var(--main-navigation-height, 100px) - 12px); flex-direction: column; gap: 8px; overflow: hidden; }
+  .interview-page-setup { display: flex; height: calc(100dvh - 10rem); flex-direction: column; gap: 8px; overflow: hidden; }
   .interview-page-intro, .interview-process { flex: 0 0 auto; }
   .interview-process > p { display: none; }
   .interview-setup-grid { flex: 1 1 0%; grid-template-rows: minmax(0, 1fr); }

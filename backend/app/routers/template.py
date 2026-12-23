@@ -24,7 +24,13 @@ from docx.shared import Mm
 from docx.oxml.ns import qn
 from docx.text.paragraph import Paragraph
 import openpyxl
-import olefile
+try:
+    import olefile
+except ModuleNotFoundError:
+    # OLE2 support is only needed when a legacy .hwp file is uploaded.
+    # Keep the API available for normal DOCX/PDF and interview features when
+    # that optional parser is not installed.
+    olefile = None
 import fitz  # PyMuPDF
 import httpx
 from openai import OpenAI
@@ -35,6 +41,14 @@ import logging
 
 router = APIRouter(prefix="/api/resume", tags=["Resume Template"])
 logger = logging.getLogger(__name__)
+
+
+def _require_olefile() -> None:
+    if olefile is None:
+        raise HTTPException(
+            status_code=503,
+            detail="한글(.hwp) 파일 처리를 위해 olefile 패키지를 설치해 주세요.",
+        )
 
 TEMP_DIR = Path("temp_templates")
 TEMP_DIR.mkdir(parents=True, exist_ok=True)
@@ -672,6 +686,7 @@ def _extract_hwp_para_text(payload: bytes) -> tuple[str, bytes]:
     return "".join(chars).strip(), bytes(prefix_ctrl)
 
 def _hwp_to_exact_layout_docx(hwp_bytes: bytes, resume_data: dict) -> bytes:
+    _require_olefile()
     in_ole = olefile.OleFileIO(io.BytesIO(hwp_bytes))
     header = in_ole.openstream("FileHeader").read()
     is_compressed = (header[36] & 1) == 1
@@ -780,6 +795,7 @@ def _hwp_to_exact_layout_docx(hwp_bytes: bytes, resume_data: dict) -> bytes:
     return fill_native_docx_inplace(buf.getvalue(), resume_data)
 
 def fill_native_hwp_inplace(file_bytes: bytes, resume_data: dict) -> bytes:
+    _require_olefile()
     """HWPTAG_PARA_LINE_SEG(태그 69)를 제거하여 한글 뷰어가 줄바꿈을 자동 재계산하도록 한 정상 .hwp를 생성합니다."""
     in_ole = olefile.OleFileIO(io.BytesIO(file_bytes))
     header = in_ole.openstream("FileHeader").read()
@@ -881,6 +897,7 @@ def fill_native_hwp_inplace(file_bytes: bytes, resume_data: dict) -> bytes:
 
     return _rebuild_ole2_with_updated_streams(file_bytes, updated_streams)
 def _rebuild_ole2_with_updated_streams(orig_bytes: bytes, updated_streams: dict[str, bytes]) -> bytes:
+    _require_olefile()
     """원본 OLE2(.hwp)의 스트림 크기가 커져도 FileHeader(256B)와 섹터(FAT)를 정확히 유지해 정상 .hwp로 조립합니다."""
     ole = olefile.OleFileIO(io.BytesIO(orig_bytes))
     sector_size = ole.sector_size

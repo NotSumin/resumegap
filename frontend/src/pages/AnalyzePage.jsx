@@ -33,7 +33,7 @@ const STATUS_BADGE = {
   },
 };
 
-export default function AnalyzePage() {
+export default function AnalyzePage({ user, onLogin }) {
   const [openSections, setOpenSections] = useState({
     official: false,
     external: false,
@@ -90,6 +90,13 @@ export default function AnalyzePage() {
   const [loadingStep, setLoadingStep] = useState(0);
   const [errorMsg, setErrorMsg] = useState('');
 
+  const requireMemberForAnalysis = () => {
+    if (user?.id) return true;
+    setErrorMsg('AI 분석은 로그인 후 이용할 수 있습니다.');
+    onLogin?.();
+    return false;
+  };
+
   const addSkill = (e) => {
     if (e.key === 'Enter' && newSkill.trim()) {
       e.preventDefault();
@@ -102,6 +109,7 @@ export default function AnalyzePage() {
 
   // PDF 파일 또는 텍스트에서 기술 스택·강점·보완점 자동 추출
   const extractResumeFromSource = async ({ file = null, text = '' }) => {
+    if (!requireMemberForAnalysis()) return;
     setIsExtractingResume(true);
     setErrorMsg('');
 
@@ -149,15 +157,16 @@ export default function AnalyzePage() {
 
   // 직접 입력 탭에서 입력 후 1.2초 멈추면 자동으로 기술 스택 추출
   useEffect(() => {
-    if (inputTab !== 'text' || resumeText.trim().length < 20) return;
+    if (!user?.id || inputTab !== 'text' || resumeText.trim().length < 20) return;
     const timer = setTimeout(() => {
       extractResumeFromSource({ text: resumeText.trim() });
     }, 1200);
     return () => clearTimeout(timer);
-  }, [resumeText, inputTab]);
+  }, [resumeText, inputTab, user?.id]);
 
   // [연동 1] 공고 URL AI 분석 + 요구 조건별 즉시 매칭 미리보기
   const handleAnalyzeJobUrl = async () => {
+    if (!requireMemberForAnalysis()) return;
     if (!jobUrl.trim()) {
       setErrorMsg('분석할 채용 공고 URL을 입력해 주세요.');
       return;
@@ -237,6 +246,7 @@ export default function AnalyzePage() {
 
   // [연동 2] 최종 리포트 페이지로 이동
   const startAnalysis = async () => {
+    if (!requireMemberForAnalysis()) return;
     const effectiveContent = resumeText.trim() || summary.trim();
     if (!effectiveContent && skills.length === 0) {
       setErrorMsg('먼저 이력서 내용이나 보유 기술 스택을 입력해 주세요.');

@@ -32,8 +32,13 @@ function QuestionListChatbot({ expanded, onToggle, mode, job, resume, questions,
   }, [expanded, onToggle]);
   const modeLabel = MODES.find((item) => item.id === mode)?.label || MODES[0].label;
   const generalQuestions = Object.entries(QUESTION_BANK).flatMap(([modeId, prompts]) => prompts.map((prompt, index) => ({ id: `${modeId}-${index}`, prompt, category: MODES.find((item) => item.id === modeId)?.label || modeLabel })));
-  const questionList = personalized && questions?.length ? questions : generalQuestions;
   const promptFor = (item) => typeof item === 'string' ? item : item.prompt;
+  // 맞춤 질문 API가 5개만 반환해도 화면의 질문 수가 갑자기 줄지 않도록
+  // 일반 질문으로 보충해 항상 15개를 유지한다.
+  const personalizedQuestions = personalized && questions?.length ? questions : [];
+  const usedPrompts = new Set(personalizedQuestions.map(promptFor));
+  const fillerQuestions = generalQuestions.filter((item) => !usedPrompts.has(item.prompt));
+  const questionList = [...(personalizedQuestions.length ? personalizedQuestions : generalQuestions), ...fillerQuestions].slice(0, 15);
   const [openQuestionKey, setOpenQuestionKey] = useState(null);
   const guidanceFor = (item) => {
     const category = typeof item === 'string' ? modeLabel : item.category || modeLabel;
@@ -55,7 +60,7 @@ function QuestionListChatbot({ expanded, onToggle, mode, job, resume, questions,
       <button type="button" onClick={onToggle} aria-expanded={false} className="flex w-full shrink-0 items-center gap-3 px-3 py-2.5 text-left transition hover:bg-emerald-50/60">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-700 text-white"><ListOrdered className="h-4 w-4" /></span>
         <span className="min-w-0 flex-1"><b className="block text-sm font-extrabold text-slate-900">질문 목록</b></span>
-        <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-800">크게보기</span>
+        <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-100 px-2.5 py-1.5 text-xs font-extrabold text-emerald-900">{questionList.length}개 · 크게보기</span>
       </button>
       {showPreview && <ol aria-label="면접 질문 미리보기" className="grid min-h-0 flex-1 content-start gap-1 overflow-y-scroll px-3 pb-2.5">
         {questionList.map((item, index) => <li key={`${mode}-preview-${typeof item === 'string' ? index : item.id || index}`} className="flex min-w-0 items-start gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs leading-5 text-slate-700">
@@ -263,6 +268,7 @@ export default function InterviewPage({ user, onLogin }) {
   const [jobTitle, setJobTitle] = useState('');
   const [jobSourceUrl, setJobSourceUrl] = useState('');
   const [jobInfoFetched, setJobInfoFetched] = useState(false);
+  const [jobInfoClearedForUrl, setJobInfoClearedForUrl] = useState(false);
   const [jobDescription, setJobDescription] = useState('');
   const [questionPreview, setQuestionPreview] = useState(null);
   const [questionPreviewLoading, setQuestionPreviewLoading] = useState(false);
@@ -292,6 +298,7 @@ export default function InterviewPage({ user, onLogin }) {
   const selectedPreviewQuestions = questionPreview?.key === questionPreviewKey ? questionPreview.questions : null;
   const resume = resumes.find((item) => item.id === resumeId);
   const job = jobs.find((item) => item.id === jobId);
+  const showSelectedJobInfo = Boolean(job && !jobInfoClearedForUrl);
   const canStartInterview = Boolean(job && resume) && !listsLoading && !loading;
   const setupReason = (() => {
     if (listsLoading) return { title: '자료 목록을 불러오는 중이에요', detail: '공고와 이력서 목록이 준비되면 선택할 수 있습니다.', ready: false };
@@ -317,6 +324,14 @@ export default function InterviewPage({ user, onLogin }) {
   }, [isMember, stage]);
 
   useEffect(() => {
+    // 비회원은 저장 목록을 사용할 수 없으므로 회원용 목록 API를 호출하지 않는다.
+    // 이렇게 해야 백엔드가 잠시 준비되지 않은 상태에서도 첨부 화면이 오류 알림 없이 열린다.
+    if (!isMember) {
+      setJobs([]);
+      setResumes([]);
+      setListsLoading(false);
+      return undefined;
+    }
     let active = true;
     Promise.all([apiRequest('/jobs'), apiRequest('/resumes')])
       .then(([jobRecords, resumeRecords]) => {
@@ -343,7 +358,7 @@ export default function InterviewPage({ user, onLogin }) {
       })
       .finally(() => { if (active) setListsLoading(false); });
     return () => { active = false; };
-  }, [user?.id, interviewParams]);
+  }, [isMember, interviewParams]);
 
   useEffect(() => {
     if (interviewParams.get('autostart') !== '1' || autoStartConsumed.current || listsLoading || stage !== 'setup' || loading || !job || !resume) return;
@@ -476,6 +491,7 @@ export default function InterviewPage({ user, onLogin }) {
       setJobTitle(selectedJob.title || title.trim());
       setJobSourceUrl(selectedJob.source_url || sourceUrl || '');
       setJobDescription((selectedJob.description || description).slice(0, 5_000));
+      setJobInfoClearedForUrl(false);
       setNotice(isMember
         ? '공고를 회원 자료에 저장하고 선택했습니다. 회사 정보 카드에서 상세 내용을 확인할 수 있어요.'
         : '공고를 선택했습니다. 회사 정보 카드에서 상세 내용을 확인할 수 있어요. 비회원 자료는 저장되지 않습니다.');
@@ -537,6 +553,7 @@ export default function InterviewPage({ user, onLogin }) {
       setJobTitle(title);
       setJobDescription(description);
       setJobInfoFetched(true);
+      setJobInfoClearedForUrl(false);
       setJobSourceUrl('');
       await registerAttachedJob({
         company,
@@ -789,7 +806,7 @@ export default function InterviewPage({ user, onLogin }) {
   const renderMaterialsPanel = (memberMode) => {
     const jobUpload = <form onSubmit={(event) => void saveAttachedJob(event)} className="min-w-0 space-y-1.5">
       <p className="text-sm leading-5 text-slate-600">URL을 넣고 기업 정보를 불러오세요.</p>
-      <div className="grid min-w-0 grid-cols-1 gap-2"><input type="url" value={jobSourceUrl} onFocus={() => { setJobInfoFetched(false); setJobCompany(''); setJobTitle(''); setJobDescription(''); }} onChange={(event) => { setJobSourceUrl(event.target.value); setJobInfoFetched(false); }} maxLength={2000} placeholder="채용 공고 URL을 입력하세요" aria-label="채용 공고 URL" className="interview-matched-control h-12 min-h-12 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-3 text-base" /><button type="button" onClick={() => void fetchJobUrl()} disabled={jobParsingBusy || attachedJobBusy || !jobSourceUrl.trim()} aria-hidden={!jobSourceUrl.trim()} tabIndex={jobSourceUrl.trim() ? 0 : -1} className={`interview-matched-control w-full whitespace-normal break-words rounded-lg border border-emerald-200 bg-white px-3 py-2 text-center text-base font-bold text-emerald-800 disabled:opacity-50 ${jobSourceUrl.trim() ? 'visible' : 'invisible'}`}>{jobParsingBusy ? '불러오는 중…' : '기업 정보 불러오기'}</button><label title="채용 공고 파일(PDF, DOCX, TXT)에서 기업·직무 정보를 읽습니다" className="interview-matched-control flex min-w-0 w-full cursor-pointer flex-wrap items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-center text-base font-bold leading-5 text-slate-700 [overflow-wrap:anywhere] hover:bg-slate-100">{jobParsingBusy ? '파일 읽는 중…' : jobAttachment?.name || '공고 파일 불러오기'}<input type="file" accept=".pdf,.docx,.txt,application/pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" className="sr-only" disabled={jobParsingBusy || attachedJobBusy} onChange={(event) => void parseJobAttachment(event)} /></label></div>
+      <div className="grid min-w-0 grid-cols-1 gap-2"><input type="url" value={jobSourceUrl} onFocus={() => { setJobInfoFetched(false); setJobInfoClearedForUrl(true); setJobCompany(''); setJobTitle(''); setJobDescription(''); }} onChange={(event) => { setJobSourceUrl(event.target.value); setJobInfoFetched(false); setJobInfoClearedForUrl(true); }} maxLength={2000} placeholder="채용 공고 URL을 입력하세요" aria-label="채용 공고 URL" className="interview-matched-control h-12 min-h-12 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-3 text-base" /><button type="button" onClick={() => void fetchJobUrl()} disabled={jobParsingBusy || attachedJobBusy || !jobSourceUrl.trim()} aria-hidden={!jobSourceUrl.trim()} tabIndex={jobSourceUrl.trim() ? 0 : -1} className={`interview-matched-control w-full whitespace-normal break-words rounded-lg border border-emerald-200 bg-white px-3 py-2 text-center text-base font-bold text-emerald-800 disabled:opacity-50 ${jobSourceUrl.trim() ? 'visible' : 'invisible'}`}>{jobParsingBusy ? '불러오는 중…' : '기업 정보 불러오기'}</button><label title="채용 공고 파일(PDF, DOCX, TXT)에서 기업·직무 정보를 읽습니다" className="interview-matched-control flex min-w-0 w-full cursor-pointer flex-wrap items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-center text-base font-bold leading-5 text-slate-700 [overflow-wrap:anywhere] hover:bg-slate-100">{jobParsingBusy ? '파일 읽는 중…' : jobAttachment?.name || '공고 파일 불러오기'}<input type="file" accept=".pdf,.docx,.txt,application/pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" className="sr-only" disabled={jobParsingBusy || attachedJobBusy} onChange={(event) => void parseJobAttachment(event)} /></label></div>
       {jobDescription.trim() && !jobAttachment && !jobSourceUrl.trim() && !jobInfoFetched && <div className="flex justify-end"><button type="submit" disabled={attachedJobBusy || jobParsingBusy} className="rounded-lg bg-slate-800 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">{attachedJobBusy ? '공고 등록 중…' : '붙여 넣은 본문 등록'}</button></div>}
     </form>;
     const resumeUpload = <div className="min-w-0"><p className="min-h-10 whitespace-normal break-words text-sm leading-5 text-slate-600">마이페이지 등록 없이 이력서·자기소개서를 바로 첨부하세요. PDF·Word·Excel·한글 지원</p><label className="interview-matched-control mt-3 flex h-12 min-h-12 w-full min-w-0 cursor-pointer flex-wrap items-center justify-center rounded-lg border border-dashed border-emerald-300 bg-white px-3 py-3 text-center text-base font-bold leading-6 text-emerald-800 [overflow-wrap:anywhere] hover:bg-emerald-50"><FileText className="mr-1.5 h-4 w-4" />{attachedResumeBusy ? '이력서를 읽는 중…' : '이력서 파일 선택'}<input type="file" accept=".pdf,.docx,.xlsx,.xls,.hwp,.hwpx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" className="sr-only" disabled={attachedResumeBusy} onChange={(event) => void attachResumeFile(event)} /></label></div>;
@@ -863,7 +880,7 @@ export default function InterviewPage({ user, onLogin }) {
 
         </>}
       </div>
-      {stage === 'setup' && <section className="interview-process rounded-2xl border border-slate-200 bg-[#f6f8fb] p-2.5"><h3 className="flex items-center gap-1.5 text-xs font-extrabold text-slate-900"><Clock3 className="h-3.5 w-3.5 text-emerald-700" />진행 방식</h3><ol className="mt-1.5 grid grid-cols-3 gap-1.5">{[['질문에 답하기', '선택한 공고와 이력서 내용을 바탕으로 답해요.'], ['꼬리 질문 받기', '답변에서 역할·판단 근거를 더 확인해요.'], ['계속 이어가기', '직접 종료할 때까지 질문과 코칭이 이어져요.']].map(([title, text], index) => <li key={title} className="min-w-0 rounded-xl border border-slate-200/80 bg-white/80 p-1.5"><div className="flex items-center gap-1.5"><span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-[9px] font-black text-emerald-700">{index + 1}</span><p className="min-w-0 text-[10px] font-bold text-slate-800">{title}</p></div><p className="mt-1 text-[9px] leading-3.5 text-slate-500">{text}</p></li>)}</ol><p className="mt-1.5 rounded-lg bg-white px-2 py-1.5 text-[9px] leading-3.5 text-slate-500">답변을 저장하고 본인 역할과 결과 근거를 점검합니다.</p></section>}
+      {stage === 'setup' && <section className="interview-process rounded-2xl border border-emerald-200 bg-[#f1f8f4] p-3"><h3 className="flex items-center gap-2 text-base font-extrabold text-slate-900"><Clock3 className="h-4 w-4 text-emerald-700" />진행 방식</h3><ol className="mt-2 grid grid-cols-3 gap-2">{[['질문에 답하기', '선택한 공고와 이력서 내용을 바탕으로 답해요.'], ['꼬리 질문 받기', '답변에서 역할·판단 근거를 더 확인해요.'], ['계속 이어가기', '직접 종료할 때까지 질문과 코칭이 이어져요.']].map(([title, text], index) => <li key={title} className="min-w-0 rounded-xl border border-emerald-100 bg-white p-2.5"><div className="flex items-center gap-2"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-xs font-black text-emerald-800">{index + 1}</span><p className="min-w-0 text-sm font-bold text-slate-900">{title}</p></div><p className="mt-1.5 text-xs leading-4 text-slate-600">{text}</p></li>)}</ol><p className="mt-2 rounded-lg bg-white px-3 py-2 text-xs leading-4 text-slate-600">답변을 저장하고 본인 역할과 결과 근거를 점검합니다.</p></section>}
 
       {notice && <div role="status" className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"><CircleHelp className="mt-0.5 h-4 w-4 shrink-0" /><span>{notice}</span><button type="button" className="ml-auto" onClick={() => setNotice('')} aria-label="안내 닫기"><X className="h-4 w-4" /></button></div>}
       {error && <div role="alert" className="flex items-start justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"><span>{error}</span><button type="button" className="shrink-0" onClick={() => setError('')} aria-label="오류 닫기"><X className="h-4 w-4" /></button></div>}
@@ -881,17 +898,17 @@ export default function InterviewPage({ user, onLogin }) {
           <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900"><BriefcaseBusiness className="h-4 w-4 text-emerald-700" />회사 정보</h2>
           <div className="mt-2 flex min-h-0 flex-1 flex-col pr-1">
             <dl className="shrink-0 space-y-3">
-              <div className="min-w-0"><dt className="text-sm font-semibold text-slate-500">회사명</dt><dd className="mt-1 min-h-6 break-words text-base font-bold leading-6 text-slate-800">{jobParsingBusy ? '불러오는 중…' : jobInfoFetched ? jobCompany || '' : ''}</dd></div>
-              <div className="min-w-0"><dt className="text-sm font-semibold text-slate-500">모집 직무</dt><dd className="mt-1 min-h-6 break-words text-base font-bold leading-6 text-slate-800">{jobParsingBusy ? '불러오는 중…' : jobInfoFetched ? jobTitle || '' : ''}</dd></div>
+              <div className="min-w-0"><dt className="text-sm font-semibold text-slate-500">회사명</dt><dd className={`mt-1 min-h-6 break-words leading-6 ${jobParsingBusy || jobInfoFetched || showSelectedJobInfo ? 'text-base font-bold text-slate-800' : 'text-sm font-medium text-slate-400'}`}>{jobParsingBusy ? '불러오는 중…' : jobInfoFetched ? jobCompany || '기업 정보를 확인할 수 없습니다.' : showSelectedJobInfo ? job.company || '기업 정보를 확인할 수 없습니다.' : '기업정보 불러오기 후 표시됩니다.'}</dd></div>
+              <div className="min-w-0"><dt className="text-sm font-semibold text-slate-500">모집 직무</dt><dd className={`mt-1 min-h-6 break-words leading-6 ${jobParsingBusy || jobInfoFetched || showSelectedJobInfo ? 'text-base font-bold text-slate-800' : 'text-sm font-medium text-slate-400'}`}>{jobParsingBusy ? '불러오는 중…' : jobInfoFetched ? jobTitle || '모집 직무를 확인할 수 없습니다.' : showSelectedJobInfo ? job.title || '모집 직무를 확인할 수 없습니다.' : '기업정보 불러오기 후 표시됩니다.'}</dd></div>
             </dl>
             <div className="mt-3 grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
               <p className="text-sm font-semibold leading-5 text-slate-500">공고 내용</p>
               <div className="min-h-0 overflow-y-auto overscroll-contain break-words rounded-lg border border-slate-100 bg-slate-50 p-3">
                 {jobParsingBusy
                   ? <p className="text-sm leading-6 text-slate-500">공고 내용을 불러오고 있어요…</p>
-                  : jobInfoFetched && jobDescription
-                    ? <JobDescriptionText text={jobDescription} />
-                    : null}
+                  : (jobInfoFetched && jobDescription) || (showSelectedJobInfo && job?.description)
+                    ? <JobDescriptionText text={jobInfoFetched ? jobDescription : job.description} />
+                    : <p className="text-sm leading-6 text-slate-400">공고 내용이 여기에 표시됩니다.</p>}
               </div>
             </div>
           </div>

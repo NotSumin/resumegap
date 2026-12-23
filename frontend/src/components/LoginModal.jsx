@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowRight, Lock, Mail, UserRound, X } from 'lucide-react';
 import { apiRequest } from '../api.js';
 
@@ -11,6 +11,14 @@ export default function LoginModal({ isOpen, onClose, onAuthenticated }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  useEffect(() => {
+    if (!isOpen) {
+      setMode('login');
+      setError('');
+      setNotice('');
+    }
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const submit = async (event) => {

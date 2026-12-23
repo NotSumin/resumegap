@@ -169,7 +169,7 @@ function NavLayout({ children, toast, user, onOpenLogin, onLogout }) {
         </div>
       </header>
 
-      <main className={`${isHome ? 'w-full' : 'max-w-7xl mx-auto px-4 md:px-6 pt-40 pb-8'} print:p-0`} style={isInterview ? { paddingTop: 'calc(var(--main-navigation-height, 100px) + 12px)', paddingBottom: 0 } : undefined}>
+      <main className={`${isHome ? 'w-full' : 'max-w-7xl mx-auto px-4 md:px-6 pt-40 pb-8'} print:p-0`} style={isInterview ? { paddingTop: '10rem', paddingBottom: 0 } : undefined}>
         {children}
       </main>
 
@@ -317,7 +317,7 @@ function AppContent() {
             <Route path="/mypage" element={authLoading ? <div className="account-loading">계정 정보를 확인하고 있어요…</div> : user ? <MyPage user={user} onUserUpdate={setUser} onReauth={handleReauth} /> : authError && getAccessToken() ? <div className="account-loading" role="alert"><p>{authError}</p><button type="button" className="button button-primary button-small" onClick={() => { setAuthError(''); setAuthLoading(true); setAuthRetryKey((current) => current + 1); }}>다시 확인</button></div> : <Navigate to="/" replace />} />
             <Route path="/resume-builder" element={<ResumeBuilderPage />} />
             <Route path="/cover-letter" element={<CoverLetterPage />} />
-            <Route path="/analyze" element={<AnalyzePage />} />
+            <Route path="/analyze" element={<AnalyzePage user={user} onLogin={() => setIsLoginOpen(true)} />} />
             <Route path="/feedback" element={<FeedbackPage user={user} authLoading={authLoading} onLogin={() => setIsLoginOpen(true)} />} />
             <Route path="/report/:id" element={<ReportPage />} />
             <Route path="/interview" element={<InterviewPage user={user} onLogin={() => setIsLoginOpen(true)} />} />
