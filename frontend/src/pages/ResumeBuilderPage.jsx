@@ -235,7 +235,7 @@ export default function ResumeBuilderPage() {
 
     const lowerName = file.name.toLowerCase();
     if (lowerName.endsWith('.hwp') || lowerName.endsWith('.hwpx')) {
-      showToast('한컴오피스(.hwp, .hwpx) 양식은 지원하지 않습니다. 워드(.docx) 또는 엑셀(.xlsx) 양식을 첨부해 주세요.');
+      showToast('한컴오피스(.hwp, .hwpx) 양식은 지원하지 않습니다. 워드(.docx, .doc) 또는 엑셀(.xlsx) 양식을 첨부해 주세요.');
       e.target.value = '';
       return;
     }
@@ -872,6 +872,16 @@ export default function ResumeBuilderPage() {
     }));
   };
 
+  const moveArrayItem = (field, idx, direction) => {
+    setForm((prev) => {
+      const arr = [...prev[field]];
+      const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+      if (targetIdx < 0 || targetIdx >= arr.length) return prev;
+      [arr[idx], arr[targetIdx]] = [arr[targetIdx], arr[idx]];
+      return { ...prev, [field]: arr };
+    });
+  };
+
   const computedAge = calcKoreanAge(form.profile.birth);
   return (
     <div className="space-y-6 pb-16 print:pb-0 print:space-y-0">
@@ -907,7 +917,7 @@ export default function ResumeBuilderPage() {
         </div>
       )}
 
-      <input ref={fileInputRef} type="file" accept=".pdf,.hwp,.hwpx,.xlsx,.xls,.docx" onChange={handleFileExtract} className="hidden" />
+      <input ref={fileInputRef} type="file" accept=".pdf,.hwp,.hwpx,.xlsx,.xls,.docx,.doc" onChange={handleFileExtract} className="hidden" />
       <input ref={customTemplateInputRef} type="file" accept="*/*" onChange={handleCustomTemplateUpload} className="hidden" />
 
       {/* 상단 제목 및 버튼 영역 (내 컴퓨터에 저장 바로 아래 가로 구분선 적용) */}
@@ -984,7 +994,7 @@ export default function ResumeBuilderPage() {
           <div className="lg:col-span-6 bg-[#e3f0e5] rounded-2xl border-2 border-dashed border-[#2f6f44] p-4 flex flex-col justify-between gap-2.5">
             <div>
               <p className="text-xs font-black text-[#162419]">이력서 및 기업 양식 첨부</p>
-              <p className="text-[11px] text-[#2f6f44] mt-0.5">.xlsx, .docx을 지원합니다. (.hwp 미지원) </p>
+              <p className="text-[11px] text-[#2f6f44] mt-0.5">.xlsx, .docx, .doc을 지원합니다. (.hwp 미지원) </p>
             </div>
             <div className="flex items-center gap-2">
               <button
@@ -1285,9 +1295,13 @@ export default function ResumeBuilderPage() {
                           </select>
                           <ChevronDown className="w-4 h-4 text-[#546657] pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2" />
                         </div>
-                        <button type="button" onClick={() => removeArrayItem('educations', idx)} className="p-2 text-rose-500 hover:bg-rose-50 rounded-xl shrink-0 cursor-pointer" title="삭제">
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button type="button" onClick={() => moveArrayItem('educations', idx, 'up')} className="p-1 text-[#546657] hover:bg-[#e3f0e5] rounded-lg cursor-pointer" title="위로 이동" disabled={idx === 0}>▲</button>
+                          <button type="button" onClick={() => moveArrayItem('educations', idx, 'down')} className="p-1 text-[#546657] hover:bg-[#e3f0e5] rounded-lg cursor-pointer" title="아래로 이동" disabled={idx === form.educations.length - 1}>▼</button>
+                          <button type="button" onClick={() => removeArrayItem('educations', idx)} className="p-2 text-rose-500 hover:bg-rose-50 rounded-xl shrink-0 cursor-pointer" title="삭제">
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -1345,9 +1359,13 @@ export default function ResumeBuilderPage() {
                         <input value={car.role} onChange={(e) => updateArrayItem('careers', idx, 'role', e.target.value)} placeholder="직위 / 담당역할" className="w-full min-w-0 p-2.5 bg-white" />
                         <input value={car.period} onChange={(e) => updateArrayItem('careers', idx, 'period', e.target.value)} placeholder="2020.01 ~ 2022.07" className="w-full min-w-0 p-2.5 bg-white" />
                       </div>
-                      <button type="button" onClick={() => removeArrayItem('careers', idx)} className="p-2 text-rose-500 hover:bg-rose-50 rounded-xl shrink-0 cursor-pointer" title="삭제">
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button type="button" onClick={() => moveArrayItem('careers', idx, 'up')} className="p-1 text-[#546657] hover:bg-[#e3f0e5] rounded-lg cursor-pointer" title="위로 이동" disabled={idx === 0}>▲</button>
+                        <button type="button" onClick={() => moveArrayItem('careers', idx, 'down')} className="p-1 text-[#546657] hover:bg-[#e3f0e5] rounded-lg cursor-pointer" title="아래로 이동" disabled={idx === form.careers.length - 1}>▼</button>
+                        <button type="button" onClick={() => removeArrayItem('careers', idx)} className="p-2 text-rose-500 hover:bg-rose-50 rounded-xl shrink-0 cursor-pointer" title="삭제">
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
                     <textarea rows={2} value={car.duties} onChange={(e) => updateArrayItem('careers', idx, 'duties', e.target.value)} placeholder="담당업무 및 정량적 성과 (예: 생산 라인 불량률 18% 감소)" className="w-full min-w-0 p-2.5 bg-white" />
                   </div>
@@ -1394,9 +1412,13 @@ export default function ResumeBuilderPage() {
                         <input value={act.title} onChange={(e) => updateArrayItem('activities', idx, 'title', e.target.value)} placeholder="활동명 / 교육과정명" className="w-full min-w-0 p-2.5 bg-white" />
                         <input value={act.org} onChange={(e) => updateArrayItem('activities', idx, 'org', e.target.value)} placeholder="주관 기관명" className="w-full min-w-0 p-2.5 bg-white" />
                       </div>
-                      <button type="button" onClick={() => removeArrayItem('activities', idx)} className="p-2 text-rose-500 hover:bg-rose-50 rounded-xl shrink-0 cursor-pointer" title="삭제">
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button type="button" onClick={() => moveArrayItem('activities', idx, 'up')} className="p-1 text-[#546657] hover:bg-[#e3f0e5] rounded-lg cursor-pointer" title="위로 이동" disabled={idx === 0}>▲</button>
+                        <button type="button" onClick={() => moveArrayItem('activities', idx, 'down')} className="p-1 text-[#546657] hover:bg-[#e3f0e5] rounded-lg cursor-pointer" title="아래로 이동" disabled={idx === form.activities.length - 1}>▼</button>
+                        <button type="button" onClick={() => removeArrayItem('activities', idx)} className="p-2 text-rose-500 hover:bg-rose-50 rounded-xl shrink-0 cursor-pointer" title="삭제">
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
                     <input value={act.content} onChange={(e) => updateArrayItem('activities', idx, 'content', e.target.value)} placeholder="교육 내용 및 주요 수행 역할" className="w-full min-w-0 p-2.5 bg-white" />
                   </div>
@@ -1454,9 +1476,13 @@ export default function ResumeBuilderPage() {
                         <label className="block text-[11px] font-bold text-[#546657] mb-1">발행기관</label>
                         <div className="flex items-center gap-1.5 min-w-0">
                           <input value={cert.issuer} onChange={(e) => updateArrayItem('certificates', idx, 'issuer', e.target.value)} placeholder="예: 한국산업인력공단" className="flex-1 min-w-0 p-2.5 bg-white" />
-                          <button type="button" onClick={() => removeArrayItem('certificates', idx)} className="p-2 text-rose-500 hover:bg-rose-50 rounded-xl shrink-0 cursor-pointer" title="삭제">
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button type="button" onClick={() => moveArrayItem('certificates', idx, 'up')} className="p-1 text-[#546657] hover:bg-[#e3f0e5] rounded-lg cursor-pointer" title="위로 이동" disabled={idx === 0}>▲</button>
+                        <button type="button" onClick={() => moveArrayItem('certificates', idx, 'down')} className="p-1 text-[#546657] hover:bg-[#e3f0e5] rounded-lg cursor-pointer" title="아래로 이동" disabled={idx === form.certificates.length - 1}>▼</button>
+                        <button type="button" onClick={() => removeArrayItem('certificates', idx)} className="p-2 text-rose-500 hover:bg-rose-50 rounded-xl shrink-0 cursor-pointer" title="삭제">
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                         </div>
                       </div>
                     </div>

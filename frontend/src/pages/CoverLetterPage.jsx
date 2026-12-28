@@ -1012,7 +1012,7 @@ export default function CoverLetterPage() {
               </span>
               <input
                 type="file"
-                accept=".xlsx,.docx,.txt"
+                accept=".xlsx,.docx,.doc,.txt"
                 disabled={isParsing}
                 onChange={handleFileUpload}
                 className="hidden"
