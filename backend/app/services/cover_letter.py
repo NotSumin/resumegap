@@ -18,7 +18,7 @@ from app.schemas import (
     QuestionCheckItem,
 )
 
-ALLOWED_EXTENSIONS = (".xlsx", ".docx", ".txt")
+ALLOWED_EXTENSIONS = (".xlsx", ".docx", ".doc", ".txt")
 MAX_FILE_BYTES = 10 * 1024 * 1024  # 10MB
 
 
@@ -234,7 +234,7 @@ def extract_text_from_file(filename: str, raw_bytes: bytes) -> str:
     if not lower_name.endswith(ALLOWED_EXTENSIONS):
         raise HTTPException(
             status_code=400,
-            detail="지원하지 않는 파일 형식입니다. (.xlsx, .docx, .txt만 가능)",
+            detail="지원하지 않는 파일 형식입니다. (.xlsx, .docx, .doc, .txt만 가능)",
         )
     if not raw_bytes:
         raise HTTPException(status_code=400, detail="빈 파일입니다.")
@@ -258,6 +258,20 @@ def extract_text_from_file(filename: str, raw_bytes: bytes) -> str:
                 if cells:
                     parts.append(" | ".join(cells))
         return "\n".join(parts).strip()
+
+    if lower_name.endswith(".doc"):
+        try:
+            text = raw_bytes.decode("utf-8-sig", errors="ignore")
+        except Exception:
+            text = raw_bytes.decode("latin-1", errors="ignore")
+        import re as _re
+        text = _re.sub(r"<script[^>]*>.*?</script>", " ", text, flags=_re.DOTALL | _re.IGNORECASE)
+        text = _re.sub(r"<style[^>]*>.*?</style>", " ", text, flags=_re.DOTALL | _re.IGNORECASE)
+        text = _re.sub(r"<[^>]+>", " ", text)
+        text = _re.sub(r"\s+", " ", text).strip()
+        if text:
+            return text
+        raise HTTPException(status_code=400, detail="DOC 파일에서 텍스트를 추출할 수 없습니다.")
 
     if lower_name.endswith(".xlsx"):
         wb = load_workbook(io.BytesIO(raw_bytes), data_only=True)

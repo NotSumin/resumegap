@@ -581,6 +581,21 @@ def _extract_office_and_hwp(filename: str, file_bytes: bytes) -> tuple[str, str,
         meaningful = [l for l in lines if len(l) >= 2 and any("가" <= c <= "힣" for c in l)]
         return "\n".join(meaningful[:300]).strip(), "", []
 
+    if ext == ".doc":
+        try:
+            text = file_bytes.decode("utf-8-sig", errors="ignore")
+        except Exception:
+            text = file_bytes.decode("latin-1", errors="ignore")
+        # HTML 태그 제거
+        import re as _re
+        text = _re.sub(r"<script[^>]*>.*?</script>", " ", text, flags=_re.DOTALL | _re.IGNORECASE)
+        text = _re.sub(r"<style[^>]*>.*?</style>", " ", text, flags=_re.DOTALL | _re.IGNORECASE)
+        text = _re.sub(r"<[^>]+>", " ", text)
+        text = _re.sub(r"\s+", " ", text).strip()
+        if text:
+            return text, "", []
+        raise ValueError("DOC 파일에서 텍스트를 추출할 수 없습니다.")
+
     raise ValueError("지원하지 않는 파일 형식입니다.")
 
 
@@ -809,7 +824,7 @@ async def extract_resume_info(
 
     if file is not None and filename:
         ext = Path(filename).suffix.lower()
-        allowed_exts = {".pdf", ".hwp", ".hwpx", ".xlsx", ".xls", ".docx"}
+        allowed_exts = {".pdf", ".hwp", ".hwpx", ".xlsx", ".xls", ".docx", ".doc"}
         if ext not in allowed_exts:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
