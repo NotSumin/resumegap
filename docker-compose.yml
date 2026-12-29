@@ -1,5 +1,6 @@
 services:
   backend:
+    image: notsumin/goodvibe-backend:latest
     build: ./backend
     env_file:
       - path: ./backend/.env
@@ -16,6 +17,7 @@ services:
       - "8000:8000"
 
   frontend:
+    image: notsumin/goodvibe-frontend:latest
     build:
       context: ./frontend
       args:
