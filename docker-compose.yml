@@ -1,9 +1,9 @@
 services:
   backend:
     image: kwonilgoo/goodvibe-backend:latest
-    container_name: goodvibe-backend
+    build: ./backend
     env_file:
-      - path: ./.env
+      - path: ./backend/.env
         required: false
     environment:
       RESUMEGAP_DB_PATH: /data/resumegap.sqlite3
@@ -15,25 +15,27 @@ services:
       - resumegap_data:/data
     ports:
       - "8000:8000"
-    restart: unless-stopped
 
   frontend:
     image: kwonilgoo/goodvibe-frontend:latest
-    container_name: goodvibe-frontend
+    build:
+      context: ./frontend
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api}
+        VITE_ONLYOFFICE_URL: ${VITE_ONLYOFFICE_URL:-http://localhost:8080}
     depends_on:
       - backend
     ports:
       - "80:80"
-    restart: unless-stopped
 
   onlyoffice:
-    image: kwonilgoo/goodvibe-onlyoffice:latest
+    image: onlyoffice/documentserver:latest
     container_name: goodvibe-onlyoffice
     environment:
       JWT_ENABLED: "true"
       JWT_SECRET: ${ONLYOFFICE_JWT_SECRET:-dev-only-change-this-secret}
     ports:
-      - "8080:80"
+      - "127.0.0.1:8080:80"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
