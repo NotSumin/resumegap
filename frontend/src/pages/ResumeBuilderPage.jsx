@@ -1281,6 +1281,7 @@ export default function ResumeBuilderPage() {
                             <option value="졸업">졸업</option>
                             <option value="졸업예정">졸업예정</option>
                             <option value="재학">재학</option>
+                            <option value="중퇴">중퇴</option>
                             <option value="수료">수료</option>
                           </select>
                           <ChevronDown className="w-4 h-4 text-[#546657] pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2" />
