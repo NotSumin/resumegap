@@ -1,4 +1,5 @@
 import { apiRequest, apiUpload } from '../api.js';
+import { normalizeSkill } from '../utils/resumeSkills';
 
 const STORAGE_PREFIX = 'goodvibe_resumes_';
 
@@ -27,8 +28,9 @@ function maskResidentNumber(value = '') {
 
 export function toBackendPayload(form) {
   const skillsArr = (form.programSkills || [])
-    .filter((p) => p.name && p.name.trim())
-    .map((p) => `${p.name.trim()}(${p.level})`);
+    .map(normalizeSkill)
+    .filter((p) => p.name)
+    .map((p) => `${p.name}(${p.level})`);
 
   const education = (form.educations || [])
     .filter((e) => e.school && e.school.trim())
@@ -79,14 +81,14 @@ export function toBackendPayload(form) {
     .filter((cert) => cert.name && cert.name.trim())
     .map((cert) => ({
       name: cert.name.trim(),
-      issuer: cert.number ? `${cert.issuer || ''} (${cert.number})`.trim() : cert.issuer || '',
+      issuer: cert.issuer || '',
+      number: (cert.number || '').trim(),
       issued_at: cert.date || null,
     }));
 
   const m = form.military || {};
-  const militaryLine = m.status
-    ? `[병역] ${m.period || ''} | ${m.branch || ''} | ${m.specialty || ''} | ${m.rank || ''} | ${m.status}`
-    : '';
+  const fields = [m.period, m.branch, m.specialty, m.rank, m.status];
+  const militaryLine = fields.some(Boolean) ? `[병역] ${fields.join(' | ')}` : '';
 
   const profileLines = [
     form.profile?.targetCompany ? `[지원기업] ${form.profile.targetCompany}` : '',
@@ -103,7 +105,7 @@ export function toBackendPayload(form) {
     ...education.map((item) => `[학력] ${[formatPeriod(item.start_date, item.end_date), item.school, item.field_of_study, item.degree].filter(Boolean).join(' | ')}`),
     ...experience.map((item) => `[경력] ${[formatPeriod(item.start_date, item.end_date), item.company, item.role, item.description].filter(Boolean).join(' | ')}`),
     ...projects.map((item) => `[활동] ${[formatPeriod(item.start_date, item.end_date), item.name, item.organization, item.description].filter(Boolean).join(' | ')}`),
-    ...certifications.map((item) => `[자격증] ${[item.name, item.issued_at, item.issuer].filter(Boolean).join(' | ')}`),
+    ...certifications.map((item) => `[자격증] ${[item.name, item.issued_at, item.issuer, item.number].filter(Boolean).join(' | ')}`),
   ];
 
   return {
@@ -111,10 +113,23 @@ export function toBackendPayload(form) {
     headline: (form.title || form.profile?.targetRole || '표준 이력서').trim(),
     summary: (form.summary || '').trim(),
     content: [...profileLines, ...structuredLines].join('\n').slice(0, 20_000),
+    photo: form.profile?.photo || '',
     skills: skillsArr,
     sections: { education, experience, projects, certifications },
   };
 }
+export function readCertificate(cert) {
+  const issuer = cert.issuer || '';
+  // Older records stored the number in parentheses after the issuer.
+  const legacy = cert.number == null && issuer.match(/(?:^|\s)\(([^()]*\d[^()]*)\)\s*$/);
+  return {
+    name: cert.name || '',
+    date: cert.issued_at || '',
+    number: legacy ? legacy[1] : cert.number || '',
+    issuer: legacy ? issuer.slice(0, legacy.index).trim() : issuer,
+  };
+}
+
 export function fromBackendRecord(rec) {
   const sec = rec.sections || {};
   const content = rec.content || '';
@@ -144,21 +159,13 @@ export function fromBackendRecord(rec) {
     org: p.organization || '',
   }));
 
-  const certificates = (sec.certifications || []).map((cert) => ({
-    name: cert.name || '',
-    date: cert.issued_at || '',
-    number: '',
-    issuer: cert.issuer || '',
-  }));
+  const certificates = (sec.certifications || []).map(readCertificate);
 
   const militaryMatch = content.match(/^\[병역\]\s*(.*)$/m);
   const militaryFields = militaryMatch
     ? militaryMatch[1].split('|').map((field) => field.trim())
     : [];
-  const programSkills = (rec.skills || []).map((s) => {
-    const m = s.match(/^(.+?)\((상|중|하)\)$/);
-    return m ? { name: m[1], level: m[2] } : { name: s, level: '중' };
-  });
+  const programSkills = (rec.skills || []).map(normalizeSkill);
 
   return {
     id: rec.id,
@@ -171,7 +178,7 @@ export function fromBackendRecord(rec) {
       address: extractTag('주소'),
       targetCompany: extractTag('지원기업'),
       targetRole: extractTag('희망직무') || rec.headline || '',
-      photo: '',
+      photo: rec.photo || '',
     },
     educations: educations.length ? educations : [{ school: '', major: '', period: '', status: '졸업' }],
     careers: careers.length ? careers : [{ company: '', role: '', period: '', duties: '' }],
@@ -182,7 +189,7 @@ export function fromBackendRecord(rec) {
       branch: militaryFields[1] || '',
       specialty: militaryFields[2] || '',
       rank: militaryFields[3] || '',
-      status: militaryFields[4] || '군필',
+      status: militaryFields[4] || '',
     },
     programSkills: programSkills.length ? programSkills : [{ name: '', level: '중' }],
     summary: rec.summary || '',
@@ -241,6 +248,7 @@ export async function suggestResumeTitlesApi(form) {
 
 export async function diagnoseResumeApi(form) {
   const payload = toBackendPayload(form);
+  delete payload.photo;
   return apiRequest('/resumes/diagnose', { method: 'POST', body: payload });
 }
 

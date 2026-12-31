@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { apiRequest } from '../api'
+import { readCertificate } from '../api/resumeApi'
+import { normalizeSkill } from '../utils/resumeSkills'
+import { printWindowContent } from '../utils/printWindow'
 import Icon from '../Icons.jsx'
 import { deduplicateJobs } from '../utils/jobDuplicates.js'
 
@@ -78,6 +81,9 @@ function SectionHeading({ eyebrow, title, description, action }) {
 function printDocumentPreview() {
   const paper = document.querySelector('.document-preview-body .resume-template-paper, .document-preview-body .cover-letter-template-paper, .mypage-content .resume-template-paper, .mypage-content .cover-letter-template-paper')
   if (!paper) return
+  if (paper.matches('.resume-template-paper')) {
+    return printWindowContent(paper.outerHTML, '이력서 인쇄')
+  }
   const printWindow = window.open('', '_blank', 'width=900,height=1000')
   if (!printWindow) return
   const styles = [...document.querySelectorAll('link[rel="stylesheet"], style')].map((node) => node.outerHTML).join('\n')
@@ -395,13 +401,13 @@ function ResumeTableSection({ title, columns, rows }) {
   )
 }
 
-function ResumeDetails({ resume }) {
+export function ResumeDetails({ resume }) {
   const sections = resume.sections || {}
   const education = sections.education || []
   const experience = sections.experience || []
   const trainingAndActivities = [...(sections.training || []), ...(sections.activities || []), ...(sections.projects || [])]
-  const certificates = sections.certifications || []
-  const skills = resume.skills || []
+  const certificates = (sections.certifications || []).map(readCertificate)
+  const skills = (resume.skills || []).map(normalizeSkill)
   const military = readResumeTag(resume.content, '병역').split('|').map((value) => value.trim())
   const targetCompany = readResumeTag(resume.content, '지원기업')
   const targetRole = readResumeTag(resume.content, '희망직무') || resume.headline
@@ -411,7 +417,12 @@ function ResumeDetails({ resume }) {
     email: readResumeTag(resume.content, '이메일'),
     address: readResumeTag(resume.content, '주소'),
   }
-  const skillRows = Array.from({ length: Math.ceil(skills.length / 2) }, (_, index) => [skills[index * 2], '중', skills[index * 2 + 1], skills[index * 2 + 1] ? '중' : '-'])
+  const skillRows = []
+  for (let i = 0; i < skills.length; i += 2) {
+    const left = skills[i]
+    const right = skills[i + 1]
+    skillRows.push([left.name, left.level, right?.name, right?.level])
+  }
   const dateRange = (entry) => [entry.start_date, entry.end_date].filter(Boolean).join(' ~ ')
 
   return (
@@ -419,7 +430,12 @@ function ResumeDetails({ resume }) {
       <header className="resume-template-heading"><h2>이 력 서</h2><p>지원 업체 및 분야 : {targetCompany || targetRole || '-'}</p></header>
       <table className="resume-template-contact">
         <tbody>
-          <tr><th>이 름</th><td>{resume.name || '-'}</td><th>생년월일</th><td>{contact.birth || '-'}</td></tr>
+          <tr>
+            {resume.photo && <td rowSpan={3} style={{ width: '104px' }}>
+              <img src={resume.photo} alt="증명사진" style={{ width: '87px', height: '116px', objectFit: 'cover', margin: 'auto', display: 'block' }} />
+            </td>}
+            <th>이 름</th><td>{resume.name || '-'}</td><th>생년월일</th><td>{contact.birth || '-'}</td>
+          </tr>
           <tr><th>휴대폰</th><td>{contact.phone || '-'}</td><th>E-mail</th><td>{contact.email || '-'}</td></tr>
           <tr><th>주 소</th><td colSpan="3">{contact.address || '-'}</td></tr>
         </tbody>
@@ -427,7 +443,7 @@ function ResumeDetails({ resume }) {
       <ResumeTableSection title="학력사항" columns={['재학기간', '학교명', '전공', '졸업구분']} rows={education.map((entry) => [dateRange(entry), entry.school, entry.field_of_study, entry.degree])} />
       <ResumeTableSection title="경력사항" columns={['근무기간', '회사명', '직위', '담당 업무']} rows={experience.map((entry) => [dateRange(entry), entry.company, entry.role, entry.description])} />
       <ResumeTableSection title="대외 활동 및 교육사항" columns={['교육기간', '교육명', '교육내용', '교육기관']} rows={trainingAndActivities.map((entry) => [dateRange(entry), entry.name, entry.description, entry.institution || entry.organization])} />
-      <ResumeTableSection title="자격증 및 수상경력" columns={['자격증명', '취득일', '자격증 번호', '발행기관']} rows={certificates.map((entry) => [entry.name, entry.issued_at, '', entry.issuer])} />
+      <ResumeTableSection title="자격증 및 수상경력" columns={['자격증명', '취득일', '자격증 번호', '발행기관']} rows={certificates.map((entry) => [entry.name, entry.date, entry.number, entry.issuer])} />
       {military.length > 1 && <ResumeTableSection title="병역사항" columns={['복무기간', '군별', '병과', '계급', '전역유무']} rows={[[...military.slice(0, 4), military[4] || '']]} />}
       <ResumeTableSection title="프로그램 활용 능력" columns={['프로그램명', '수준', '프로그램명', '수준']} rows={skillRows} />
       {resume.summary && <section className="resume-template-summary"><b>[핵심 역량 요약]</b><p>{resume.summary}</p></section>}

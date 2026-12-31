@@ -29,6 +29,7 @@ class RequestModel(BaseModel):
 
 
 class ResumeCreate(RequestModel):
+    photo: str = Field(default="", max_length=500_000)
     name: str = Field(min_length=1, max_length=100, description="지원자 이름")
     headline: str = Field(default="", max_length=200, description="이력서 제목 또는 희망 직무")
     summary: str = Field(default="", max_length=2_000, description="이력서 요약")
@@ -90,6 +91,7 @@ class ProjectEntry(RequestModel):
 
 
 class CertificationEntry(RequestModel):
+    number: str | None = Field(default=None, max_length=150)
     name: str = Field(min_length=1, max_length=150)
     issuer: str = Field(default="", max_length=150)
     issued_at: str | None = Field(default=None, max_length=40)
@@ -130,6 +132,7 @@ class ResumeResponse(ResumeCreate):
 
 
 class ResumeUpdate(RequestModel):
+    photo: str = Field(default="", max_length=500_000)
     name: str | None = Field(default=None, min_length=1, max_length=100)
     headline: str | None = Field(default=None, max_length=200)
     summary: str | None = Field(default=None, max_length=2_000)

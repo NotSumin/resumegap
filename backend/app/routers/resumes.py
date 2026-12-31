@@ -441,9 +441,9 @@ def _extract_portrait_photo(zf: zipfile.ZipFile) -> str:
     best_name = ""
     best_score = -999
     for name in sorted(candidates):
-        raw = zf.read(name)
-        if len(raw) > 3_500_000 or len(raw) < 1500:
+        if not 1500 <= zf.getinfo(name).file_size <= 3_500_000:
             continue
+        raw = zf.read(name)
         w, h = _get_image_dimensions(raw)
         score = 0
         if h > 0 and w > 0:
@@ -459,11 +459,10 @@ def _extract_portrait_photo(zf: zipfile.ZipFile) -> str:
         if score > best_score:
             best_score = score
             best_name = name
+            raw_img = raw
 
     if not best_name:
-        best_name = candidates[-1]
-
-    raw_img = zf.read(best_name)
+        return ""
     ext = Path(best_name).suffix.lower().lstrip(".")
     mime = "image/jpeg" if ext in {"jpg", "jpeg"} else f"image/{ext}"
     return f"data:{mime};base64,{base64.b64encode(raw_img).decode('ascii')}"
@@ -840,7 +839,7 @@ async def extract_resume_info(
             if ext == ".pdf":
                 raw_text, pdf_anchors = await asyncio.to_thread(_extract_pdf_text_and_anchors, file_bytes)
                 pdf_file_id = f"{uuid4()}.pdf"
-                (UPLOAD_DIR / pdf_file_id).write_bytes(file_bytes)
+                await asyncio.to_thread((UPLOAD_DIR / pdf_file_id).write_bytes, file_bytes)
             else:
                 raw_text, extracted_photo, xlsx_rows = await asyncio.to_thread(
                     _extract_office_and_hwp, filename, file_bytes
@@ -893,23 +892,24 @@ async def extract_resume_info(
             **structured,
         )
 
-    client = AsyncOpenAI(api_key=api_key, timeout=25.0)
     try:
-        response = await client.responses.parse(
-            model="gpt-6-luna",
-            reasoning={"effort": "low"},
-            input=[
-                {
-                    "role": "system",
-                    "content": (
-                        "당신은 한국어 이력서 구조화 파서입니다. 주어진 이력서 원문에서 항목을 추출하세요. "
-                        "학력(educations), 대외활동/교육(activities), 경력(careers), 자격증(certificates)을 빠짐없이 채우세요."
-                    ),
-                },
-                {"role": "user", "content": f"파일명: {filename}\n\n{raw_text[:15000]}"},
-            ],
-            text_format=ResumeExtractResponse,
-        )
+        async with AsyncOpenAI(api_key=api_key, timeout=35.0, max_retries=0) as client:
+            async with asyncio.timeout(40):
+                response = await client.responses.parse(
+                    model="gpt-6-luna",
+                    reasoning={"effort": "low"},
+                    input=[
+                        {
+                            "role": "system",
+                            "content": (
+                                "당신은 한국어 이력서 구조화 파서입니다. 주어진 이력서 원문에서 항목을 추출하세요. "
+                                "학력(educations), 대외활동/교육(activities), 경력(careers), 자격증(certificates)을 빠짐없이 채우세요."
+                            ),
+                        },
+                        {"role": "user", "content": f"파일명: {filename}\n\n{raw_text[:15000]}"},
+                    ],
+                    text_format=ResumeExtractResponse,
+                )
         parsed: ResumeExtractResponse = response.output_parsed
         if parsed is None:
             raise RuntimeError("AI returned an empty resume extraction response")
@@ -996,7 +996,7 @@ def create_resume(
         else guest_store.list_records("resumes", request.state.guest_id)
     )
     if incoming_key:
-        duplicate = next((record for record in existing_records if duplicate_key(record) == incoming_key), None)
+        duplicate = next((record for record in existing_records if record.get("photo", "") == payload.photo and duplicate_key(record) == incoming_key), None)
         if duplicate:
             response.status_code = status.HTTP_200_OK
             response.headers["X-Duplicate-Entry"] = "true"

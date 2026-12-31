@@ -20,7 +20,7 @@ Python 3.10 이상과 Node.js 22 이상이 필요합니다.
    .\.venv\Scripts\Activate.ps1
    pip install -r requirements.txt
    Copy-Item .env.example .env
-   uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+   uvicorn app.main:app --host 0.0.0.0 --port 8001 --reload
    ```
 
    `.env`에 사용할 OpenAI API 키를 설정합니다. 이 백엔드 명령은 `backend` 디렉터리에서 실행하고, 계속 켜 둡니다.
@@ -32,9 +32,9 @@ Python 3.10 이상과 Node.js 22 이상이 필요합니다.
    npm --prefix frontend run dev
    ```
 
-3. `http://localhost:5173`에서 앱을 사용하고, `http://localhost:8000/docs`에서 API 문서를 확인합니다.
+3. `http://localhost:5173`에서 앱을 사용하고, `http://localhost:8001/docs`에서 API 문서를 확인합니다.
 
-Vite는 `/api` 요청을 `http://localhost:8000`으로 프록시합니다. 개발 중에는 브라우저에 별도 API 주소를 넣지 않아도 됩니다.
+Vite는 `/api` 요청을 `http://localhost:8001`으로 프록시합니다. 개발 중에는 브라우저에 별도 API 주소를 넣지 않아도 됩니다.
 
 ## Docker Compose
 
