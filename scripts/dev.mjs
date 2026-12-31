@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const backend = path.join(root, 'backend');
-const healthUrl = 'http://127.0.0.1:8000/health';
+const healthUrl = 'http://127.0.0.1:8001/health';
 const pythonCheck = 'import fastapi, uvicorn, pypdf';
 const backendInstallCommand = process.platform === 'win32'
   ? 'py -3.12 -m pip install -r backend/requirements.txt'
@@ -178,15 +178,15 @@ process.on('SIGTERM', () => shutdown(0));
 
 async function main() {
   const existingVite = findExistingViteProcess();
-  if (existingVite) {
+  if (existingVite && await apiIsReady()) {
     const url = existingVite.urls?.local?.[0] || frontendUrl;
     console.log(`GoodVibe is already running at ${url} (Vite PID ${existingVite.pid}). Reusing the current servers.`);
     return;
   }
 
   if (!(await apiIsReady())) {
-    if (await portIsOpen(8000)) {
-      console.log('Port 8000 is already occupied. Not starting a second backend.');
+    if (await portIsOpen(8001)) {
+      throw new Error('Port 8001 is occupied and the ResumeGap API is unavailable.');
     } else {
       const python = findPython();
       if (!python) {
@@ -197,10 +197,10 @@ async function main() {
         return;
       }
 
-      console.log('Starting FastAPI backend on http://127.0.0.1:8000 ...');
+      console.log('Starting FastAPI backend on http://127.0.0.1:8001 ...');
       const api = spawnChild(
         python.command,
-        [...python.args, '-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', '8000'],
+        [...python.args, '-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', '8001'],
         { cwd: backend },
       );
 
@@ -212,7 +212,7 @@ async function main() {
       console.log('FastAPI is ready. Starting the frontend...');
     }
   } else {
-    console.log('FastAPI is already responding on port 8000. Starting the frontend...');
+    console.log('FastAPI is already responding on port 8001. Starting the frontend...');
   }
 
   if (await frontendIsReady() || await portIsOpen(5173)) {

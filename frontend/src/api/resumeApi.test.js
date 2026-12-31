@@ -34,6 +34,14 @@ describe('toBackendPayload', () => {
     expect(payload.content).toContain('[희망직무] 백엔드')
   })
 
+  it('round-trips a photo independently of the content length limit', () => {
+    const photo = 'data:image/jpeg;base64,' + 'A'.repeat(30000)
+    const payload = toBackendPayload({ ...baseForm, profile: { ...baseForm.profile, photo } })
+    expect(payload.content).not.toContain(photo)
+    expect(fromBackendRecord(payload).profile.photo).toBe(photo)
+    expect(fromBackendRecord({ ...payload, photo: undefined }).profile.photo).toBe('')
+  })
+
   it('filters out empty skills and entries', () => {
     const form = {
       ...baseForm,
@@ -52,6 +60,21 @@ describe('toBackendPayload', () => {
       profile: { ...baseForm.profile, targetRole: '' },
     }
     expect(toBackendPayload(form).headline).toBe('표준 이력서')
+  })
+
+  it('병역구분을 선택하지 않아도 복무 내역과 병과를 보존한다', () => {
+    const military = { ...baseForm.military, status: '' }
+    const saved = toBackendPayload({ ...baseForm, military })
+    expect(fromBackendRecord(saved).military).toEqual(military)
+    expect(fromBackendRecord({}).military.status).toBe('')
+    expect(fromBackendRecord(toBackendPayload(baseForm)).military).toEqual(baseForm.military)
+  })
+
+  it('기존 중복 수준을 제거하고 변경한 수준을 한 번만 저장한다', () => {
+    const form = fromBackendRecord({ skills: ['HTML (중)(중)', 'CAD (3D) (상)'] })
+    expect(form.programSkills).toEqual([{ name: 'HTML', level: '중' }, { name: 'CAD (3D)', level: '상' }])
+    form.programSkills[0] = { name: 'HTML (중)', level: '하' }
+    expect(toBackendPayload(form).skills).toEqual(['HTML(하)', 'CAD (3D)(상)'])
   })
 
   it('builds content with profile and structured sections', () => {

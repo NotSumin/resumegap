@@ -31,6 +31,7 @@ _TABLE_FIELDS = {
         "content",
         "skills",
         "sections",
+        "photo",
         "owner_id",
     ),
     "jobs": (
@@ -271,6 +272,7 @@ _TABLE_DDL = (
         summary TEXT NOT NULL,
         content TEXT NOT NULL DEFAULT '',
         skills TEXT NOT NULL,
+        photo TEXT NOT NULL DEFAULT '',
         sections TEXT NOT NULL DEFAULT '{}',
         owner_id TEXT
     )
@@ -641,7 +643,7 @@ def _encode_values(table: str, record: dict[str, Any]) -> tuple[Any, ...]:
         else record.get(
             field,
             ""
-            if field in {"cover_letter_title", "cover_letter_group_id"}
+            if field in {"cover_letter_title", "cover_letter_group_id", "photo"}
             else False
             if field == "completed"
             else None,
@@ -720,7 +722,7 @@ def get_resume(
 def update_resume(
     resume_id: str, owner_id: str | None, changes: dict[str, Any]
 ) -> dict[str, Any] | None:
-    allowed_fields = {"name", "headline", "summary", "content", "skills", "sections"}
+    allowed_fields = {"name", "headline", "summary", "content", "skills", "sections", "photo"}
     if not changes or not changes.keys() <= allowed_fields:
         return None
     assignments = ", ".join(f"{column} = ?" for column in changes)

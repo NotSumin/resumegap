@@ -1,3 +1,4 @@
+import { apiUrl } from './api';
 import { useState, useRef, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -162,10 +163,7 @@ export default function HomePage({ onOpenLogin }) {
 
     const loadOverview = async () => {
       try {
-        let res = await fetch(`http://localhost:8000/api/stats/overview?track=${track}&path=/`);
-        if (res.status === 404) {
-          res = await fetch(`http://localhost:8000/stats/overview?track=${track}&path=/`);
-        }
+        const res = await fetch(apiUrl(`/stats/overview?track=${track}&path=/`));
         if (!res.ok) throw new Error('코칭 내역 집계 조회 실패');
         if (track === 1) sessionStorage.setItem(visitKey, '1');
         const data = await res.json();

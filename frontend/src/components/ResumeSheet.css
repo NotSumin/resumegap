@@ -1,0 +1,69 @@
+.resume-frame {
+  max-width: 210mm;
+  margin-inline: auto;
+  overflow: hidden;
+  box-shadow: 0 1px 5px #16241920;
+}
+#resume-a4-sheet {
+  position: relative;
+  width: 210mm;
+  height: 297mm;
+  box-sizing: border-box;
+  padding: 10mm 11mm;
+  overflow: hidden;
+  transform-origin: top left;
+  background: white;
+  color: #1c1917;
+  font: 11px/1.32 'Malgun Gothic', sans-serif;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  print-color-adjust: exact;
+}
+.resume-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+  transform-origin: top center;
+}
+#resume-a4-sheet h1 { font-size: 22px; line-height: 1.25; }
+#resume-a4-sheet h2 { font-size: 11px; margin: 0 0 3px; }
+#resume-a4-sheet table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font: inherit;
+}
+#resume-a4-sheet tr { height: 21px; }
+#resume-a4-sheet :is(td, th) {
+  padding: 3px 5px;
+  vertical-align: middle;
+  line-height: 1.32;
+  letter-spacing: normal;
+}
+#resume-a4-sheet th { text-align: center; }
+#resume-a4-sheet .resume-dense { gap: 6px; font-size: 10px; }
+#resume-a4-sheet .resume-dense tr { height: 18px; }
+#resume-a4-sheet .resume-dense :is(td, th) { padding-block: 2px; line-height: 1.2; }
+#resume-a4-sheet .resume-dates tbody td:first-child {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+#resume-a4-sheet .resume-number {
+  text-align: center;
+  font: 11px/1.32 Consolas, 'Courier New', monospace;
+  font-variant-numeric: tabular-nums;
+}
+@media print {
+  html:has(#resume-a4-sheet), body:has(#resume-a4-sheet) {
+    margin: 0 !important;
+    padding: 0 !important;
+    min-height: 0 !important;
+    background: white !important;
+  }
+  body:has(#resume-a4-sheet) :has(#resume-a4-sheet) { display: contents !important; }
+  body:has(#resume-a4-sheet) :is(#resume-a4-sheet, #resume-a4-sheet *) { visibility: visible !important; }
+  body:has(#resume-a4-sheet) > :not(:has(#resume-a4-sheet), #resume-a4-sheet),
+  body:has(#resume-a4-sheet) :has(#resume-a4-sheet) > :not(:has(#resume-a4-sheet), #resume-a4-sheet) { display: none !important; }
+  #resume-a4-sheet { transform: none !important; page: resume; }
+  @page resume { size: A4 portrait; margin: 0; }
+}
