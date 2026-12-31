@@ -77,6 +77,12 @@ describe('toBackendPayload', () => {
     expect(toBackendPayload(form).skills).toEqual(['HTML(하)', 'CAD (3D)(상)'])
   })
 
+  it('학력사항의 중퇴 구분을 저장하고 복원한다', () => {
+    const educations = [{ ...baseForm.educations[0], status: '중퇴' }]
+    const saved = toBackendPayload({ ...baseForm, educations })
+    expect(fromBackendRecord(saved).educations[0].status).toBe('중퇴')
+  })
+
   it('builds content with profile and structured sections', () => {
     const payload = toBackendPayload(baseForm)
     expect(payload.content).toContain('[연락처] 010-1234-5678')
